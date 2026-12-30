@@ -6,7 +6,8 @@
 Each program has a library or two that npkar makes. GNU ld, ld.lld and the sister linker npkld take from them what the program needs: a
 member for a strong, a common and a weak symbol, from libraries that need each other, from thin archives in other directories, from an
 archive changed by every operation, and from GCC's and LLVM's own code. Then the program has to say what it should. lld-link and ld64.lld
-make a program for Windows and a library for macOS, which have to be those that they make with llvm-ar's archives.
+make a program for Windows and a library for macOS, which have to be those that they make with llvm-ar's archives. At last each linker gets
+an archive of each kind, and takes those that docs/FORMATS.md says it takes.
 
 A member that nobody needs calls a function that isn't anywhere. A linker that takes it says so.
 
@@ -204,6 +205,36 @@ def of_macos(p):
 OTHERS = [of_windows, of_macos]
 BARE = {"main.c": "int one(int); int main(void) { return one(1); }", **{name: text for name, text in code_of_gcc.sources.items() if name != "main.c"}}
 
+# Which linker takes which kind of archive, as docs/FORMATS.md has it
+KINDS = ["gnu", "thin", "bsd", "darwin", "coff"]
+TAKES = {"GNU ld": ["gnu", "thin", "coff"], "ld.lld": KINDS, "npkld": ["gnu", "thin"], "lld-link": KINDS, "ld64.lld": KINDS}
+
+
+def take_kinds(folder, ways):
+    """Tries each linker with a library of each kind. Gives what comes out otherwise than in TAKES."""
+    wrong = []
+    systems = {"linux": ["gcc"], "windows": [LLVM_BIN / "clang", "-target", "x86_64-pc-windows-msvc"], "macos": [LLVM_BIN / "clang", "-target", "arm64-apple-macos13"]}
+    links = {name: ("linux", lambda library, options=options: ["gcc", *options, "-o", "out", "main.o", library]) for name, options in ways.items()}
+    links["lld-link"] = "windows", lambda library: [LLVM_BIN / "lld-link", "/entry:main", "/subsystem:console", "/nodefaultlib", "/out:out", "main.o", library]
+    links["ld64.lld"] = "macos", lambda library: [LLVM_BIN / "ld64.lld", "-dylib", "-arch", "arm64", "-platform_version", "macos", "13", "13", "-o", "out", "main.o", library]
+    places = {}
+    for system, compiler in systems.items():
+        (folder / system).mkdir()
+        p = places[system] = Place(folder / system, BARE)
+        p.compile(*compiler[1:], compiler=compiler[0])
+        for kind in KINDS:
+            p.ar("rcT" if kind == "thin" else "rc", *([] if kind == "thin" else [f"--format={kind}"]), f"lib{kind}.a", "nobody.o", "one.o", "two.o")
+    for linker, (system, command) in links.items():
+        for kind in KINDS:
+            try:
+                places[system].run(*command(f"lib{kind}.a"))
+                taken = True
+            except Wrong as why:
+                taken, reason = False, str(why)
+            if taken != (kind in TAKES[linker]):
+                wrong.append(f"{linker} {'takes' if taken else 'refuses'} the kind {kind}, and docs/FORMATS.md says otherwise{'' if taken else ': ' + reason}")
+    return wrong, len(links) * len(KINDS)
+
 
 # --- the linkers --------------------------------------------------------------------------------------------------------------
 
@@ -273,9 +304,15 @@ def main():
                     done += 1
                 except Wrong as why:
                     wrong.append(f"{title}, {linker}: {why}")
+        tried = 0
+        if not a.words:
+            (folder / "kinds").mkdir()
+            more, tried = take_kinds(folder / "kinds", ways)
+            wrong += more
     if wrong:
         print("\n".join(wrong))
-    print(f"{done} programs and libraries are linked from npkar's archives by {', '.join([*ways, 'lld-link and ld64.lld'])}, and {len(wrong)} go wrong")
+    print(f"{done} programs and libraries are linked from npkar's archives by {', '.join([*ways, 'lld-link and ld64.lld'])}, {tried} times one was tried with an archive of some kind, "
+          f"and {len(wrong)} go wrong")
     return 1 if wrong or not done else 0
 
 

@@ -461,6 +461,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** somebody who hasn't seen the project gets from README.md to a library made by `npkar` without a question. A fresh agent with nothing but the repository can be that somebody.
 
+**As built.** The documents have 59 examples, and `docs` runs all of them. It also follows the quick start: it installs npkar as the README says and builds a small library with each of the five build systems, looking at whether they called it. Libexpat was built with its own `configure` and libtool, and passed its tests. Which linker takes which kind of archive was guessed at first; now `links` tries all 25 pairs, and `docs/FORMATS.md` has the answers. The options of `docs/OPTIONS.md` are held against `--help`, which is made from the table that the parser goes by.
+
 **Checkpoint CP-6.** Follow doc 05 §5.5.
 
 ---

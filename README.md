@@ -2,45 +2,113 @@
 
 [![CI](https://github.com/shaglama/npkar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shaglama/npkar/actions/workflows/ci.yml)
 
-An archiver for static libraries, `ar` and `ranlib` in one program, written in [Nitpick](https://github.com/alternative-intelligence-cp/nitpick).
+An archiver for static libraries, `ar` and `ranlib` in one program, written in [Nitpick](https://github.com/alternative-intelligence-cp/nitpick). It takes the place of GNU `ar` in builds and makes the same archives, byte for byte.
 
-> **Not ready for use.** npkar does the work of `ar` and `ranlib` on the usual archives: it makes them, adds, replaces, deletes and moves members, lists, prints and extracts, all as GNU `ar` does and with the same bytes. It makes thin ones as well, which only name their members, and with `--format` those of the BSDs, macOS and Windows, and it does the scripts of `ar -M`. It lists archives as JSON and finds faults in them. [The plan](roadmap/plan/05-MASTER-PARALLEL-EXECUTION-PLAN.md#2-checkpoints) says what's missing: above all, tests in large builds.
+It's one static file of 450 KB without any library. It was written from public descriptions and from what other archivers do, without a look at their source.
 
-## What it's going to be
+> **Status: nearly 0.1.0.** Everything on this page is there and tested. The libraries of two machines, 2,300 of them, come out the same as with GNU `ar`. What's still ahead are [builds of large projects](roadmap/plan/04-VERIFICATION-ORACLES-AND-TARGET-LADDER.md#9-the-ladder-at-22), up to a kernel. npkar is young, and so is the compiler that builds it, which calls itself experimental.
 
-- **A stand-in for GNU `ar` and `ranlib` 2.46**: the same command line, the same output, and the same archives, byte for byte.
-- **Safe**: a library is replaced in one step when the new one is complete, unless it has a second name or an owner that can't be kept. GNU `ar` empties the old one first, and a full disk or Ctrl-C leaves you with half of it. When `make -j` adds objects to one library side by side, npkar loses none of them.
-- **Quick with many members**: a library of 10,000 objects takes a quarter of a second, as with `llvm-ar`, and GNU `ar` takes 40 seconds. [Performance](docs/PERFORMANCE.md) has the numbers.
-- **At home with other systems**: archives of the BSDs, macOS and Windows as `llvm-ar` writes them, with an index of ELF, COFF and Mach-O objects and of GCC's and LLVM's own code for link-time optimization.
-- **Good at explaining**: `t --json` lists members and index for other programs, `--check` finds what's wrong with an archive, and each message has a code.
-- **One static file** without any library, written from public descriptions and from what other archivers do, without a look at their source.
+## Quick start
 
-It's the fifth of a family: the C compiler [npkcee](https://github.com/shaglama/npkcee), the assembler [npkasm](https://github.com/shaglama/npkasm), the linker [npkld](https://github.com/shaglama/npkld) and the build tool [npkmake](https://github.com/shaglama/npkmake). Together they build C programs without any other tool, and they put the Nitpick compiler to the test.
-
-## What's here now
-
-| | |
-| :--- | :--- |
-| [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and 36 packages of work with 8 checkpoints |
-| [The cases](docs/TESTING.md#the-cases) | 329 cases: small jobs with a known result, tried with GNU `ar` and `llvm-ar`. They found 100 places where npkar will differ from GNU `ar`, each [with its reason](roadmap/plan/02-COMMAND-LINE-AND-OPERATIONS-SPEC.md#9-where-npkar-differs-from-gnu-ar-246) |
-| [The program](src/npkar.npk) | the command line, readers for all kinds of archives and objects, listing, extracting, and changing archives, in `src/` |
-| [Performance](docs/PERFORMANCE.md) | time and memory, beside GNU `ar` and `llvm-ar` |
-| [Testing](docs/TESTING.md) | how to run all of it, and how to write a case |
-| [For agents](AGENTS.md) | the rules for whoever works on this, human or not |
-
-## Try it
-
-You need Linux on x86-64 with the tools of Ubuntu 26.04: LLVM 20.1.8, binutils 2.46, GCC 15.2, NASM 3.01, Python 3 and git.
+You need Linux on x86-64 with LLVM 20.1.8 (`opt`, `llc`, `ld.lld`, `clang`, `llvm-as`), GCC, Git and Python 3. On Ubuntu 26.04 that's `sudo apt install llvm-20 lld-20 clang-20 gcc git python3`.
 
 ```bash
-scripts/build.sh src/npkar.npk          # makes build/npkar
-build/npkar rc libwork.a one.o two.o
-build/npkar t libwork.a
-
-scripts/verify_all.sh --skip nikos      # all tests but one
+git clone https://github.com/shaglama/npkar && cd npkar
+scripts/build.sh src/npkar.npk      # makes build/npkar; the first time it also builds the Nitpick compiler
 ```
 
-The first build also builds the pinned Nitpick compiler, which takes a minute and a half. [What the tests need](docs/TESTING.md#what-the-tests-need) has the details.
+npkar is `ar`, and called by a name with `ranlib` in it, it's `ranlib`. So two links in a directory of their own are the installation:
+
+```bash
+mkdir -p ~/npkar
+ln -s "$PWD/build/npkar" ~/npkar/ar
+ln -s "$PWD/build/npkar" ~/npkar/ranlib
+```
+
+**For everything** that you start in this shell:
+
+```bash
+export PATH=$HOME/npkar:$PATH
+```
+
+**With make**, if the makefile uses the usual variables:
+
+```bash
+make AR=$HOME/npkar/ar RANLIB=$HOME/npkar/ranlib
+```
+
+**With CMake**, when a build directory is made:
+
+```bash
+cmake -B build -DCMAKE_AR=$HOME/npkar/ar -DCMAKE_RANLIB=$HOME/npkar/ranlib
+cmake --build build
+```
+
+**With Autotools:**
+
+```bash
+./configure AR=$HOME/npkar/ar RANLIB=$HOME/npkar/ranlib
+make
+```
+
+**With Meson:**
+
+```bash
+AR=$HOME/npkar/ar meson setup build
+meson compile -C build
+```
+
+**With Cargo**, for crates that compile C:
+
+```bash
+AR=$HOME/npkar/ar cargo build
+```
+
+With `gcc -flto` and `clang -flto` there's nothing else to do: npkar needs no plugin, and so no `gcc-ar`. **By itself:**
+
+```console
+$ npkar rcs libwork.a one.o two.o
+$ npkar t libwork.a
+one.o
+two.o
+$ npkar --check libwork.a
+```
+
+## What it does
+
+- **All that GNU `ar` and `ranlib` 2.46 do**, with the same letters, output and bytes: adding, replacing, deleting, moving, listing, printing and extracting, indexes, thin archives, files of words, and the scripts of `ar -M`. [Operations and options](docs/OPTIONS.md) has examples of everything.
+- **It loses nothing.** A library is replaced in one step when the new one is complete. GNU `ar` empties the old one first, and a full disk or Ctrl-C leaves you with half of it. When `make -j` adds objects to one library side by side, all of them are in it at the end.
+- **It says when something is wrong.** GNU `ar` ignores the second half of a damaged archive and succeeds. [Here is every difference](docs/DIFFERENCES.md), each with a test that shows it.
+- **Archives for other systems**: those of the BSDs, macOS and Windows as `llvm-ar` writes them, with an index of ELF, COFF and Mach-O objects for any processor, and of GCC's and LLVM's own code for link-time optimization. [Kinds of archives](docs/FORMATS.md) says which linker takes which.
+- **It explains.** `t --json` lists members and index for other programs, `--check` finds what's wrong with an archive, and each [message](docs/DIAGNOSTICS.md) has a code.
+- **It's quick.** A library of 10,000 objects:
+
+| | npkar | llvm-ar | GNU ar |
+| :--- | ---: | ---: | ---: |
+| make it, `rc` | 0.23 s, 8 MB | 0.16 s, 79 MB | 40.7 s, 193 MB |
+| replace one member, `r` | 0.07 s, 8 MB | 0.07 s, 79 MB | 2.5 s, 151 MB |
+| list it, `t` | 0.02 s, 2 MB | 0.03 s, 72 MB | 0.10 s, 88 MB |
+
+[Performance](docs/PERFORMANCE.md) says how that was measured.
+
+## Documentation
+
+| Page | What's in it |
+| :--- | :--- |
+| [Operations and options](docs/OPTIONS.md) | every letter, option and command of scripts, with examples |
+| [Kinds of archives](docs/FORMATS.md) | which there are, which linker takes which, and how to change one into another |
+| [Differences](docs/DIFFERENCES.md) | where npkar does something else than GNU `ar` or `llvm-ar`, and what it lacks |
+| [Messages and exit codes](docs/DIAGNOSTICS.md) | what each means and what helps, and the JSON report |
+| [Performance](docs/PERFORMANCE.md) | time and memory, and where they go |
+| [How npkar is built](docs/ARCHITECTURE.md) | for whoever wants to change it |
+| [Testing](docs/TESTING.md) | 329 cases, random jobs, damaged input, planted faults, and how to run all of it |
+| [What npkar found out](docs/FINDINGS.md) | about Nitpick and the tools around it |
+| [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and the packages of work |
+| [For agents](AGENTS.md) | the rules for whoever works on this, human or not |
+
+## The family
+
+npkar is the fifth of a family: the C compiler [npkcee](https://github.com/shaglama/npkcee), the assembler [npkasm](https://github.com/shaglama/npkasm), the linker [npkld](https://github.com/shaglama/npkld) and the build tool [npkmake](https://github.com/shaglama/npkmake). Together they build C programs without any other tool, and they put the Nitpick compiler to the test.
 
 ## License
 
