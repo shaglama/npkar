@@ -487,6 +487,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** they're green, and rung 6's list of started programs has nothing but the suite and the shell.
 
+**As built.** All three were green the first time that they ran to their end. A kernel for 64 bits wants the headers of libelf, so rung 4 builds one for 32. It makes 467 archives, 103 of them thin, and moves members in the last one with `mPiT`; the two builds take four minutes, and the source is too large for CI. Rung 5 compiles zlib without a C library, by its own switch for that, and packs and unpacks a text. In rung 6 the program does the same, with its beginning and two functions from npkasm. `opt` and `llc` are started too, since npkcee has LLVM make its machine code. Then one source changes, npkar replaces one member, and the program does something else.
+
 ### WP-35 — Version 0.1.0
 
 **Read.** Doc 05 §5.5.

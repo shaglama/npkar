@@ -68,7 +68,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-31` | 6 | `done` | `tests/real.py`, `tests/links.py` | `PORT-08 -> NONE` | `WP-29` | `AT-18`, `AT-21` |
 | `WP-32` | 6 | `done` | `docs/OPTIONS.md`, `docs/DIFFERENCES.md`, `docs/DIAGNOSTICS.md`, `docs/FORMATS.md`, `docs/ARCHITECTURE.md`, `tests/check_docs.py` | `NONE -> NONE` | `WP-30`, `WP-31` | `AT-04` |
 | `WP-33` | 7 | `done` | `tests/trophies/tools.py`, `tests/trophies/rung1_itself.py`, `tests/trophies/rung2_libraries.py`, `tests/trophies/rung3_system.py`, `tests/trophies/pins.toml` | `NONE -> NONE` | `WP-32` | `AT-22` |
-| `WP-34` | 7 | `open` | `tests/trophies/rung4_kernel.py`, `tests/trophies/rung5_other_systems.py`, `tests/trophies/rung6_suite.py` | `NONE -> NONE` | `WP-33` | `AT-23` |
+| `WP-34` | 7 | `done` | `tests/trophies/rung4_kernel.py`, `tests/trophies/rung5_other_systems.py`, `tests/trophies/rung6_suite.py` | `NONE -> NONE` | `WP-33` | `AT-23` |
 | `WP-35` | 7 | `open` | `CHANGELOG.md` | `NONE -> NONE` | `WP-34` | all |
 
 **What can go side by side.** After CP-1: Stage 2 (`WP-05`..`WP-10`) and Stage 3 (`WP-11`..`WP-15`). Both add lines to `src/npkar.npk`, `scripts/verify_all.sh`, `tests/planted.py` and the tables here, and share no other file; who merges second brings these together. In Stage 3, `WP-12` to `WP-15` are independent of each other. In Stage 5, `WP-24`, `WP-25` and `WP-26` are. All else is a chain. Who works alone goes by the numbers.
@@ -174,7 +174,6 @@ What nobody has tried or decided yet. Whoever settles one moves it to the specif
 
 | | Question | Settled by | Until then |
 | :---: | :--- | :---: | :--- |
-| 2 | Where's the source of a kernel pinned for rung 4, and is its build short enough for CI? | `WP-34` | not in CI |
 | 3 | Should `npkar` read AIX's `<bigaf>`? | the owner, after 0.1.0 | refused by name |
 | 4 | LLVM's code may hold assembly with several global symbols. GNU `ar` gets them from LLVM's plugin in the order of a hash table, which changes with LLVM's version. Should `npkar` imitate that of 20.1.8? No linker cares for the order. | the owner | the order of the text; that's the one place where an index may have other bytes than GNU `ar`'s without a row in doc 02 §9 |
 

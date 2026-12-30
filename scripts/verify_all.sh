@@ -36,9 +36,12 @@ gates=(
     "links|python3 tests/links.py|AT-18: linkers find what they need in the archives, and the programs run"
     "rung2|python3 tests/trophies/rung2_libraries.py|AT-22: real C libraries are those of GNU ar, and pass their own tests"
     "rung3|python3 tests/trophies/rung3_system.py|AT-22: all libraries for C, C++ and LLVM come out the same as with GNU ar"
+    "rung4|python3 tests/trophies/rung4_kernel.py|AT-23: the Linux kernel is the same as with GNU ar, and starts"
+    "rung6|python3 tests/trophies/rung6_suite.py|AT-23: the five tools of the family build a program, and nobody else helps"
     "zones|python3 tests/zones.py|AT-13: tv shows the dates that GNU ar shows, in every time zone"
     "thin|python3 tests/thin/run.py|AT-07: the shortest way through, up to a program that runs"
     "rung1|python3 tests/trophies/rung1_itself.py|AT-22: npkar is linked from its own archives, and is the same program"
+    "rung5|python3 tests/trophies/rung5_other_systems.py|AT-23: zlib for Windows and macOS is archived as by llvm-ar, and linked"
     "contracts|python3 tests/contracts/check.py --self-test|AT-05: the constants and messages are those of the plan"
     "units|python3 tests/units/run.py --self-test|AT-06: the parts that can be called alone"
     "repeat|python3 tests/repeat.py|AT-17: the same command makes the same archive, wherever it runs"
@@ -50,7 +53,7 @@ gates=(
     "docs|python3 tests/check_docs.py --self-test|AT-04: the examples and tables of the documents say what npkar does"
     "speed|python3 tests/speed.py|AT-20: 10,000 members take npkar no longer than it may, and no more memory"
 )
-long=(proofs planted diff self-test malformed real links rung2 rung3 speed)
+long=(proofs planted diff self-test malformed real links rung2 rung3 rung4 rung6 speed)
 alone=(speed) # once all others are done, since they'd disturb it
 
 list=0 only=() skip=()

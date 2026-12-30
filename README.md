@@ -6,7 +6,7 @@ An archiver for static libraries, `ar` and `ranlib` in one program, written in [
 
 It's one static file of 450 KB without any library. It was written from public descriptions and from what other archivers do, without a look at their source.
 
-> **Status: nearly 0.1.0.** Everything on this page is there and tested. The libraries of two machines, 2,300 of them, come out the same as with GNU `ar`. What's still ahead are [builds of large projects](roadmap/plan/04-VERIFICATION-ORACLES-AND-TARGET-LADDER.md#9-the-ladder-at-22-at-23), up to a kernel. npkar is young, and so is the compiler that builds it, which calls itself experimental.
+> **Status: nearly 0.1.0.** Everything on this page is there and tested. The libraries of two machines, 2,300 of them, come out the same as with GNU `ar`, and so do zlib, Lua, SQLite, libpng and [others](docs/TESTING.md#the-ladder) and the 467 archives of a small Linux kernel, which boots. npkar is young, and so is the compiler that builds it, which calls itself experimental.
 
 ## Quick start
 

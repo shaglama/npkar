@@ -41,6 +41,7 @@ Linux on x86-64 with the tools of [`tests/tools.toml`](../tests/tools.toml). Ubu
 | `unshare` with the right to make a user's namespace | `units`, `stopping` and `repeat`, for another user, a file that's mounted, a small disk, and a system without `/proc` | `PATH` |
 | CMake, Autotools with libtool, Meson, Cargo | parts of `docs`, which names what it left out | `PATH` |
 | `python3-jsonschema` | a part of `plan`, which says so if it's missing | |
+| `strace`; `flex`, `bison`, `bc`, `cpio` and `qemu-system-x86_64` | `rung6`; `rung4` | `PATH` |
 | Z3 4.16.0 | `proofs` | `Z3`, else `build/venv/bin/z3` (see below) |
 | NIKOS 2.5.2 | `nikos` | `NIKOS_BIN`, else `~/.local/nikos/bin` |
 
@@ -75,7 +76,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `planted` | AT-09 | Mistakes that somebody could make in npkar, put into a copy one at a time, are found by the gate that should find them. The gate takes some twenty of the list; `python3 tests/planted.py` takes all. |
 | `real` | AT-21 | The libraries below `/usr/lib` and `/usr/local/lib`, 200 MB of them, come out the same as with GNU `ar`: listed, printed, with a new index, taken apart and put together again, and with a member more, another and one less. `python3 tests/real.py --all` takes every one. |
 | `links` | AT-18 | GNU `ld`, `ld.lld` and the sister linker npkld make programs with npkar's libraries, and these say what they should: with members for strong, common and weak symbols, libraries that need each other, thin archives, 3,000 members, and GCC's and LLVM's own code. `lld-link` and `ld64.lld` make of npkar's archives what they make of `llvm-ar`'s. |
-| `rung1`, `rung2`, `rung3` | AT-22 | [The ladder](#the-ladder): real projects, built with npkar. |
+| `rung1`, `rung2`, `rung3`, `rung4`, `rung5`, `rung6` | AT-22, AT-23 | [The ladder](#the-ladder): real projects, built with npkar. |
 | `speed` | AT-20 | With 10,000 members npkar takes at most twice the time of `llvm-ar`, 100,000 take in proportion, and its memory depends on neither the size of the members nor that of the archive. It runs when all others are done. [Performance](PERFORMANCE.md) has the results. |
 | `units` | AT-06 | The parts of npkar that can be called alone do what Python works out: paths through links, numbers of either byte order, files that are cut short or changed while they're read, output that nobody takes; archives of every kind, thin and damaged ones, with each field of each member; the symbols of random objects; archives of every kind made from lists of members; how a new archive takes the place of an old one. |
 | `contracts` | AT-05 | The arithmetic in `src/contracts` holds at its limits. Its constants are those of the system's `ar.h` and `elf.h`, and its messages those of the plan. |
@@ -128,14 +129,17 @@ Each rung in [`tests/trophies`](../tests/trophies) builds something real with np
 | 1 | npkar itself, from archives that it has made | the same program, byte for byte, which makes the same archives |
 | 2 | zlib, Lua, LZ4, xxHash, LibTomMath, libpng and SQLite | the libraries that GNU `ar` makes, byte for byte, and each project's own tests pass |
 | 3 | nothing: it takes all libraries that Ubuntu installs for C, C++ and LLVM | what `real` asks for, whatever their size. On GitHub those of LLVM are held to 3 MB each |
+| 4 | the Linux kernel 6.18, a small configuration for 32 bits, twice | 467 archives, a hundred of them thin, `vmlinux` and the image: all the same as with GNU `ar`. The kernel starts in QEMU |
+| 5 | zlib for Windows, macOS and Linux | the archives and the linked programs that come out with `llvm-ar`. The one for Linux runs |
+| 6 | zlib and a program, with npkmake, npkcee, npkasm, npkar and npkld | the program runs, and `strace` has seen nobody else but the shell, and LLVM's `opt` and `llc` as npkcee's back end |
 
-The projects are pinned in [`pins.toml`](../tests/trophies/pins.toml), by their commit or the checksum of what's downloaded, and by one over all files that came out of it. They're fetched once into `build/tools/sources`. `python3 tests/trophies/rung2_libraries.py zlib` builds only one.
+The projects are pinned in [`pins.toml`](../tests/trophies/pins.toml), by their commit or the checksum of what's downloaded, and by one over all files that came out of it. They're fetched once into `build/tools/sources`; the kernel takes 1.6 GB there. The sisters are built once into `build/tools`. `python3 tests/trophies/rung2_libraries.py zlib` builds only one project.
 
 ## On GitHub
 
 Every pull request goes through the gates on one of GitHub's machines and up the ladder on another, and so does what gets into `main`. [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs `scripts/verify_all.sh` as you do here, on Ubuntu 26.04. [`setup-tools.sh`](../.github/ci/setup-tools.sh) gets the tools, and stops if one doesn't have the version or the checksum that's in `tests/tools.toml` or [`pins.env`](../.github/ci/pins.env).
 
-`nikos` is left out there, because GitHub's machines don't have NIKOS. Run it here before you merge a change to the arithmetic, and at every checkpoint.
+`nikos` is left out there, because GitHub's machines don't have NIKOS, and `rung4`, because it takes long. Run `nikos` here before you merge a change to the arithmetic, and both at every checkpoint.
 
 ## When something fails
 

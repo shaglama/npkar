@@ -69,3 +69,30 @@ license = "public domain"
 build = ["./configure --disable-shared --static-shell --disable-readline", "make -j$JOBS"]
 test = ["echo \"create table t(a); insert into t values(40),(2); select sum(a), sqlite_version() from t; pragma integrity_check;\" | ./sqlite3 | tr '\\n' ' ' | grep '^42|3.55.0 ok '"]
 libraries = ["libsqlite3.a"]
+
+# For rung 4. A long-term version, whose source is large: it's fetched once.
+[linux]
+url = "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.71.tar.xz"
+sha256 = "d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536"
+license = "GPL-2.0"
+rung = 4
+
+# For rung 6: the sisters. npkasm, npkcee and npkmake are at the commits that npkmake's own rung of this kind has, since all of these are
+# built by the compiler of tests/tools.toml. npkld is the one of tests/tools.toml.
+[npkasm]
+repo = "https://github.com/shaglama/npkasm"
+commit = "3874a6ae4ef97172cc09b234aff1b2ed9c702ad2"
+license = "Apache-2.0"
+rung = 6
+
+[npkcee]
+repo = "https://github.com/shaglama/npkcee"
+commit = "71599552e149ef8c472a8b6743ce77710845e757"
+license = "Apache-2.0"
+rung = 6
+
+[npkmake]
+repo = "https://github.com/shaglama/npkmake"
+commit = "bb922d38e26b7a7021cd62033d933b9d76b0fcea"
+license = "Apache-2.0"
+rung = 6

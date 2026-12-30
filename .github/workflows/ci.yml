@@ -1,13 +1,15 @@
 # npkar's gates (scripts/verify_all.sh) on a GitHub-hosted runner, for every pull request and for what gets
 # into main. The tools are those that tests/tools.toml and .github/ci/pins.env pin. Nothing here uses a secret.
 #
-# There are two jobs: the gates, and the ladder of real projects. One gate isn't run here:
+# There are two jobs: the gates, and the ladder of real projects. Two gates aren't run here:
 #   nikos   needs NIKOS, which would have to be built together with LLVM's libraries
-# and these are in the second job:
+#   rung4   builds two kernels, from a source of 155 MB
+# Run scripts/verify_all.sh on a machine that has all they need at every checkpoint (docs/TESTING.md). And these are in the second job:
 #   rung1   npkar itself
 #   rung2   C libraries
 #   rung3   the libraries of the system
-# Run scripts/verify_all.sh on a machine that has it at every checkpoint (docs/TESTING.md).
+#   rung5   a library for Windows and macOS
+#   rung6   the whole family
 name: CI
 
 on:
@@ -47,7 +49,7 @@ jobs:
       - name: Gates
         env:
           SPEED_SLACK: 3 # nobody knows how busy the machine around the runner is
-        run: scripts/verify_all.sh --skip nikos --skip rung1 --skip rung2 --skip rung3
+        run: scripts/verify_all.sh --skip nikos --skip rung1 --skip rung2 --skip rung3 --skip rung4 --skip rung5 --skip rung6
 
   ladder:
     # Real projects, built with npkar (plan doc 04 §9)
@@ -71,4 +73,4 @@ jobs:
         run: .github/ci/setup-tools.sh
 
       - name: Rungs
-        run: scripts/verify_all.sh rung1 rung2 rung3
+        run: scripts/verify_all.sh rung1 rung2 rung3 rung5 rung6
