@@ -21,7 +21,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 | :---: | :--- | :--- | :---: |
 | **CP-0** | `WP-00` | the plan, CI, 229 cases that hold for both reference tools | `done` |
 | **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `done` |
-| **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `open` |
+| **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `done` |
 | **CP-3** | `WP-16` | the symbols of every kind of object | `open` |
 | **CP-4** | `WP-23` | `npkar` replaces `ar` and `ranlib` in ordinary builds; tag `v0.0.4` | `open` |
 | **CP-5** | `WP-28` | every case passes; tag `v0.0.5` | `open` |
@@ -44,7 +44,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-07` | 2 | `done` | `src/list/table.npk`, `src/list/contents.npk`, `src/edit/select.npk`, `src/edit/by_name.npk` | `PORT-04 -> NONE` | `WP-06` | `AT-10` |
 | `WP-08` | 2 | `done` | `src/list/clock.npk`, `src/io/environment.npk`, `tests/zones.py` | `PORT-03 -> NONE` | `WP-07` | `AT-10`, `AT-13` |
 | `WP-09` | 2 | `done` | `src/list/extract.npk`, `src/emit/copy.npk` | `PORT-04 -> NONE` | `WP-07` | `AT-10` |
-| `WP-10` | 2 | `open` | `tests/ar_audit.py`, `tests/malformed.py` | `PORT-04 -> NONE` | `WP-09` | `AT-11`, `AT-12` |
+| `WP-10` | 2 | `done` | `tests/ar_audit.py`, `tests/malformed.py` | `PORT-04 -> NONE` | `WP-09` | `AT-11`, `AT-12` |
 | `WP-11` | 3 | `open` | `src/objects/symbols_of.npk`, `src/objects/elf.npk`, `tests/drive/` | `PORT-01, PORT-03 -> PORT-05` | `WP-03` | `AT-06` |
 | `WP-12` | 3 | `open` | `src/objects/coff.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-13` | 3 | `open` | `src/objects/macho.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |

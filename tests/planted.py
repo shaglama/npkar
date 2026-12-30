@@ -25,6 +25,7 @@ GATES = {
     "cases": [sys.executable, "tests/cases/run.py", "--pending", "tests/cases/pending.txt", "-j", "4"],
     "thin": [sys.executable, "tests/thin/run.py"],
     "zones": [sys.executable, "tests/zones.py", "--zones", "60", "-j", "4"],
+    "malformed": [sys.executable, "tests/malformed.py", "2000", "-j", "4"],
 }
 
 # the gate that has to find it, the file below src/, what's there, what's put in its place
@@ -109,6 +110,12 @@ FAULTS = [
     ("cases", "list/extract.npk", "== TYPE_FILE) { discard(raw remove_file(text)); }", "== TYPE_FILE) { }"),
     ("cases", "list/extract.npk", "if (!(raw extract_member(s, a, o, wanted[k]))) { pass NIL; }", "discard(raw extract_member(s, a, o, wanted[k]));"),
     ("cases", "emit/copy.npk", "if (a.fault != 0i64) { pass Copied{ read_fault: 0i64, write_fault: a.fault }; }", ""),
+    # WP-10
+    ("malformed", "list/extract.npk", "if (i - from == 2i64 &&", "if (i - from == 9i64 &&"),
+    ("malformed", "read/head.npk", "if (stored.value > size - h.contents) { pass raw bad(h, ARC_CUT, \"\"); }", ""),
+    ("malformed", "read/head.npk", "if (front > h.len) { pass raw bad(h, ARC_BAD_HEADER, \"its name is longer than the member\"); }", ""),
+    ("malformed", "read/head.npk", "        h.next = at + HEADER_LEN;\n", "        h.next = at;\n"),
+    ("malformed", "driver/words_file.npk", "uint8:next = is (i < until) : text[i] : 0u8;", "uint8:next = text[i];"),
 ]
 
 

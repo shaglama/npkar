@@ -37,9 +37,8 @@ pub func:table_of = Table(Session->:s, NameId:rows) never fails {
 };
 
 // The name in the row that begins at `at`. NO_NAME if there's none.
-func:row_at = NameId(Session->:s, Table:table, int64:at) never fails {
+func:row_at = NameId(Session->:s, Table:table, int64:at) never fails requires at >= 0i64 {
     string:t = raw name_text(s, table.rows);
-    if (at < 0i64) { pass NO_NAME; }
     int64:i = at;
     while (i < t.len) decreases t.len - i {
         if (t.ptr[i] == 0u8 || (t.ptr[i] == 10u8 && table.by == RowEnd.Newline)) { pass raw name_part(s, table.rows, at, i - at); }
