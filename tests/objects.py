@@ -91,6 +91,21 @@ def coff(*symbols, machine=0x8664, big=False):
     return head + section + text + table + struct.pack("<I", 4 + len(strings)) + strings
 
 
+def coff_with_more(one, front=b"", wide=True):
+    """A Windows object of one section with an optional header, as `ld -r` writes it. With `front` it's a program."""
+    magic, size = (0x20B, 240) if wide else (0x10B, 224)
+    more = struct.pack("<H", magic) + bytes(size - 2)
+    by = len(front) + len(more)
+    table, contents = struct.unpack_from("<I", one, 8)[0], struct.unpack_from("<I", one, 40)[0]
+    head = one[:8] + struct.pack("<I", table + by) + one[12:16] + struct.pack("<H", size) + one[18:20]
+    return front + head + more + one[20:40] + struct.pack("<I", contents + by) + one[44:]
+
+
+def windows_program(one, wide=True):
+    """A program that has the symbols of this object."""
+    return coff_with_more(one, (b"MZ" + bytes(58) + struct.pack("<I", 128)).ljust(128, b"\0") + b"PE\0\0", wide)
+
+
 def coff_import(name, library="some.dll", data=False, machine=0x8664, kind=1):
     """The short form of a member of an import library: `name` of a DLL, as code or as data. `kind` says how the
     DLL calls it: 1 as it stands, 2 without what's in front, 3 without what's behind the @ either."""

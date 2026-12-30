@@ -51,6 +51,7 @@ pub func:looks_like = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len)
     if (raw begins_macho(b, l.at, len)) { pass ObjectKind.Macho; }
     if (raw begins_import(b, l.at, len)) { pass ObjectKind.Import; }
     if (raw begins_coff(b, l.at, len)) { pass ObjectKind.Coff; } // last, since it has no magic
+    if (len >= 2i64 && b[l.at] == 77u8 && b[l.at + 1i64] == 90u8 && (raw header_of_program(s, src, at, len)) >= 0i64) { pass ObjectKind.Coff; }
     pass ObjectKind.NoObject;
 };
 

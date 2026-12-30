@@ -45,6 +45,7 @@ pub fixed int64:SHT_SYMTAB   = 2i64;
 pub fixed int64:SHT_STRTAB   = 3i64;
 pub fixed int64:SHT_NOBITS   = 8i64;
 pub fixed int64:SHT_LLVM_LTO = 06FFF4C0Chexi64;
+pub fixed int64:SHT_GNU_OBJECT_ONLY = 06FFFFFF9hexi64;    // what ld -r makes of the objects without GCC's code
 pub fixed int64:SHF_COMPRESSED = 2048i64;
 pub fixed int64:SHN_UNDEF    = 0i64;
 pub fixed int64:SHN_XINDEX   = 65535i64;
@@ -52,6 +53,7 @@ pub fixed int64:SHN_COMMON   = 0FFF2hexi64;
 pub fixed int64:STB_GLOBAL   = 1i64;
 pub fixed int64:STB_WEAK     = 2i64;
 pub fixed int64:STB_GNU_UNIQUE = 10i64;
+pub fixed int64:STT_FILE     = 4i64;        // the type of a symbol that names a source
 
 // The sizes of its records, by class.
 pub fixed int64:EHDR32 = 52i64;
@@ -63,6 +65,7 @@ pub fixed int64:SYM64  = 24i64;
 
 pub fixed string:SECTION_GCC_SYMBOLS = ".gnu.lto_.symtab.";  // and an ID behind it
 pub fixed string:SECTION_GCC_MORE = ".gnu.lto_.ext_symtab."; // more about these symbols
+pub fixed string:SECTION_GCC_PLAIN = ".gnu_object_only";      // what ld -r makes of objects without such code
 pub fixed string:SECTION_LLVM_CODE   = ".llvm.lto";
 
 // Kinds in GCC's list of symbols (doc 03 §4).
@@ -74,6 +77,7 @@ pub fixed int64:GCC_COMMON         = 4i64;
 
 // --- COFF ------------------------------------------------------------------------------------
 
+pub fixed int64:PE_MAGIC      = 00004550hexi64;  // 'PE' and two zeros, in front of the header of a program
 pub fixed int64:COFF_HEADER    = 20i64;
 pub fixed int64:COFF_SECTION   = 40i64;
 pub fixed int64:COFF_SYMBOL    = 18i64;

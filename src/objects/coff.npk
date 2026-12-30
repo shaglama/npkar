@@ -15,19 +15,21 @@ use "../io/names.npk".*;
 use "../io/region.npk".*;
 use "../io/source.npk".*;
 use "./elf.npk".*;
+use "./gcc.npk".*;
 
 // Where the tables of an object are.
 #[derive(Copy)]
 struct:Coff = {
-    int64:header;        // how long it is; the headers of the sections stand behind it
+    int64:header;        // where it ends; the headers of the sections stand behind it
     int64:sections;      // how many there are
     int64:table;         // of the symbols, or 0
     int64:symbols;
     int64:row;           // of that table
 };
 
-func:usual_header = Coff(uint8[]:b, int64:at) never fails {
-    pass Coff{ header: COFF_HEADER, sections: raw u16_at(b, at + 2i64, false), table: raw u32_at(b, at + 8i64, false),
+// `front` is what stands in front of it in a program.
+func:usual_header = Coff(uint8[]:b, int64:at, int64:front) never fails {
+    pass Coff{ header: front + COFF_HEADER + (raw u16_at(b, at + 16i64, false)), sections: raw u16_at(b, at + 2i64, false), table: raw u32_at(b, at + 8i64, false),
                symbols: raw u32_at(b, at + 12i64, false), row: COFF_SYMBOL };
 };
 
@@ -50,7 +52,25 @@ pub func:begins_import = bool(uint8[]:b, int64:at, int64:len) never fails {
 pub func:begins_coff = bool(uint8[]:b, int64:at, int64:len) never fails {
     if (len < COFF_HEADER) { pass false; }
     if ((raw u32_at(b, at, false)) == 0FFFF0000hexi64) { pass raw is_big(b, at, len); }
-    pass (raw coff_machine_known(raw u16_at(b, at, false))) && (raw u16_at(b, at + 16i64, false)) == 0i64; // the optional header is for programs
+    if (!(raw coff_machine_known(raw u16_at(b, at, false)))) { pass false; }
+    int64:more = raw u16_at(b, at + 16i64, false); // the optional header, which is for programs. But `ld -r` writes one too
+    pass more == 0i64 || (len >= COFF_HEADER + more && ((more == 224i64 && (raw u16_at(b, at + COFF_HEADER, false)) == 267i64) ||
+                                                        (more == 240i64 && (raw u16_at(b, at + COFF_HEADER, false)) == 523i64)));
+};
+
+// Where the header of a program or DLL begins in the `len` bytes at `base`, which is that of an object with more behind it; or -1.
+pub func:header_of_program = int64(Session->:s, SourceId:src, int64:base, int64:len) never fails {
+    if (len < 64i64) { pass 0i64 - 1i64; }
+    Loaded:l = raw src_load(s, src, base, 64i64);
+    if (l.fault != 0i64) { pass 0i64 - 1i64; }
+    uint8[]:b = raw src_window(s);
+    int64:at = raw u32_at(b, l.at + 60i64, false);
+    if (b[l.at] != 77u8 || b[l.at + 1i64] != 90u8 || at > len - (4i64 + COFF_HEADER)) { pass 0i64 - 1i64; } // MZ
+    l = raw src_load(s, src, base + at, 4i64 + COFF_HEADER);
+    if (l.fault != 0i64) { pass 0i64 - 1i64; }
+    b = raw src_window(s);
+    bool:yes = (raw u32_at(b, l.at, false)) == PE_MAGIC && raw coff_machine_known(raw u16_at(b, l.at + 4i64, false));
+    pass is (yes) : at + 4i64 : 0i64 - 1i64;
 };
 
 // A name that's `front`, NAME.
@@ -114,12 +134,73 @@ func:is_offered = bool(int64:class, int64:section, int64:value, bool:has_record,
     pass section != 0i64 || value != 0i64;
 };
 
+// The lists in GCC's code for link-time optimization, which is in sections with long names: these are `/N`, a place among the names behind the symbols.
+struct:GccLists = {
+    List<int64>:at;
+    List<int64>:len;
+    int64:more;          // sections with more about the same names
+    int64:plain_at;      // the object that `ld -r` made of those without GCC's code, or 0
+    int64:plain_len;
+    bool:good;
+};
+
+func:find_gcc_lists = GccLists(Session->:s, SourceId:src, int64:base, Coff:h, int64:names, int64:names_len) never fails {
+    GccLists:g = GccLists{ at: raw list_init::<int64>(1i64), len: raw list_init::<int64>(1i64), more: 0i64, plain_at: 0i64, plain_len: 0i64, good: true };
+    List<int64>:called = raw list_init::<int64>(16i64);
+    List<int64>:row = raw list_init::<int64>(16i64);
+    Loaded:l = raw src_load(s, src, base + h.header, h.sections * COFF_SECTION);
+    if (l.fault != 0i64) { g.good = false; pass g; }
+    uint8[]:b = raw src_window(s);
+    for (int64:i in 0i64...h.sections) {
+        int64:at = l.at + (i * COFF_SECTION);
+        if (b[at] != 47u8) { continue; }
+        int64:n = 0i64;
+        for (int64:k in 1i64...8i64) {
+            if (b[at + k] < 48u8 || b[at + k] > 57u8) { break; }
+            n = (n * 10i64) + ((b[at + k] => int64) - 48i64);
+        }
+        if (n >= names_len) { continue; }
+        drop list_push(@called, n);
+        drop list_push(@row, raw u32_at(b, at + 20i64, false));
+        drop list_push(@row, raw u32_at(b, at + 16i64, false));
+    }
+    if (called.count == 0i64) { pass g; }
+    l = raw src_load(s, src, base + names, names_len);
+    if (l.fault != 0i64) { g.good = false; pass g; }
+    string:texts = raw region_text(s.window.mem, l.at, names_len);
+    for (int64:i in 0i64...called.count) {
+        if (raw same_text(raw text_part(texts, called[i], SECTION_GCC_MORE.len), SECTION_GCC_MORE)) { g.more = g.more + 1i64; }
+        if (raw same_text(raw text_part(texts, called[i], SECTION_GCC_PLAIN.len), SECTION_GCC_PLAIN)) { g.plain_at = row[2i64 * i]; g.plain_len = row[(2i64 * i) + 1i64]; }
+        if (!(raw same_text(raw text_part(texts, called[i], SECTION_GCC_SYMBOLS.len), SECTION_GCC_SYMBOLS))) { continue; }
+        drop list_push(@g.at, row[2i64 * i]);
+        drop list_push(@g.len, row[(2i64 * i) + 1i64]);
+    }
+    pass g;
+};
+
+// Puts the names of these lists behind s.symbols. False if one makes no sense.
+func:read_gcc_lists = bool(Session->:s, SourceId:src, int64:base, int64:len, GccLists->:lists) never fails {
+    GccNames:g = raw gcc_names(lists.at.count + lists.more);
+    for (int64:i in 0i64...lists.at.count) {
+        if (!(raw fits(lists.at[i], lists.len[i], 1i64, len)) || !(raw read_gcc_list(s, @g, src, base + lists.at[i], lists.len[i]))) { pass false; }
+    }
+    drop offer_gcc_names(s, @g);
+    pass true;
+};
+
 pub func:coff_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len, bool:all_weak) never fails {
-    Loaded:l = raw src_load(s, src, base, is (len < BIGOBJ_HEADER) : COFF_HEADER : BIGOBJ_HEADER);
+    pass raw read_object(s, src, base, len, all_weak, true);
+};
+
+// The same. If the names in GCC's code don't count, it's by the object's own table alone.
+func:read_object = bool(Session->:s, SourceId:src, int64:base, int64:len, bool:all_weak, bool:gcc_counts) never fails {
+    int64:program = raw header_of_program(s, src, base, len);
+    int64:front = is (program < 0i64) : 0i64 : program;
+    Loaded:l = raw src_load(s, src, base + front, is (len - front < BIGOBJ_HEADER) : COFF_HEADER : BIGOBJ_HEADER);
     if (l.fault != 0i64) { pass false; }
     uint8[]:b = raw src_window(s);
     bool:big = (raw u16_at(b, l.at, false)) == 0i64;
-    Coff:h = is (big) : raw big_header(b, l.at) : raw usual_header(b, l.at);
+    Coff:h = is (big) : raw big_header(b, l.at) : raw usual_header(b, l.at, front);
     s.processor = raw processor_of(raw u16_at(b, l.at + (is (big) : 6i64 : 0i64), false));
     if (!(raw fits(h.header, h.sections, COFF_SECTION, len))) { pass false; }
     if (h.table == 0i64) { pass true; } // an object without symbols
@@ -133,7 +214,19 @@ pub func:coff_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len, b
         l = raw src_load(s, src, base + names, 4i64);
         if (l.fault != 0i64) { pass false; }
         names_len = raw u32_at(raw src_window(s), l.at, false);
+        if (names_len == 0i64) { names_len = 4i64; } // as in what llvm-cvtres makes of resources, which has no long names
         if (names_len < 4i64 || names_len > len - names) { pass false; }
+    }
+    GccLists:lists = raw find_gcc_lists(s, src, base, h, names, names_len);
+    if (!lists.good) { pass false; }
+    if (gcc_counts && lists.at.count > 0i64) {
+        int64:before = s.symbols.count;
+        bool:good = raw read_gcc_lists(s, src, base, len, @lists);
+        if (good) { before = s.symbols.count; }
+        bool:has_plain = good && lists.plain_len >= COFF_HEADER && raw fits(lists.plain_at, lists.plain_len, 1i64, len);
+        if (has_plain && raw read_object(s, src, base + lists.plain_at, lists.plain_len, all_weak, false)) { pass true; }
+        while (s.symbols.count > before) decreases s.symbols.count - before { discard(raw list_pop(@s.symbols)); }
+        if (good) { pass true; }
     }
     // The table of symbols and the names behind it, in one piece
     l = raw src_load(s, src, base + h.table, (names - h.table) + names_len);

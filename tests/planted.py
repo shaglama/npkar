@@ -250,7 +250,7 @@ FAULTS = [
     ("cases", "emit/commit.npk", "pass is ((mode & GROUP_RUNS) != 0i64) : kept & (MODE_BITS - SETGID) : kept;", "pass mode & MODE_BITS;"),
     ("cases", "layout/thin_names.npk", "raw real_path(raw dir_of(archive))", "raw real_path(raw dir_of((raw final_path(archive)).path))"),
     ("cases", "driver/cli.npk", "if (p.in_order) { p.options = false; }", ""),
-    ("cases", "driver/cli.npk", "if (s.opts.operation == Operation.Move && s.opts.quiet) { s.opts.operation = Operation.Replace; }", ""),
+    ("cases", "driver/cli.npk", "if (s.opts.operation == Operation.Move && s.opts.quiet) { s.opts.operation = Operation.Replace; s.opts.from_move = true; }", ""),
     ("cases", "driver/usage.npk", "is (i < OPERATIONS) : \"\" : \"[\"", "\"\""),
     ("stopping", "edit/turns.npk", "        int64:fault = (raw lock_file(a.value)).fault;\n", "        int64:fault = 0i64;\n"),
     ("stopping", "edit/turns.npk", "&& there.inode == locked.inode", ""),

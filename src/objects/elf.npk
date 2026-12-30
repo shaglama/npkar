@@ -160,16 +160,31 @@ func:read_table = bool(Session->:s, Elf->:e, Section:t) never fails {
     pass true;
 };
 
+// Whether an object was made of several: each brings a symbol with the name of its source.
+func:is_joined = bool(Session->:s, Elf->:e, Section:t) never fails {
+    int64:row = is (e.wide) : SYM64 : SYM32;
+    if (t.type == 0i64 || t.row != row || !(raw is_inside(e, t))) { pass false; }
+    Loaded:l = raw src_load(s, e.src, e.base + t.at, t.len);
+    if (l.fault != 0i64) { pass false; }
+    uint8[]:b = raw src_window(s);
+    int64:sources = 0i64;
+    for (int64:k in 0i64...(t.len / row)) {
+        if (((raw u8_at(b, l.at + (k * row) + (is (e.wide) : 4i64 : 12i64))) & 15i64) == STT_FILE) { sources = sources + 1i64; }
+    }
+    pass sources > 1i64;
+};
+
 // The sections that may have symbols: the table of the object, and those that hold a compiler's own code.
 struct:WithSymbols = {
     Section:table;       // of type 0 if there's none
     List<Section>:gcc;   // the lists in GCC's code
     int64:more_of_gcc;   // and how many sections say more about these
     Section:llvm;        // LLVM's code, or of type 0
+    Section:plain;       // an object made of those that had no code of GCC, or of type 0
 };
 
 func:find_sections = WithSymbols(Session->:s, Elf->:e) never fails {
-    WithSymbols:f = WithSymbols{ table: raw no_section(), gcc: raw list_init::<Section>(1i64), more_of_gcc: 0i64, llvm: raw no_section() };
+    WithSymbols:f = WithSymbols{ table: raw no_section(), gcc: raw list_init::<Section>(1i64), more_of_gcc: 0i64, llvm: raw no_section(), plain: raw no_section() };
     int64:row = raw row_of(e);
     Loaded:l = raw src_load(s, e.src, e.base + e.sections, e.count * row);
     if (l.fault != 0i64) { pass f; }
@@ -178,6 +193,7 @@ func:find_sections = WithSymbols(Session->:s, Elf->:e) never fails {
     for (int64:i in 1i64...(is (e.count > 1i64) : e.count : 1i64)) {
         Section:x = raw section_in(e, b, l.at + (i * row));
         if (x.type == SHT_SYMTAB && f.table.type == 0i64) { f.table = x; }
+        if (x.type == SHT_GNU_OBJECT_ONLY) { f.plain = x; }
         if ((x.type == SHT_PROGBITS || x.type == SHT_LLVM_LTO) && (x.flags & SHF_COMPRESSED) == 0i64) { drop list_push(@named, x); }
     }
     Section:names = raw section_at(s, e, e.names);
@@ -197,6 +213,9 @@ func:find_sections = WithSymbols(Session->:s, Elf->:e) never fails {
 
 // Whether the `len` bytes at `base` of an open source are such an object. If so, its names are put
 // behind s.symbols. If there's code of a compiler for its link-time optimization, that has the names that count.
+//
+// `ld -r` may have joined it. Of objects with GCC's code and others it makes one that has all others whole in a section, whose names stand behind
+// GCC's then. LLVM's code stands one behind the other, or is that of a part only. Then the object's own table has all names.
 pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
     Elf:e = Elf{ src: src, base: base, len: len, wide: false, big: false, sections: 0i64, count: 0i64, names: 0i64 };
     if (!(raw open_elf(s, src, base, len, @e))) { pass false; }
@@ -208,9 +227,14 @@ pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) ne
             if (!(raw is_inside(@e, f.gcc[i])) || !(raw read_gcc_list(s, @g, src, base + f.gcc[i].at, f.gcc[i].len))) { pass false; }
         }
         drop offer_gcc_names(s, @g);
+        if (f.plain.type != 0i64 && raw is_inside(@e, f.plain)) { discard(raw elf_table_symbols(s, src, base + f.plain.at, f.plain.len)); }
         pass true;
     }
-    if (f.llvm.type != 0i64) { pass (raw is_inside(@e, f.llvm)) && raw bitcode_symbols(s, src, base + f.llvm.at, f.llvm.len); }
+    int64:before = s.symbols.count;
+    if (f.llvm.type != 0i64 && !(raw is_joined(s, @e, f.table))) {
+        if ((raw is_inside(@e, f.llvm)) && raw bitcode_symbols(s, src, base + f.llvm.at, f.llvm.len)) { pass true; }
+        while (s.symbols.count > before) decreases s.symbols.count - before { discard(raw list_pop(@s.symbols)); }
+    }
     if (f.table.type == 0i64) { pass true; } // an object without symbols
     pass raw read_table(s, @e, f.table);
 };

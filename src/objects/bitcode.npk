@@ -33,6 +33,7 @@ struct:Module = {
     int64:texts;
     bool:underscore;     // the machine has one in front of every name of C
     bool:for_x86_windows;
+    NameId:triple;       // or NO_NAME
 };
 
 // What the modules offer, by kind, since that's the order of an index.
@@ -77,7 +78,7 @@ func:read_layout = NIL(Module->:m, Record->:r) never fails {
 func:read_module = bool(Session->:s, Bits->:bits, Block:block, Record->:r, Noted->:n) never fails {
     Module:m = Module{
         functions: n.functions.count, variables: n.variables.count, aliases: n.aliases.count, ifuncs: n.ifuncs.count, texts: n.texts.count,
-        underscore: false, for_x86_windows: false
+        underscore: false, for_x86_windows: false, triple: NO_NAME
     };
     Forms:forms = raw no_forms();
     Block:inner = Block{ id: 0i64, width: 0i64, behind: 0i64 };
@@ -88,7 +89,7 @@ func:read_module = bool(Session->:s, Bits->:bits, Block:block, Record->:r, Noted
         if (step == Step.Block) { drop skip_block(bits, inner); continue; }
         int64:count = r.numbers.count;
         if (r.code == MODULE_VERSION) { named = count > 0i64 && r.numbers[0i64] >= 2i64; }
-        if (r.code == MODULE_TRIPLE) { drop read_triple(s, r); }
+        if (r.code == MODULE_TRIPLE) { m.triple = raw text_of_record(s, r); drop read_triple(s, raw name_text(s, m.triple)); }
         if (r.code == MODULE_DATALAYOUT) { drop read_layout(@m, r); }
         if (r.code == MODULE_ASM) { drop list_push(@n.texts, raw text_of_record(s, r)); }
         if (count < 6i64) { continue; }
@@ -101,20 +102,11 @@ func:read_module = bool(Session->:s, Bits->:bits, Block:block, Record->:r, Noted
     pass named && !bits.broken;
 };
 
-// The part of a triple from `at` to the next dash.
-func:part_from = string(string:t, int64:at) never fails {
-    int64:n = at;
-    while (n < t.len && t.ptr[n] != 45u8) decreases t.len - n { n = n + 1i64; }
-    pass raw text_part(t, at, n - at);
-};
-
-// Whose code it is, by the triple of the first module, as in `aarch64-pc-windows-msvc19.33.0`: the processor, who made the machine, the system.
-func:read_triple = NIL(Session->:s, Record->:r) never fails {
+// Whose code it is, by the triple of the first module.
+func:read_triple = NIL(Session->:s, string:t) never fails {
     if (s.processor != Processor.Unasked) { pass NIL; }
-    string:t = raw name_text(s, raw text_of_record(s, r));
-    string:arch = raw part_from(t, 0i64);
-    int64:maker = arch.len + 1i64;
-    string:system = is (maker < t.len) : raw part_from(t, maker + (raw part_from(t, maker)).len + 1i64) : "";
+    string:arch = raw part_of_triple(t, 0i64);
+    string:system = raw part_of_triple(t, 2i64);
     bool:windows = (raw same_text(raw text_part(system, 0i64, 7i64), "windows")) || raw same_text(raw text_part(system, 0i64, 5i64), "win32");
     s.processor = Processor.Indifferent;
     if ((raw same_text(arch, "x86_64")) || (raw same_text(arch, "amd64")) || raw same_text(arch, "x86_64h")) { s.processor = Processor.Another; }
@@ -164,8 +156,9 @@ func:name_all = bool(Session->:s, NameId:path, Noted->:n, Record->:table, uint8[
         if (!(raw name_these(s, m, @n.variables, m.variables, is (last) : n.variables.count : next.variables, table, b))) { pass false; }
         if (!(raw name_these(s, m, @n.aliases, m.aliases, is (last) : n.aliases.count : next.aliases, table, b))) { pass false; }
         if (!(raw name_these(s, m, @n.ifuncs, m.ifuncs, is (last) : n.ifuncs.count : next.ifuncs, table, b))) { pass false; }
+        Dialect:d = raw dialect_of(raw name_text(s, m.triple));
         for (int64:k in m.texts...(is (last) : n.texts.count : next.texts)) {
-            if (raw assembly_symbols(s, raw name_text(s, n.texts[k]), first)) { drop say(s, OBJ_ASSEMBLY, path, ""); }
+            if (raw assembly_symbols(s, n.texts[k], first, d)) { drop say(s, OBJ_ASSEMBLY, path, ""); }
         }
     }
     pass true;
@@ -197,20 +190,21 @@ pub func:bitcode_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len
     Record:r = raw new_record();
     Block:block = Block{ id: 0i64, width: 0i64, behind: 0i64 };
     Forms:none = raw no_forms();
-    bool:named = false;
+    bool:named = false; // each table is for the modules in front of it that have none yet
     while (bits.until - bits.at >= 64i64) unbounded { // each block goes on by so much at least, and less can only be there to fill the end
         if ((raw next_step(@bits, TOP_WIDTH, @none, @r, @block)) != Step.Block) { pass false; }
         if (block.id == BLOCK_MODULE) {
             if (!(raw read_module(s, @bits, block, @r, @n))) { pass false; }
-        } else if (block.id == BLOCK_STRTAB && n.modules.count > 0i64 && !named) {
+        } else if (block.id == BLOCK_STRTAB && n.modules.count > 0i64) {
             Forms:forms = raw no_forms();
             Block:inner = block;
             Record:table = raw new_record();
             if ((raw next_step(@bits, block.width, @forms, @table, @inner)) != Step.ARecord || table.code != 1i64) { pass false; }
             if (!(raw name_all(s, s.sources[src.i - 1i64].path, @n, @table, b))) { pass false; }
+            n = raw nothing_noted();
             named = true;
         }
         drop skip_block(@bits, block);
     }
-    pass named;
+    pass named && n.modules.count == 0i64;
 };

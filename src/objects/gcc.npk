@@ -48,6 +48,11 @@ func:add_name = NIL(Session->:s, GccNames->:g, NameId:name, bool:defined) never 
     pass NIL;
 };
 
+func:is_zero = bool(uint8[]:b, int64:at, int64:until) never fails {
+    for (int64:i in at...until) { if (b[i] != 0u8) { pass false; } }
+    pass true;
+};
+
 // Reads a list. False if it isn't such a list to its end.
 pub func:read_gcc_list = bool(Session->:s, GccNames->:g, SourceId:src, int64:base, int64:len) never fails {
     Loaded:l = raw src_load(s, src, base, len);
@@ -57,6 +62,7 @@ pub func:read_gcc_list = bool(Session->:s, GccNames->:g, SourceId:src, int64:bas
     int64:until = l.at + len;
     while (at < until) decreases until - at {
         int64:to = raw zero_from(b, at, until);
+        if (to == at && raw is_zero(b, at, until)) { pass true; } // which fill up a section of a joined object for Windows
         if (to == at || to == until) { pass false; }
         int64:group = raw zero_from(b, to + 1i64, until);
         if (group == until || until - group <= BEHIND_NAMES) { pass false; }
