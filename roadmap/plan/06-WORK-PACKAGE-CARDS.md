@@ -17,7 +17,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** all gates of Stage 0 are green on GitHub, and each was red for a planted fault.
 
-**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 251 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
+**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 264 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
 
 ---
 
@@ -71,7 +71,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** `ld.lld` links a C program from the archive, and `npkar rc` for the two example archives gives GNU `ar`'s bytes.
 
-**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 251 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
+**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 264 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
 
 ### WP-04 — Proofs and planted faults
 
@@ -300,6 +300,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** the cases that use nothing but `r`, `q` and reading pass, and 10,000 files are added in less than half a second.
 
+**As built.** `change.npk` goes from the plan to the new archive for all operations: it reads the symbols of the members that stay, cuts the names, lays out and commits. 10,000 files are added, or replaced, in 0.2 seconds of work; GNU `ar`, which goes through all members for each file, takes 1.5 for 2,000. The first random jobs of `WP-23` ran here already, and 95 of 300 differed. They showed that `qS` is `r`, what `f` does to names that are stored already, how `u` works without `U`, how C reads `SOURCE_DATE_EPOCH`, that `ld -r` puts several of GCC's lists into an object, and three ways in which GNU `ar` loses the new file (doc 02 §9).
+
 ### WP-20 — Deleting and moving
 
 **Read.** Doc 02 §3.3, §3.4.
@@ -307,6 +309,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 **Do.** `d` with `N` and `v`; `m` with `a`, `b`, `i` and `v`; names that aren't there; no names at all.
 
 **Done when** all of `cases_edit.py` pass but `dependencies_of_a_library`.
+
+**As built.** `moving.npk`, since a module can't be called `move`. PLACE is looked up anew whenever the member that it was has moved or gone. `d` with `N` is `select.npk`'s, from `WP-07`.
 
 ### WP-21 — `s` and `ranlib`
 
@@ -318,6 +322,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 3. An index that's right already: the file is written all the same.
 
 **Done when** all of `cases_index.py` pass but those that need another kind.
+
+**As built.** `reindex.npk` makes the index anew, or gives the file the date of now for `ranlib -t`. Of several archives, only one that's missing or empty doesn't keep `ranlib` from the next.
 
 ### WP-22 — Stops and full disks
 

@@ -1,0 +1,60 @@
+// From a changed plan to a new archive in the place of the old one (plan doc 02 §3, WP-19).
+
+mod:change;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/source.npk".*;
+use "../driver/messages.npk".*;
+use "../emit/commit.npk".*;
+use "../layout/places.npk".*;
+use "../objects/symbols_of.npk".*;
+use "../read/found.npk".*;
+use "../read/thin.npk".*;
+use "./plan.npk".*;
+
+// Reads the symbols of the members that stay. An index that's there is never believed. False after a message.
+func:read_old_symbols = bool(Session->:s, Found->:a) never fails {
+    for (int64:i in 0i64...s.entries.count) {
+        Entry:e = s.entries[i];
+        if (e.origin != Origin.Old) { continue; }
+        Span:c = raw contents_of(s, a, e.member.i - 1i64);
+        if (c.source.i == 0i64) { pass false; }
+        e.first_symbol = s.symbols.count;
+        e.is_object = (raw symbols_of(s, c.source, c.at, c.len, s.kind == ArchiveKind.Coff)) != ObjectKind.NoObject;
+        e.symbols = s.symbols.count - e.first_symbol;
+        if (c.source.i != a.source.i) { drop src_close(s, c.source); }
+        s.entries[i] = e;
+    }
+    pass true;
+};
+
+// Without P, an old name in the table of long names is cut to its last part, and with f to 15 bytes, whatever the operation. Those in
+// headers stay as they are, and so do the paths in a thin archive.
+func:cut_old_names = NIL(Session->:s) never fails {
+    if ((s.opts.whole_paths && !s.opts.cut_names) || s.kind == ArchiveKind.GnuThin) { pass NIL; }
+    for (int64:i in 0i64...s.entries.count) {
+        Entry:e = s.entries[i];
+        if (e.origin != Origin.Old || raw stands_in_header(raw name_len(s, e.name))) { continue; }
+        if (!s.opts.whole_paths) { e.name = raw last_part(s, e.name); }
+        if (s.opts.cut_names) { e.name = raw cut_name(s, e.name, SHORT_NAME_MAX); }
+        s.entries[i] = e;
+    }
+    pass NIL;
+};
+
+// Makes the archive that the plan says, in the place of the one that's there, or where there's none. False after a message, and
+// then nothing has changed.
+pub func:make_archive = bool(Session->:s, Found->:a, Plan->:p) never fails {
+    drop plan_done(s, p);
+    drop cut_old_names(s);
+    if (!s.opts.no_index && !(raw read_old_symbols(s, a))) { pass false; }
+    Laid:l = raw lay_out(s);
+    if (!l.good) { pass false; }
+    pass raw commit_archive(s, @l.layout, is (s.opts.real_data) : raw seconds_now() : 0i64, a.source);
+};

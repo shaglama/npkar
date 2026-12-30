@@ -107,6 +107,34 @@ def names_cut_to_15_bytes_with_f(t):
     t.is_archive("x.a", model.gnu([Member("a_very_long_nam", b"x")]))
 
 
+@case(differs={"llvm": "doesn't know f"})
+def old_names_are_cut_with_f(t):
+    """Whatever writes the archive with f cuts the names in the table of long names, those of members that stay as well."""
+    long, path = "a_name_with_more_than_15.o", "directory/of/more_names.o"
+    for name in ("a", "b", long, path):
+        t.file(name, "x")
+    for words, first in ((("qf", "x.a", "b"), "ab"), (("df", "x.a", "a"), ""), (("mf", "x.a", "a"), ""), (("sf", "x.a"), "a")):
+        t.good("rcP", "x.a", "a", long, path)
+        t.good(*words)
+        t.names("x.a", *(["a"] if "a" in first else []), long[:15], "more_names.o", *(["b"] if "b" in first else []), *(["a"] if words[0] == "mf" else []))
+        true(b"//" not in t.bytes("x.a"), "there should be no table of long names any more")
+        os.remove(t.path / "x.a")
+    t.good("rcP", "x.a", "a", long, path)
+    t.good("rfP", "x.a", "b")
+    t.is_archive("x.a", model.gnu([Member(name, b"x") for name in ("a", long[:15], path[:15], "b")]))
+
+
+@case(differs={"llvm": "doesn't know f"})
+def names_with_P_are_compared_as_they_are(t):
+    """With P, a name isn't cut before it's compared, and so rPf doesn't find what it stored itself."""
+    long = "a_name_with_more_than_15.o"
+    t.file(long, "x")
+    t.good("rcPf", "x.a", long)
+    t.says("rvPf", "x.a", long, out=f"a - {long}\n")
+    t.says("rvf", "x.a", long, out=f"r - {long}\n")
+    t.names("x.a", long[:15], long[:15])
+
+
 @case()
 def order_of_the_special_members(t):
     """First the index, then the long names, then the members."""

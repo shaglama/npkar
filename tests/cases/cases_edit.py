@@ -69,11 +69,16 @@ def quick_append_to_a_place(t):
 
 @case(differs={"llvm": "appends with qs too"})
 def quick_append_with_s_replaces(t):
-    """qs is r."""
+    """qs is r, and so is qS. Even u goes with them."""
     made(t, "ab")
     t.file("a", "new\n")
     t.good("qs", "x.a", "a")
     t.says("p", "x.a", out="new\nb\n")
+    t.file("b", "newer\n")
+    t.says("qSv", "x.a", "b", out="r - b\n")
+    t.says("p", "x.a", out="new\nnewer\n")
+    t.good("qsuU", "x.a", "a")
+    t.names("x.a", "a", "b")
 
 
 @case(differs={"llvm": "keeps the order of the command"})
@@ -103,6 +108,32 @@ def replaced_member_moves_with_a_place(t):
     t.names("x.a", "a", "d", "b", "c")
 
 
+@case(differs={"gnu": "loses the new file", "llvm": "puts it at the end if PLACE is the member itself"})
+def replacing_the_place_itself(t):
+    """PLACE may be the member that's replaced, or stand right in front of it. The new file is in the archive in any case."""
+    made(t, "abc")
+    for modifier, place, order in (("b", "b", "abc"), ("a", "b", "abc"), ("i", "a", "abc"), ("a", "a", "abc")):
+        t.file("b", f"new {modifier} {place}\n")
+        t.good("r" + modifier, place, "x.a", "b")
+        t.names("x.a", *("bac" if place == "a" and modifier == "i" else order))
+        t.says("p", "x.a", "b", out=f"new {modifier} {place}\n")
+    t.file("y", "y\n")
+    t.good("ra", "b", "x.a", "b", "y")  # and then the new one is PLACE
+    t.names("x.a", "a", "b", "y", "c")
+
+
+@case(differs={"gnu": "loses the second file"})
+def replacing_two_of_one_name(t):
+    """Two files of one name replace two members of it, each in its place."""
+    t.file("a", "old 1\n")
+    t.file("some/a", "old 2\n")
+    t.good("rc", "x.a", "a", "some/a")
+    t.file("a", "new 1\n")
+    t.file("some/a", "new 2\n")
+    t.good("r", "x.a", "a", "some/a")
+    t.says("p", "x.a", out="new 1\nnew 2\n")
+
+
 @case(differs={"llvm": "refuses it"})
 def unknown_place_is_the_end(t):
     """If there's no member of that name, new ones go to the end."""
@@ -110,6 +141,17 @@ def unknown_place_is_the_end(t):
     t.files("x")
     t.good("ra", "zz", "x.a", "x")
     t.names("x.a", "a", "b", "x")
+
+
+@case(differs={"llvm": "refuses it"})
+def new_member_that_is_the_place(t):
+    """PLACE may be a file that this very command adds."""
+    made(t, "ab")
+    t.files("xyz")
+    t.good("rb", "x", "x.a", "x", "y")
+    t.names("x.a", "a", "b", "y", "x")
+    t.good("ra", "z", "x.a", "z")
+    t.names("x.a", "a", "b", "y", "x", "z")
 
 
 @case(differs={"llvm": "keeps the order that they had"})
@@ -130,6 +172,36 @@ def moving_to_a_place(t):
     t.names("x.a", "c", "a", "e", "d", "b")
 
 
+@case(differs={"llvm": "keeps the order that they had"})
+def moving_a_name_twice(t):
+    """Each time it's the member of this name that stands first now."""
+    made(t, "ab")
+    t.good("m", "x.a", "a", "a")
+    t.names("x.a", "b", "a")
+    t.file("some/a", "second\n")
+    t.good("q", "x.a", "some/a")
+    t.says("p", "x.a", out="b\na\nsecond\n")
+    t.good("m", "x.a", "a")
+    t.says("p", "x.a", out="b\nsecond\na\n")
+    t.good("m", "x.a", "a", "a", "b")
+    t.says("p", "x.a", out="second\na\nb\n")
+
+
+@case(differs={"llvm": "keeps the order that they had"})
+def moving_the_place_itself(t):
+    """A member can't stand beside itself: it goes to the end. What's moved next goes to where it's now, or to another one of its name."""
+    for modifier, words, order in (("a", "b", "acb"), ("a", "bc", "abc"), ("b", "bc", "acb"), ("b", "ba", "cab"), ("a", "ba", "cba")):
+        made(t, "abc")
+        t.good("m" + modifier, "b", "x.a", *words)
+        t.names("x.a", *order)
+        os.remove(t.path / "x.a")
+    made(t, "abc")
+    t.file("some/b", "second\n")
+    t.good("q", "x.a", "some/b")
+    t.good("ma", "b", "x.a", "b", "a")
+    t.says("p", "x.a", out="c\nsecond\na\nb\n")
+
+
 @case()
 def moving_nothing(t):
     """m without names leaves the members as they are."""
@@ -145,6 +217,7 @@ def moving_what_isnt_there(t):
     made(t, "ab")
     before = t.bytes("x.a")
     t.refused("m", "x.a", "zz", about="zz")
+    t.refused("m", "x.a", "a", "zz", about="zz")
     t.is_archive("x.a", before)
 
 
@@ -269,6 +342,18 @@ def newer_files_only_with_u(t):
     t.says("p", "x.a", out="newer\nb\n")
 
 
+@case(differs={"llvm": "takes a file of the same date too"})
+def two_files_that_may_be_newer(t):
+    """A file that isn't newer leaves the member to the next one of its name, and isn't added."""
+    made(t, "a", "x.a", "-U")
+    t.file("some/a", "older\n", date=OLD - 1)
+    t.file("more/a", "newer\n", date=OLD + 1)
+    t.says("rvuU", "x.a", "some/a", "more/a", "some/a", out="r - more/a\na - some/a\n")
+    t.says("p", "x.a", out="newer\nolder\n")
+    same(t.ar("ru", "x.a", "a", "a", "a").code, 0, "the exit code")  # with a message about u without U
+    t.says("p", "x.a", out="newer\nolder\n")
+
+
 @case(differs={"llvm": "compares with the date 0 without a word"})
 def u_without_dates_is_said_to_be_useless(t):
     """Without U every date is 0, so u replaces everything, and a message says why."""
@@ -300,6 +385,17 @@ def missing_file_changes_nothing(t):
     t.is_archive("x.a", before)
     t.refused("rc", "new.a", "c", "missing", about="missing")
     true(not t.there("new.a"), "a new archive shouldn't be left behind")
+
+
+@case(differs={"gnu": "stores the archive that it has just begun"})
+def new_archive_in_itself(t):
+    """An archive that isn't there can't become a member of itself."""
+    t.files("a")
+    t.refused("rc", "x.a", "a", "x.a", about="x.a", code="FILE-001")
+    true(not t.there("x.a"), "there should be no archive")
+    t.good("rc", "x.a", "a")
+    t.good("r", "x.a", "x.a")  # but one that's there can
+    t.names("x.a", "a", "x.a")
 
 
 @case()
@@ -482,6 +578,15 @@ def dates_from_the_environment(t):
     same(t.bytes("x.a")[24:36], b"12345       ", "the date")
     t.good("rc", "y.a", "a", SOURCE_DATE_EPOCH=12345)
     t.is_archive("y.a", model.gnu([Member("a", b"a\n")]))
+
+
+@case(differs={"llvm": "doesn't know SOURCE_DATE_EPOCH"})
+def odd_dates_of_the_environment(t):
+    """What SOURCE_DATE_EPOCH begins with is the date, written as a number in C. If that's none, it's 0."""
+    t.files("a")
+    for text, date in (("", 0), ("x", 0), ("12x", 12), (" +12 ", 12), ("-5", -5), ("0x10", 16), ("0x", 0), ("010", 8), ("999999999999", 999999999999), ("99999999999999999999", -1)):
+        t.good("rcU", "x.a", "a", SOURCE_DATE_EPOCH=text)
+        same(t.bytes("x.a")[24:36], str(date).encode().ljust(12), f"the date by {text!r}")
 
 
 @case()

@@ -5,20 +5,50 @@
 // it, then the kind and the visibility in a byte each, the size of a common symbol in 8 bytes, and the symbol's
 // number for the compiler in 4. That's from npkld's src/input/gcc_code.npk (commit 4b1e462), and the kinds are those of the
 // interface between GCC and linkers, https://gcc.gnu.org/wiki/whopr/driver.
+//
+// `ld -r` makes one object of several, and that has all their lists. A name counts once then, where it stands first, and one that a list
+// needs may be defined by a later one. If there's one list, GNU ar takes each entry as it comes.
 
 mod:gcc;
 
 use "../contracts/handles.npk".*;
 use "../contracts/formats.npk".*;
 use "../contracts/session.npk".*;
+use "../edit/by_name.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "../io/source.npk".*;
 
 fixed int64:BEHIND_NAMES = 14i64; // so many bytes of an entry stand behind its two names
 
-// Puts the names of a list that somebody can use behind s.symbols. False if it isn't such a list to its end.
-pub func:gcc_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
+pub struct:GccNames = {
+    List<NameId>:names;
+    List<bool>:defined;
+    ByName:known;        // finds them again, if there are several lists
+    bool:several;
+};
+
+pub func:gcc_names = GccNames(int64:lists) never fails {
+    pass GccNames{ names: raw list_init::<NameId>(16i64), defined: raw list_init::<bool>(16i64), known: raw by_name_new(), several: lists > 1i64 };
+};
+
+// Adds what a list says about a name.
+func:add_name = NIL(Session->:s, GccNames->:g, NameId:name, bool:defined) never fails {
+    if (g.several) {
+        int64:group = raw group_of(s, @g.known, raw name_text(s, name));
+        if (group >= 0i64) {
+            if (defined) { g.defined[g.known.groups[group].first] = true; }
+            pass NIL;
+        }
+        drop by_name_add(s, @g.known, name);
+    }
+    drop list_push(@g.names, name);
+    drop list_push(@g.defined, defined);
+    pass NIL;
+};
+
+// Reads a list. False if it isn't such a list to its end.
+pub func:read_gcc_list = bool(Session->:s, GccNames->:g, SourceId:src, int64:base, int64:len) never fails {
     Loaded:l = raw src_load(s, src, base, len);
     if (l.fault != 0i64) { pass false; }
     uint8[]:b = raw src_window(s);
@@ -31,8 +61,17 @@ pub func:gcc_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) ne
         if (group == until || until - group <= BEHIND_NAMES) { pass false; }
         int64:kind = raw u8_at(b, group + 1i64);
         if (kind > GCC_COMMON) { pass false; }
-        if (kind != GCC_UNDEFINED && kind != GCC_WEAK_UNDEFINED) { drop list_push(@s.symbols, raw name_add_bytes(s, b, at, to - at)); }
+        bool:defined = kind != GCC_UNDEFINED && kind != GCC_WEAK_UNDEFINED;
+        if (defined || g.several) { drop add_name(s, g, raw name_add_bytes(s, b, at, to - at), defined); }
         at = group + 1i64 + BEHIND_NAMES;
     }
     pass true;
+};
+
+// Puts the names that somebody can use behind s.symbols.
+pub func:offer_gcc_names = NIL(Session->:s, GccNames->:g) never fails {
+    for (int64:i in 0i64...g.names.count) {
+        if (g.defined[i]) { drop list_push(@s.symbols, g.names[i]); }
+    }
+    pass NIL;
 };
