@@ -298,7 +298,7 @@ PLANTED = [
     (D5, "| the ladder; version 0.1.0 | `open` |", "| the ladder; version 0.1.0 | `done` |", "not all of its packages"),
     (D5, "36 Work Packages", "35 Work Packages", "36 Work Packages"),
     (D5, "| `AT-12` | `malformed` | `WP-10` |", "| `AT-12` | `malformed` | `WP-11` |", "is made later"),
-    (D5, "| `AT-04` | `plan` |", "| `AT-04` | `plans` |", "no gate plans"),
+    (D5, "| `AT-04` | `plan`, `docs` |", "| `AT-04` | `plans`, `docs` |", "no gate plans"),
     (D6, "### WP-13 — Mach-O", "### WP-31 — Mach-O", "WP-13"),
     (D6, "**Do.** Both widths and orders;", "Both widths and orders;", "there's no **Do.**"),
     (D2, "| `case:dash_alone` | B |", "| `case:dash_alone` | E |", "the reason 'E'"),
