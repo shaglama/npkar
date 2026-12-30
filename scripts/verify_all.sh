@@ -32,6 +32,8 @@ gates=(
     "symbols|python3 tests/symbols.py|AT-14: npkar finds in objects what GNU ar and llvm-ar have in their indexes"
     "malformed|python3 tests/malformed.py|AT-12: damaged input does no harm"
     "stopping|python3 tests/stopping.py|AT-15: whatever stops npkar, the archive is the old one or the new one"
+    "real|python3 tests/real.py|AT-21: the libraries of this machine come out the same as with GNU ar"
+    "links|python3 tests/links.py|AT-18: linkers find what they need in the archives, and the programs run"
     "zones|python3 tests/zones.py|AT-13: tv shows the dates that GNU ar shows, in every time zone"
     "thin|python3 tests/thin/run.py|AT-07: the shortest way through, up to a program that runs"
     "contracts|python3 tests/contracts/check.py --self-test|AT-05: the constants and messages are those of the plan"
@@ -44,7 +46,7 @@ gates=(
     "plan|python3 tests/check_plan.py --self-test|AT-04: plan, cases, scripts and documents agree"
     "speed|python3 tests/speed.py|AT-20: 10,000 members take npkar no longer than it may, and no more memory"
 )
-long=(proofs planted diff self-test malformed speed)
+long=(proofs planted diff self-test malformed real links speed)
 alone=(speed) # once all others are done, since they'd disturb it
 
 list=0 only=() skip=()

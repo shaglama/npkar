@@ -29,10 +29,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Compiler cache (keyed by the pins and the scripts that use them)
+      - name: Cache of the compiler and of npkld (keyed by the pins and the scripts that use them)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .nitpick
+          path: |
+            .nitpick
+            build/tools
           key: nitpick-ubuntu-26.04-${{ hashFiles('tests/tools.toml', 'scripts/pins.sh', 'scripts/toolchain.sh', '.github/ci/**') }}
 
       - name: Set up the pinned tools

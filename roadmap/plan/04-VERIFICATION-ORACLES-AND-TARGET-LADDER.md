@@ -60,7 +60,7 @@ What doc 02 §9 lists isn't generated: the cases have it. In CI 3,000 jobs run, 
 
 ## 7. Real work
 
-**Real archives** (`tests/real.py`, `AT-21`). Every `*.a` of the machine, among them `libc.a` with some 2,000 members and `libstdc++.a`: it's listed as by GNU `ar`, taken apart and put together to the same bytes, and its index is made anew to the same bytes.
+**Real archives** (`tests/real.py`, `AT-21`). Every `*.a` of the machine, among them `libc.a` with some 2,000 members and `libstdc++.a`: it's listed and printed as by GNU `ar`, its index is made anew to the same bytes, it's taken apart to the same files and put together from them to the same archive, and a file more, another member and one less make the same. As a gate it takes 200 MB of them, the small ones first, and at a checkpoint all.
 
 **Links** (`tests/links.py`, `AT-18`). Programs whose parts come from archives that `npkar` made, linked with GNU `ld`, `ld.lld` and `npkld`: members taken for a strong, a common and a weak symbol, libraries that need each other, thin archives from other directories, GCC's and LLVM's own code. `lld-link` and `ld64.lld` take the kinds of Windows and macOS; the Windows program runs under Wine if it's there.
 
