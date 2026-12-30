@@ -4,7 +4,7 @@
 
 An archiver for static libraries, `ar` and `ranlib` in one program, written in [Nitpick](https://github.com/alternative-intelligence-cp/nitpick). It takes the place of GNU `ar` in builds and makes the same archives, byte for byte.
 
-It's one static file of less than 500 KB without any library. It was written from public descriptions and from what other archivers do, without a look at their source.
+It's one static file of about half a megabyte, without any library. It was written from public descriptions and from what other archivers do, without a look at their source.
 
 > **Status: 0.1.0.** Everything on this page is there and tested. The libraries of two machines, 2,300 of them, come out the same as with GNU `ar`, and so do zlib, Lua, SQLite, libpng and [others](docs/TESTING.md#the-ladder) and the 467 archives of a small Linux kernel, which boots. npkar is young, and so is the compiler that builds it, which calls itself experimental.
 
