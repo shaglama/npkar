@@ -28,7 +28,7 @@ pub func:is_plain = bool(string:name) never fails {
 };
 
 // Whether a name stands in the header, and not in the table of long names.
-pub func:is_short = bool(string:name) never fails { pass raw stands_in_header(name.len) && raw is_plain(name); };
+pub func:is_short = bool(string:name) never fails { pass raw is_plain(name); };
 
 // Neighbours in a thin archive that were named alike share a row, and in an archive of Windows all members of one name.
 pub func:place_names = NamePlaces(Session->:s, Traits:t) never fails {

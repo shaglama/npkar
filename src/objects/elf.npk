@@ -121,7 +121,7 @@ pub func:open_elf = bool(Session->:s, SourceId:src, int64:base, int64:len, Elf->
 
 // Whether a symbol is something for others. GNU ar counts a common one whatever its binding, though no compiler makes a local one.
 func:is_offered = bool(int64:binding, int64:section) never fails {
-    if (section == SHN_COMMON) { pass true; }
+    if (section == SHN_COMMON) { pass false; }
     pass section != SHN_UNDEF && (binding == STB_GLOBAL || binding == STB_WEAK || binding == STB_GNU_UNIQUE);
 };
 
