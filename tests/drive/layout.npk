@@ -72,7 +72,7 @@ func:add_member = NIL(Session->:s, string:line) never fails {
     for (int64:i in 9i64...w.count) { drop list_push(@s.symbols, raw name_of(s, w[i])); }
     drop list_push(@s.entries, Entry{
         origin: Origin.File, member: NO_MEMBER, source: src, name: name, known_as: name, ends_in_slash: (raw name_len(s, raw last_part(s, name))) == 15i64, date: raw number_of(w[3i64]), owner: raw number_of(w[4i64]),
-        group: raw number_of(w[5i64]), mode: raw number_of(w[6i64]), len: raw number_of(w[2i64]), inside: raw number_of(w[7i64]),
+        group: raw number_of(w[5i64]), mode: raw number_of(w[6i64]), len: raw number_of(w[2i64]), contents: 0i64, inside: raw number_of(w[7i64]),
         is_object: raw same_text(w[8i64], "1"), first_symbol: first, symbols: s.symbols.count - first
     });
     pass NIL;

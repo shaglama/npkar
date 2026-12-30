@@ -43,7 +43,7 @@ FAULTS = [
     ("cases", "objects/elf.npk", "if (f.table.type == 0i64) { pass true; }", "if (f.table.type == 0i64) { pass false; }"),
     ("cases", "edit/add.npk", "if (type == TYPE_DIRECTORY || type == TYPE_PIPE)", "if (type == TYPE_PIPE)"),
     ("cases", "edit/add.npk", "is (s.opts.whole_paths) : path : raw last_part(s, path)", "path"),
-    ("cases", "edit/add.npk", "if (e.source.i == 0i64) { pass false; }", "if (e.source.i == 0i64) { continue; }"),
+    ("cases", "edit/add.npk", "&& e.source.i == 0i64) { pass false; }", "&& e.source.i == 0i64) { continue; }"),
     ("thin", "layout/name_places.npk", "p.table_len = p.table_len + len + t.row_end;", "p.table_len = p.table_len + len;"),
     ("thin", "layout/places.npk", "if (y.names.table_len > 0i64) { at = raw place_after(at, y.names.table_len); }", ""),
     ("cases", "layout/index.npk", "x.names_len = x.names_len + (raw name_len(s, name)) + 1i64;", "x.names_len = x.names_len + (raw name_len(s, name));"),
@@ -150,7 +150,7 @@ FAULTS = [
     ("malformed", "objects/bitcode.npk", "if ((raw zero_from(b, at, at + x.len)) != at + x.len) { pass false; }", ""),
     ("malformed", "objects/macho.npk", "if (name >= names_len) { pass false; }", ""),
     # WP-19
-    ("cases", "edit/add.npk", ".date > p.items[i].entry.date)", ".date >= p.items[i].entry.date)"),
+    ("cases", "edit/add.npk", "date > p.items[i].entry.date)", "date >= p.items[i].entry.date)"),
     ("cases", "edit/add.npk", "else { p.picker.taken[i] = false; }", ""),
     ("cases", "edit/add.npk", "base = 8i64;", ""),
     ("cases", "edit/plan.npk", "is (s.opts.position == Where.Before) : p.place : p.items[p.place].next", "p.place"),
@@ -197,10 +197,10 @@ FAULTS = [
     ("cases", "layout/thin_names.npk", "if (((raw facts_of_link(t)).mode & TYPE_BITS) == TYPE_LINK) {", "if (false) {"),
     ("cases", "layout/thin_names.npk", "if (!(raw same_text(dir, w.dir))) {", "if (w.dir.len == 0i64) {"),
     ("cases", "layout/name_places.npk", "raw same_name(s, s.entries[i - 1i64].known_as, s.entries[i].known_as)", "false"),
-    ("cases", "edit/opened.npk", "inside: is (thin) : m.inside : m.header,", "inside: m.header,"),
-    ("cases", "edit/opened.npk", "if (c.source.i == 0i64) { pass false; }", "if (c.source.i == 0i64) { pass true; }"),
+    ("cases", "edit/libraries.npk", "is (thin) : m.inside : m.header,", "m.header,"),
+    ("cases", "edit/libraries.npk", "if (c.source.i == 0i64) { pass false; }", "if (c.source.i == 0i64) { pass true; }"),
     ("cases", "edit/add.npk", "if (i > 0i64) { drop plan_add_behind(", "if (false) { drop plan_add_behind("),
-    ("cases", "edit/add.npk", "inner.entries[i], inner.called[i], true); }\n        else", "inner.entries[i], inner.called[i], false); }\n        else"),
+    ("cases", "edit/add.npk", "p.items.count - 1i64, e, inner.called[i], thin); }", "p.items.count - 1i64, e, inner.called[i], false); }"),
     ("cases", "edit/kinds.npk", "drop say(s, ARC_THIN, s.opts.archive, \"\");\n    pass false;", "pass true;"),
     ("cases", "edit/add.npk", "e.ends_in_slash = !s.opts.cut_names && (raw", "e.ends_in_slash = (raw"),
     ("cases", "npkar.npk", "if (s.opts.thin && raw is_empty(@p)) { s.kind = was; }", ""),
@@ -215,6 +215,14 @@ FAULTS = [
     ("diff", "layout/traits.npk", "t.names_in_front = true; t.fill = 8i64;", "t.names_in_front = true; t.fill = 4i64;"),
     ("diff", "layout/traits.npk", "t.share_rows = true;", ""),
     ("cases", "edit/add.npk", "s.kind == ArchiveKind.Coff", "false"),
+    # WP-27
+    ("cases", "edit/libraries.npk", "if (plain) { e.date = 0i64; e.owner = 0i64; e.group = 0i64; e.mode = PLAIN_MODE; }", ""),
+    ("cases", "edit/libraries.npk", "e.contents = c.at;", ""),
+    ("cases", "edit/add.npk", "if (!thin) { e.name = raw name_to_store(s, w, e.name); }", ""),
+    ("cases", "driver/cli.npk", "&& !s.opts.open_archives; // qs and qS are r", "; // qs and qS are r"),
+    ("cases", "driver/cli.npk", "if (k == i + 2i64 && s.opts.has_libdeps) { drop add_libdeps(s); }", ""),
+    ("cases", "driver/cli.npk", "taken = i + 1i64;", ""),
+    ("cases", "emit/writer.npk", "drop put(o, raw name_text(s, s.opts.libdeps));\n        drop put_byte(o, 0u8);", "drop put(o, raw name_text(s, s.opts.libdeps));\n        drop put_byte(o, 10u8);"),
 ]
 
 

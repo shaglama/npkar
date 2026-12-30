@@ -8,6 +8,7 @@ mod:cli;
 use "../contracts/handles.npk".*;
 use "../contracts/ar_spec.npk".*;
 use "../contracts/diag_catalog.npk".*;
+use "../contracts/formats.npk".*;
 use "../contracts/session.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
@@ -109,7 +110,9 @@ func:next_word = NameId(Session->:s, Parser->:p, string:option) never fails {
 func:read_letters = NIL(Session->:s, Parser->:p, NameId:word, int64:from) never fails {
     string:w = raw name_text(s, word);
     if (raw same_text(w, "-X32_64")) { pass NIL; } // AIX's, for all kinds of objects
+    int64:taken = 0i64 - 1i64; // the place of a letter that has been a value
     for (int64:i in from...w.len) {
+        if (i == taken) { continue; }
         if (from == 0i64 && w.ptr[i] == 45u8) {
             p.options = !p.has_letters;
             for (int64:k in (i + 1i64)...w.len) { drop list_push(@p.rest, raw name_add(s, string_concat("-", raw text_part(w, k, 1i64)))); }
@@ -119,8 +122,17 @@ func:read_letters = NIL(Session->:s, Parser->:p, NameId:word, int64:from) never 
         while (row < p.table.count && p.table[row].letter != w.ptr[i]) decreases p.table.count - row { row = row + 1i64; }
         if (row == p.table.count) { drop wrong(s, CLI_UNKNOWN, raw text_part(w, i, 1i64)); continue; }
         NameId:value = NO_NAME;
-        if (p.table[row].takes == Takes.Value) { value = raw next_word(s, p, raw text_part(w, i, 1i64)); }
+        bool:is_last = i + 1i64 == w.len;
+        if (p.table[row].takes == Takes.Value) {
+            if (is_last) { value = raw next_word(s, p, raw text_part(w, i, 1i64)); }
+            else if (from > 0i64) { value = raw name_add(s, raw text_part(w, i + 1i64, w.len)); }
+            else { value = raw name_add(s, string_concat("-", raw text_part(w, i + 1i64, 1i64))); }
+        }
         drop do_option(s, p, p.table[row].does, value);
+        if (p.table[row].takes == Takes.Value && !is_last) {
+            if (from > 0i64) { break; }
+            taken = i + 1i64;
+        }
     }
     pass NIL;
 };
@@ -186,6 +198,11 @@ func:positive = int64(string:text) never fails {
     pass n;
 };
 
+func:add_libdeps = NIL(Session->:s) never fails {
+    s.opts.libdeps_at = s.opts.words.count;
+    pass raw list_push(@s.opts.words, raw name_add(s, NAME_LIBDEP));
+};
+
 // What stands behind the letters: PLACE, NUMBER, the archive and the names.
 func:share_out = NIL(Session->:s, Parser->:p) never fails {
     int64:i = 0i64;
@@ -202,13 +219,20 @@ func:share_out = NIL(Session->:s, Parser->:p) never fails {
     }
     if (i >= p.rest.count) { pass raw wrong(s, CLI_NO_ARCHIVE, ""); }
     s.opts.archive = p.rest[i];
-    for (int64:k in (i + 1i64)...p.rest.count) { drop list_push(@s.opts.words, p.rest[k]); }
+    // With l, there's one name more behind the first one, whatever the operation is: that's how GNU ar gets the member made
+    for (int64:k in (i + 1i64)...p.rest.count) {
+        if (k == i + 2i64 && s.opts.has_libdeps) { drop add_libdeps(s); }
+        drop list_push(@s.opts.words, p.rest[k]);
+    }
+    if (s.opts.has_libdeps && s.opts.libdeps_at < 0i64) { drop add_libdeps(s); }
     pass NIL;
 };
 
 // Modifiers that mean something else than was meant with this operation. Others have no effect.
 func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
-    if (s.opts.operation == Operation.Append && (s.opts.make_index || s.opts.no_index)) { s.opts.operation = Operation.Replace; } // qs and qS are r
+    if (s.opts.open_archives && s.opts.operation != Operation.Append) { drop wrong(s, CLI_DOESNT_FIT, "L goes with q"); }
+    bool:is_r = (s.opts.make_index || s.opts.no_index) && !s.opts.open_archives; // qs and qS are r
+    if (s.opts.operation == Operation.Append && is_r) { s.opts.operation = Operation.Replace; }
     if (p.by_number && s.opts.operation != Operation.Delete && s.opts.operation != Operation.Extract) {
         drop wrong(s, CLI_DOESNT_FIT, "N goes with d and x");
     }

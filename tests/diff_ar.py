@@ -78,6 +78,9 @@ class Job:
                 path.chmod(dice.choice([0o644, 0o755, 0o600, 0o4755]))
                 date = dice.choice(DATES)
                 os.utime(path, (date, date))
+        if self.kind:  # and archives, for L
+            subprocess.run(["ar", "rc", "in.a", *(f"./{n}" for n in self.names[:3])], cwd=folder, check=True)
+            os.utime(folder / "in.a", (1_300_000_000, 1_300_000_000))
         if self.thin:  # archives, whose members get into a thin one instead of them
             for name, letters, inside in (("in.a", "rc", self.names[:3]), ("dir/thin.a", "rcT", [f"other_folder/{n}" for n in self.names[1:4]] + ["in.a"]), ("empty.a", "rc", [])):
                 subprocess.run(["ar", letters, name, *(f"./{n}" for n in inside)], cwd=folder, check=True)
@@ -99,8 +102,12 @@ class Job:
             operation = "q"
         letters = [operation, *(c for c in "cSD" if dice.random() < 0.2 and (c != "c" or operation in "rq") and (c != "S" or operation not in "qs"))]
         if operation in "rq":
-            words, kind = files, dice.choice(KINDS) if dice.random() < 0.1 and self.kind != "darwin" else self.kind  # which leaves dates behind
-            self.stored += [name for name in (word.rsplit("/", 1)[-1] for word in words) if operation == "q" or name not in self.stored]
+            words, inside = files, []
+            if operation == "q" and dice.random() < 0.3:
+                letters.append("L")
+                words, inside = [*words[:1], "in.a", *words[1:]], self.names[:3]
+            kind = dice.choice(KINDS) if dice.random() < 0.1 and self.kind != "darwin" else self.kind  # which leaves dates behind
+            self.stored += [name for name in (word.rsplit("/", 1)[-1] for word in files) if operation == "q" or name not in self.stored] + inside
             self.kind = kind
         else:
             words = [dice.choice(self.stored)] if operation in "dm" else []
@@ -136,6 +143,8 @@ class Job:
             some("vDU", 0.2)
         words = [] if operation == "s" else [self.word() for _ in range(dice.choice([0, 1, 1, 2, 3, 5]))]
         words = [f"./{word}" if word.startswith("-") else word for word in words]
+        # The text of l stands in a member that has the date of now with U, and a thin archive can't have one (doc 02 §9)
+        libdeps = operation in "rqdmtp" and not self.thin and "U" not in letters and dice.random() < 0.05
         # With P a short path is read again as far as its first slash only (doc 02 §9)
         if dice.random() < 0.15 and all("/" not in word or len(word) > 15 and "f" not in letters for word in words):
             letters.append("P")
@@ -148,7 +157,8 @@ class Job:
         dice.shuffle(letters)
         if operation == "s" and dice.random() < 0.5:
             return ["ranlib", *(["-D"] if "D" in letters else []), "x.a"], env
-        first = "".join([operation, *letters])
+        first = "".join([operation, *letters, *("l" * libdeps)])
+        before = [dice.choice(["-lfoo", "", "-L/some/where -lbar"]), *before] if libdeps else before
         return ["ar", *(["-" + first] if dice.random() < 0.2 else [first]), *before, "x.a", *(["--output=out"] if operation == "x" else []), *words], env
 
 
@@ -170,23 +180,27 @@ def seen(folder):
 def goes_wrong(words, archive):
     """Whether GNU ar does something that doc 02 §9 lists. It loses the new file, or puts it elsewhere, when it replaces a member that's PLACE itself, or
     stands right behind it with a, or if one of the same name has just been replaced by a file without a path. It stores an archive in
-    itself that isn't there yet. And it throws the contents of an ordinary archive away if d, m or s come with T."""
+    itself that isn't there yet. It throws the contents of an ordinary archive away if d, m or s come with T. And it reads a path in a header up to
+    its first slash, where only P and f together can put it here."""
     letters = words[1].lstrip("-")
     if words[0] == "ar" and "T" in letters and set("dms") & set(letters) and not set("rqtpx") & set(letters) and archive.exists() and archive.read_bytes()[:8] == b"!<arch>\n" and archive.stat().st_size > 8:
         return True
     if "x.a" in words[words.index("x.a") + 1:] and not archive.exists():
         return True
+    called = lambda: subprocess.run([NPKAR, "t", archive.name], cwd=archive.parent, capture_output=True, text=True).stdout.splitlines()
+    if {"P", "f"} <= set(letters) and any("/" in name for name in called()):
+        return True
     if words[0] != "ar" or "r" not in letters and ("q" not in letters or not set("sS") & set(letters)):
         return False
     short = lambda name: name.rsplit("/", 1)[-1][:15]
-    files = [short(word) for word in words[words.index("x.a") + 1:]]
+    files = [short(word) for word in words[words.index("x.a") + 1:]] + ["__.LIBDEP"] * ("l" in letters)
     if len(set(files)) < len(files):
         return True
     if not set("abi") & set(letters):
         return False
-    place = short(words[2])
-    called = [short(name) for name in subprocess.run(["ar", "t", archive.name], cwd=archive.parent, capture_output=True, text=True).stdout.splitlines()]
-    return place in files and place in called or any(before == place and name in files for before, name in zip(called, called[1:]))
+    place = short(words[3] if "l" in letters else words[2])
+    there = [short(name) for name in called()]
+    return place in files and place in there or any(before == place and name in files for before, name in zip(there, there[1:]))
 
 
 def in_words(one, other):

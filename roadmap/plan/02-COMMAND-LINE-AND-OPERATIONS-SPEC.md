@@ -38,7 +38,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `c` | no message when the archive is new | `r`, `q` |
 | `D`, `U` | leave out dates, owners and modes, which is the default, or store them. The last one counts (`case:last_of_D_and_U_counts`) | all that write |
 | `f` | cut names to 15 bytes (`case:names_cut_to_15_bytes_with_f`), those that the archive has already as well (§3) | all that write |
-| `l TEXT`, `--record-libdeps=TEXT` | store TEXT as the member `__.LIBDEP` (`case:dependencies_of_a_library`) | `r`, `q` |
+| `l TEXT`, `--record-libdeps=TEXT` | store TEXT as the member `__.LIBDEP` (`case:dependencies_of_a_library`, §3.5) | `r`, `q` |
 | `L` | add the members of archives instead of the archives (`case:adding_the_members_of_an_archive`) | `q` |
 | `N` | the NUMBERth member of a name, from 1 (`case:number_must_be_positive`, `case:number_that_is_only_partly_one`, `case:number_with_blanks_around_it`) | `d`, `x` |
 | `o` | extracted files get the member's date | `x` |
@@ -99,7 +99,7 @@ For each file in the order of the command: the first member of its name is repla
 
 ### 3.2 `q`
 
-All files go to the end, whether their names are there or not (`case:quick_append_never_replaces`), or to PLACE by the rule of §3.1 (`case:quick_append_to_a_place`). `v` prints `a - FILE`. **`qs` and `qS` are `r`** (`case:quick_append_with_s_replaces`). With `L`, an archive stands for its members.
+All files go to the end, whether their names are there or not (`case:quick_append_never_replaces`), or to PLACE by the rule of §3.1 (`case:quick_append_to_a_place`). `v` prints `a - FILE`. **`qs` and `qS` are `r`** (`case:quick_append_with_s_replaces`). With `L`, an archive stands for its members (`case:adding_the_members_of_an_archive`). They're added as one block in their order (`case:members_of_an_archive_at_a_place`), with their own fields if `U` is given (`case:adding_the_members_with_their_own_fields`) and none otherwise. Of a thin archive they're the files (`case:members_of_a_thin_archive_with_L`). An archive among the members isn't opened again. `qs` with `L` adds all the same, and `L` with another operation is an error (`case:L_goes_with_q`).
 
 ### 3.3 `d`
 
@@ -108,6 +108,12 @@ Members go, the others keep their order (`case:deleting`, `case:deleting_one_of_
 ### 3.4 `m`
 
 Members go to the end, in the order of the command (`case:moving_to_the_end`), or to PLACE by the rule of §3.1 (`case:moving_to_a_place`). If PLACE is the member itself, that's the end, or another member of its name (`case:moving_the_place_itself`). `v` prints `m - NAME`.
+
+### 3.5 `l`
+
+`l TEXT` puts the name `__.LIBDEP` behind the first name on the command line, for whatever operation. `r` and `q` make a member of it that holds TEXT and a 0 (`case:dependencies_stand_behind_the_first_file`); with `U`, its date is now, and its mode 644 without a type. A thin archive can't hold it, and that's an error (`case:dependencies_of_a_thin_archive`).
+
+TEXT is the rest of the word that `l` stands in, or if it's the last letter, the next word. In a first word without a dash, each letter counts as a word with a dash of its own, so `rclP` has the text `-P` (`case:value_in_the_word_of_letters`). That's how GNU `ar` reads it.
 
 ## 4. Looking into an archive
 
@@ -222,6 +228,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:thin_archive_by_its_whole_path` | A | stores the ways to the files as they are from here, and can't find them again | stores the ways from the archive |
 | `case:opened_archive_whose_file_is_gone` | A | leaves the member out, and succeeds | error |
 | `case:archive_twice_in_a_thin_archive` | A | doesn't see what stands between or behind the members that come again, and drops it with the next change | sees all |
+| `case:dependencies_of_a_thin_archive` | A | stores the way to a file that it has just removed | error |
 | `case:new_archive_in_itself` | B | takes the archive that it has just begun for the file that isn't there, and succeeds | error |
 | `case:dash_alone` | B | waits for a script, for ever | error |
 | `case:script_adds_a_library_and_a_part_of_it` | B | doesn't end | adds both |
@@ -279,6 +286,9 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:dates_of_equal_names_for_macos` | D | the same | |
 | `case:objects_of_macos_get_their_own_kind` | D | can't read them | makes the kind that macOS reads |
 | `case:adding_the_members_of_an_archive` | D | has no `L` | has it |
+| `case:members_of_an_archive_at_a_place` | D | the same | |
+| `case:members_of_a_thin_archive_with_L` | D | the same | |
+| `case:adding_the_members_with_their_own_fields` | D | the same | |
 
 Four more that no case can show: an archive is replaced in one step (A, §6; `AT-15`). An owner above 999,999 is stored as 0, and not as the first six of its digits (A, doc 01 §1; a unit test of `WP-18`). Messages have other words. And 10,000 members don't take long (`AT-20`).
 

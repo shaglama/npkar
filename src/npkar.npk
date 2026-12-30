@@ -55,6 +55,7 @@ func:change_archive = NIL(Session->:s, Out->:o) never fails {
         (*)                { good = good && raw add_files(s, @p, o); }
     }
     if (s.opts.thin && raw is_empty(@p)) { s.kind = was; } // T makes no thin archive without members
+    if (good && s.members.count == 0i64 && !(raw is_empty(@p))) { s.kind = raw kind_by_first(s, p.items[p.first].entry); }
     if (good && (p.changed || is_new)) { good = raw make_archive(s, @a, @p); }
     if (good && is_new && !s.opts.quiet) { drop say(s, FILE_CREATING, s.opts.archive, ""); }
     if (a.source.i != 0i64) { drop src_close(s, a.source); }
@@ -71,8 +72,6 @@ func:missing_yet = string(Session->:s) never fails {
         (Operation.Script)  { pass "-M"; },
         (Operation.Check)   { pass "--check"; }
     }
-    if (p.has_libdeps) { pass "l"; }
-    if (p.open_archives) { pass "L"; }
     if (p.json_list)   { pass "--json"; }
     pass "";
 };

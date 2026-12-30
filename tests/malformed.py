@@ -230,23 +230,26 @@ def objects_of(folder, number, real):
 CHANGES = [["r", "c.a", "one"], ["rb", "a", "c.a", "sub/three"], ["q", "c.a", "one", "two"], ["d", "c.a", "a"], ["dN", "1", "c.a", "b.o"], ["m", "c.a"], ["ma", "a", "c.a", "b.o"],
            ["s", "c.a"], ["rf", "c.a", "a_name_with_more_than_15_bytes.o"], ["rUP", "c.a", "one", "sub/three"], ["rcS", "c.a", "one"],
            ["rT", "c.a", "one", "in.a"], ["qT", "c.a", "x.a"], ["rTb", "a", "c.a", "sub/three"],
-           ["r", "--format=bsd", "c.a", "one"], ["m", "--format=darwin", "c.a", "a"], ["q", "--format=coff", "c.a", "one", "sub/three"], ["s", "--format=gnu", "c.a"]]
+           ["r", "--format=bsd", "c.a", "one"], ["m", "--format=darwin", "c.a", "a"], ["q", "--format=coff", "c.a", "one", "sub/three"], ["s", "--format=gnu", "c.a"],
+           ["qcL", "n.a", "one", "c.a"]]
 
 
 def changed(folder, number, data, dice):
     """What's wrong when it changes the archive."""
     copy, words = folder / "c.a", dice.choice(CHANGES)
+    made = folder / "n.a" if "n.a" in words else copy
     copy.write_bytes(data)
     before = state(folder)
     said, status = npkar(folder, words)
     after = state(folder)
     if not said and status and after != before:
         said = "it fails, and what's there has changed"
-    if not said and not status and copy.read_bytes() != data:
+    if not said and not status and made.read_bytes() != data:
         # A name without a letter stays as it is, and with S nobody looks whether a thin archive's member is where it's said to be
-        faults = [f for f in ar_audit.audit(copy, symbols=False) if not (f[0] == "Names" and ("''" in f[2] or "'#1/0'" in f[2] or "no member of" in f[2] and "S" in words[0]))]
+        faults = [f for f in ar_audit.audit(made, symbols=False) if not (f[0] == "Names" and ("''" in f[2] or "'#1/0'" in f[2] or "no member of" in f[2] and "S" in words[0]))]
         said = f"the archive that it makes isn't right: {faults[:2]}" if faults else ""
     copy.unlink()
+    (folder / "n.a").unlink(missing_ok=True)
     return [f"input {number}: {' '.join(words)}: {said}"] if said else []
 
 

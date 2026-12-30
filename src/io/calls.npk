@@ -79,6 +79,8 @@ fixed int64:NR_UNLINK     = 87i64;
 fixed int64:NR_READLINK   = 89i64;
 fixed int64:NR_FCHMOD     = 91i64;
 fixed int64:NR_FCHOWN     = 93i64;
+fixed int64:NR_GETEUID    = 107i64;
+fixed int64:NR_GETEGID    = 108i64;
 fixed int64:NR_FLISTXATTR = 196i64;
 fixed int64:NR_CLOCK_GETTIME = 228i64;
 fixed int64:NR_LINKAT     = 265i64;
@@ -334,6 +336,10 @@ pub func:read_link = Answer(string:path, uint8[]:to) never fails {
 // --- the rest ----------------------------------------------------------------------------------------
 
 pub func:process_number = int64() never fails { pass (raw answer(sys(raw SYS_GETPID()))).value; };
+
+// Whose file it would be if this process made one.
+pub func:own_user = int64() never fails { pass (raw answer(sys(NR_GETEUID))).value; };
+pub func:own_group = int64() never fails { pass (raw answer(sys(NR_GETEGID))).value; };
 
 // The seconds since 1970 began.
 pub func:seconds_now = int64() never fails {

@@ -1,6 +1,7 @@
-// An archive that's to go into a thin one: its members do instead (plan doc 01 §5, WP-24).
+// An archive whose members are to get in instead of it: any archive into a thin one (plan doc 01 §5, WP-24), and with L into any (plan doc 02
+// §3.2, WP-27).
 
-mod:opened;
+mod:libraries;
 
 use "../contracts/handles.npk".*;
 use "../contracts/ar_spec.npk".*;
@@ -16,6 +17,8 @@ use "../objects/symbols_of.npk".*;
 use "../read/archive.npk".*;
 use "../read/found.npk".*;
 use "../read/thin.npk".*;
+
+pub fixed int64:PLAIN_MODE = 420i64; // 644 in octal: what every member gets that doesn't show its own
 
 pub struct:Opened = {
     bool:good;           // false after a message
@@ -33,23 +36,32 @@ pub func:is_archive = bool(Session->:s, NameId:path) never fails {
     pass yes;
 };
 
-func:read_symbols = bool(Session->:s, Found->:a, int64:i, Entry->:e) never fails {
+// Finds the contents of member `i`, for an ordinary archive to take over, and its symbols.
+func:read_contents = bool(Session->:s, Found->:a, int64:i, ArchiveKind:into, Entry->:e) never fails {
+    bool:for_thin = into == ArchiveKind.GnuThin;
     e.first_symbol = s.symbols.count;
-    if (s.opts.no_index) { pass true; }
+    if (for_thin && s.opts.no_index) { pass true; }
     Span:c = raw contents_of(s, a, i);
     if (c.source.i == 0i64) { pass false; }
-    e.is_object = (raw symbols_of(s, c.source, c.at, c.len, false)) != ObjectKind.NoObject;
-    e.symbols = s.symbols.count - e.first_symbol;
+    if (!for_thin) { e.source = c.source; e.contents = c.at; e.len = c.len; }
+    if (!s.opts.no_index) {
+        e.is_object = (raw symbols_of(s, c.source, c.at, c.len, into == ArchiveKind.Coff)) != ObjectKind.NoObject;
+        e.symbols = s.symbols.count - e.first_symbol;
+    }
     int64:fault = raw src_fault(s, c.source);
     if (fault != 0i64) { drop say(s, FILE_READ, s.sources[c.source.i - 1i64].path, raw why(fault)); }
     if (c.source.i != a.source.i) { drop src_close(s, c.source); }
     pass fault == 0i64;
 };
 
-// An archive is always read as s.opts.archive, with its members in s.members. So that's what it is meanwhile.
-pub func:open_for_thin = Opened(Session->:s, Ways->:w, NameId:path) never fails {
+// An archive is always read as s.opts.archive, with its members in s.members. So that's what it is meanwhile. Into a thin archive, its members
+// get by their names from there, with all that's said of them. Into an ordinary one, they get with their contents, by the names that they
+// have, and like files without U.
+pub func:open_members = Opened(Session->:s, Ways->:w, NameId:path) never fails {
     NameId:own = s.opts.archive;
-    ArchiveKind:kind = s.kind;
+    ArchiveKind:into = s.kind;
+    bool:for_thin = into == ArchiveKind.GnuThin;
+    bool:plain = !for_thin && !s.opts.real_data;
     List<Member>:members = raw list_init::<Member>(is (s.members.count > 0i64) : s.members.count : 1i64);
     for (int64:i in 0i64...s.members.count) { drop list_push(@members, s.members[i]); }
     s.members = raw list_init::<Member>(16i64);
@@ -62,12 +74,14 @@ pub func:open_for_thin = Opened(Session->:s, Ways->:w, NameId:path) never fails 
         int64:i = 0i64;
         while (i < s.members.count && o.good) decreases s.members.count - i {
             Member:m = s.members[i];
-            NameId:file = is (thin) : raw name_add(s, raw path_beside(raw name_text(s, path), raw name_text(s, m.name))) : path;
+            NameId:file = is (!for_thin) : m.name : is (thin) : raw name_add(s, raw path_beside(raw name_text(s, path), raw name_text(s, m.name))) : path;
             Entry:e = Entry{
-                origin: Origin.File, member: NO_MEMBER, source: a.source, name: raw way_to(s, w, file), known_as: file, ends_in_slash: m.ends_in_slash, date: m.date, owner: m.owner,
-                group: m.group, mode: m.mode, len: m.len, inside: is (thin) : m.inside : m.header, is_object: false, first_symbol: 0i64, symbols: 0i64
+                origin: Origin.File, member: NO_MEMBER, source: a.source, name: is (for_thin) : raw way_to(s, w, file) : file, known_as: file,
+                ends_in_slash: m.ends_in_slash, date: m.date, owner: m.owner, group: m.group, mode: m.mode, len: m.len, contents: 0i64,
+                inside: is (!for_thin) : 0i64 : is (thin) : m.inside : m.header, is_object: false, first_symbol: 0i64, symbols: 0i64
             };
-            o.good = raw read_symbols(s, @a, i, @e);
+            if (plain) { e.date = 0i64; e.owner = 0i64; e.group = 0i64; e.mode = PLAIN_MODE; }
+            o.good = raw read_contents(s, @a, i, into, @e);
             drop list_push(@o.entries, e);
             drop list_push(@o.called, a.called[i]);
             i = i + 1i64;
@@ -76,6 +90,6 @@ pub func:open_for_thin = Opened(Session->:s, Ways->:w, NameId:path) never fails 
     }
     s.members = move(members);
     s.opts.archive = own;
-    s.kind = kind;
+    s.kind = into;
     pass o;
 };
