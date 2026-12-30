@@ -2,9 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-08 — Local time
-table_in_local_time
-
 # WP-09 — Extracting
 archive_that_isnt_there
 extracted_file_has_its_date_with_o

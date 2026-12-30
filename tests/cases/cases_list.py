@@ -27,7 +27,7 @@ def table_in_local_time(t):
     """The date is that of the time zone in TZ, whether it's a name or a rule, and its daylight time counts."""
     dated(t)
     for zone, want in (("America/New_York", "Sep  8 21:46 2001"), ("Asia/Kolkata", "Sep  9 07:16 2001"), ("XYZ-3:30", "Sep  9 05:16 2001"),
-                       ("EST5EDT,M3.2.0,M11.1.0", "Sep  8 21:46 2001"), ("", "Sep  9 01:46 2001")):
+                       ("EST5EDT,M3.2.0,M11.1.0", "Sep  8 21:46 2001"), (":Asia/Tokyo", "Sep  9 10:46 2001"), ("", "Sep  9 01:46 2001"), ("No/Where", "Sep  9 01:46 2001")):
         out = t.good("tv", "x.a", TZ=zone).out.decode().splitlines()[0]
         same(out, f"rwxr-xr-x 1000/100      2 {want} a", f"the first line with TZ={zone!r}")
 

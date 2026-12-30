@@ -28,6 +28,7 @@ gates=(
     "cases-llvm|python3 tests/cases/run.py --tool llvm|AT-03: what they say of llvm-ar is so"
     "cases-O0|env NPKAR=build/npkar-O0 python3 tests/cases/run.py --pending tests/cases/pending.txt|AT-10: the same with npkar built at -O0"
     "cases|python3 tests/cases/run.py --pending tests/cases/pending.txt|AT-10: npkar does what the cases say, but for those that are pending"
+    "zones|python3 tests/zones.py|AT-13: tv shows the dates that GNU ar shows, in every time zone"
     "thin|python3 tests/thin/run.py|AT-07: the shortest way through, up to a program that runs"
     "contracts|python3 tests/contracts/check.py --self-test|AT-05: the constants and messages are those of the plan"
     "units|python3 tests/units/run.py --self-test|AT-06: the parts that can be called alone"

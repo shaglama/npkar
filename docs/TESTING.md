@@ -58,6 +58,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `self-test` | AT-03 | The cases find six archivers that do something wrong. |
 | `plan` | AT-04 | The plan, the cases, the scripts and all documents agree with each other. |
 | `cases`, `cases-O0` | AT-10 | npkar does what the cases say, but for those in [`tests/cases/pending.txt`](../tests/cases/pending.txt), which it can't do yet and mustn't pass. |
+| `zones` | AT-13 | `tv` shows the dates that GNU `ar` shows: in all time zones of the machine, by as many random rules and made-up files, from 1900 to 2400 and around each change of the clocks. Broken files do no harm. |
 | `thin` | AT-07 | Archives that npkar makes are GNU `ar`'s, and `ld.lld` links a program from one that runs. |
 | `proofs` | AT-08 | What the arithmetic of `src/contracts/ar_spec.npk` promises holds for every number there is: Z3 decides it. Then each promise and each step is changed, and the proof has to fail. |
 | `planted` | AT-09 | Mistakes that somebody could make in npkar, put into a copy one at a time, are found by the gate that should find them. The gate takes some twenty of the list; `python3 tests/planted.py` takes all. |

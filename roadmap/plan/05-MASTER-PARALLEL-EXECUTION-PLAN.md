@@ -42,7 +42,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-05` | 2 | `done` | `src/io/json.npk`, `src/driver/cli.npk`, `src/driver/words_file.npk`, `src/driver/usage.npk`, `src/driver/messages.npk` | `PORT-02, PORT-03 -> NONE` | `WP-03` | `AT-10` |
 | `WP-06` | 2 | `done` | `src/read/archive.npk`, `src/read/found.npk`, `src/read/head.npk`, `src/read/number.npk`, `src/read/kind.npk`, `src/read/names_gnu.npk`, `src/read/names_bsd.npk`, `src/read/thin.npk` | `PORT-01, PORT-02, PORT-03 -> PORT-04` | `WP-05` | `AT-10` |
 | `WP-07` | 2 | `done` | `src/list/table.npk`, `src/list/contents.npk`, `src/edit/select.npk`, `src/edit/by_name.npk` | `PORT-04 -> NONE` | `WP-06` | `AT-10` |
-| `WP-08` | 2 | `open` | `src/list/clock.npk`, `tests/zones.py` | `PORT-03 -> NONE` | `WP-07` | `AT-10`, `AT-13` |
+| `WP-08` | 2 | `done` | `src/list/clock.npk`, `src/io/environment.npk`, `tests/zones.py` | `PORT-03 -> NONE` | `WP-07` | `AT-10`, `AT-13` |
 | `WP-09` | 2 | `open` | `src/list/extract.npk` | `PORT-04 -> NONE` | `WP-07` | `AT-10` |
 | `WP-10` | 2 | `open` | `tests/ar_audit.py`, `tests/malformed.py` | `PORT-04 -> NONE` | `WP-09` | `AT-11`, `AT-12` |
 | `WP-11` | 3 | `open` | `src/objects/symbols_of.npk`, `src/objects/elf.npk`, `tests/drive/` | `PORT-01, PORT-03 -> PORT-05` | `WP-03` | `AT-06` |

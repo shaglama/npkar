@@ -24,6 +24,7 @@ SOME = 20
 GATES = {
     "cases": [sys.executable, "tests/cases/run.py", "--pending", "tests/cases/pending.txt", "-j", "4"],
     "thin": [sys.executable, "tests/thin/run.py"],
+    "zones": [sys.executable, "tests/zones.py", "--zones", "60", "-j", "4"],
 }
 
 # the gate that has to find it, the file below src/, what's there, what's put in its place
@@ -87,6 +88,17 @@ FAULTS = [
     ("cases", "read/thin.npk", "pass Span{ source: m.source, at: 0i64, len: src.size };", "pass Span{ source: m.source, at: 0i64, len: m.len };"),
     ("cases", "list/clock.npk", "is ((a % b) < 0i64) : (a / b) - 1i64 : a / b", "a / b"),
     ("cases", "list/clock.npk", "- (of_era / 1460i64)", ""),
+    # WP-08
+    ("zones", "list/clock.npk", "- (year / 100i64));", ");"),
+    ("zones", "list/clock.npk", "for (int64:k in 1i64...c.week) { if (days + 7i64 < next) { days += 7i64; } }", "days += 7i64 * (c.week - 1i64);"),
+    ("zones", "list/clock.npk", "is (year < 1970i64) : 0i64 - (raw days_to(year, 1i64)) * DAY : 0i64", "0i64"),
+    ("zones", "list/clock.npk", "is (from > to) : t < to || t >= from : t >= from && t < to", "t >= from && t < to"),
+    ("zones", "list/clock.npk", "raw in_bytes(d, times + seen * size, size) <= t", "raw in_bytes(d, times + seen * size, size) < t"),
+    ("zones", "list/clock.npk", "if (later.known) { ahead = later.seconds; }", ""),
+    ("zones", "list/clock.npk", "raw in_bytes(d, odd + k * (size + 4i64), size) <= t", "false"),
+    ("zones", "list/clock.npk", "=> int64) >= counts[4]) { pass move(none); }", "=> int64) >= 256i64) { pass move(none); }"),
+    ("zones", "list/clock.npk", "if (stop > d.len) { pass move(none); }", ""),
+    ("cases", "list/clock.npk", "is ((raw byte(tz.value, 0i64)) == 58u8) : 1i64 : 0i64", "0i64"),
 ]
 
 
