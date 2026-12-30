@@ -177,7 +177,7 @@ $ TZ=UTC npkar tv libwork.a
 rw-r--r-- 1000/1000    488 Sep  9 01:46 2001 one.o
 rw-r--r-- 1000/1000     11 Sep  9 01:46 2001 notes.txt
 $ npkar tO libwork.a one.o
-one.o 0x8c
+one.o 0x94
 ```
 
 Dates are those of the local time zone. `p` prints contents, and with `v` the names too:
