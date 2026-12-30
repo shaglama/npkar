@@ -1,0 +1,31 @@
+// Numbers in the fields of a header (plan doc 01 §1, §7, WP-06).
+
+mod:number;
+
+#[derive(Copy)]
+pub struct:Number = {
+    int64:value;         // 0 if it isn't good
+    bool:good;           // the field is empty or a number, with nothing but spaces around it
+    bool:empty;
+};
+
+// The number in a field, which may have a minus sign. An empty field is 0.
+pub func:number_in = Number(string:field, int64:base) never fails requires (base == 8i64 || base == 10i64) && field.len <= 16i64 {
+    int64:until = field.len;
+    while (until > 0i64 && field.ptr[until - 1i64] == 32u8) decreases until { until = until - 1i64; }
+    int64:i = 0i64;
+    while (i < until && field.ptr[i] == 32u8) decreases until - i { i = i + 1i64; }
+    if (i == until) { pass Number{ value: 0i64, good: true, empty: true }; }
+    bool:minus = field.ptr[i] == 45u8;
+    if (minus) { i = i + 1i64; }
+    bool:good = i < until;
+    int64:n = 0i64;
+    while (i < until && good) decreases until - i {
+        int64:digit = (field.ptr[i] => int64) - 48i64;
+        good = digit >= 0i64 && digit < base;
+        if (good) { n = (n * base) + digit; } // 16 digits at most, so it can't overflow
+        i = i + 1i64;
+    }
+    if (!good) { n = 0i64; }
+    pass Number{ value: is (minus) : 0i64 - n : n, good: good, empty: false };
+};

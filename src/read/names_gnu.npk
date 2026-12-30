@@ -1,0 +1,86 @@
+// Names as GNU ar and Windows's tools store them: in the header, or as a row of a table
+// (plan doc 01 §2, §5, §6.3, §7, WP-06).
+
+mod:names_gnu;
+
+use "../contracts/handles.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/region.npk".*;
+use "./number.npk".*;
+
+// How the rows of a table of long names end. A name may have a newline in it.
+#[derive(Copy)]
+pub enum:RowEnd = {
+    Slash;               // a slash and a newline, as GNU ar writes them, or a 0
+    Zero;                // a 0, as Windows's tools do
+    Newline;             // a newline alone, if the table has none of these
+};
+
+#[derive(Copy)]
+pub struct:Table = {
+    NameId:rows;         // or NO_NAME
+    RowEnd:by;
+};
+
+pub func:no_table = Table() never fails { pass Table{ rows: NO_NAME, by: RowEnd.Slash }; };
+
+pub func:table_of = Table(Session->:s, NameId:rows) never fails {
+    string:t = raw name_text(s, rows);
+    Table:x = Table{ rows: rows, by: RowEnd.Newline };
+    for (int64:i in 0i64...t.len) {
+        if (t.ptr[i] == 0u8) { x.by = RowEnd.Zero; }
+        if (t.ptr[i] == 10u8 && i > 0i64 && t.ptr[i - 1i64] == 47u8) { x.by = RowEnd.Slash; break; }
+    }
+    pass x;
+};
+
+// The name in the row that begins at `at`. NO_NAME if there's none.
+func:row_at = NameId(Session->:s, Table:table, int64:at) never fails {
+    string:t = raw name_text(s, table.rows);
+    if (at < 0i64) { pass NO_NAME; }
+    int64:i = at;
+    while (i < t.len) decreases t.len - i {
+        if (t.ptr[i] == 0u8 || (t.ptr[i] == 10u8 && table.by == RowEnd.Newline)) { pass raw name_part(s, table.rows, at, i - at); }
+        if (t.ptr[i] == 10u8 && table.by == RowEnd.Slash && i > at && t.ptr[i - 1i64] == 47u8) { pass raw name_part(s, table.rows, at, (i - 1i64) - at); }
+        i = i + 1i64;
+    }
+    pass NO_NAME;
+};
+
+#[derive(Copy)]
+pub struct:GnuName = {
+    NameId:name;         // or NO_NAME if the field makes no sense
+    bool:in_table;
+    bool:slash;
+    int64:inside;        // PLACE of /ROW:PLACE: where the header is in the archive with this name, or 0
+};
+
+// The name that a field stands for. `field` is without the spaces at its end.
+pub func:gnu_name = GnuName(Session->:s, NameId:field, Table:table) never fails {
+    GnuName:x = GnuName{ name: field, in_table: false, slash: false, inside: 0i64 };
+    string:t = raw name_text(s, field);
+    int64:n = t.len;
+    if (n == 0i64) { pass x; }
+    bool:ends = t.ptr[n - 1i64] == 47u8;
+    if (n > 1i64 && t.ptr[0i64] == 47u8 && t.ptr[1i64] >= 48u8 && t.ptr[1i64] <= 57u8) {
+        // Old versions of GNU ar left the slash of another name in the last byte: `/0             /`.
+        if (ends && t.ptr[n - 2i64] == 32u8) { n = n - 1i64; }
+        int64:colon = 1i64;
+        while (colon < n && t.ptr[colon] != 58u8) decreases n - colon { colon = colon + 1i64; }
+        Number:row = raw number_in(raw text_part(t, 1i64, colon - 1i64), 10i64);
+        Number:place = raw number_in(raw text_part(t, colon + 1i64, n - (colon + 1i64)), 10i64);
+        if (row.good && place.good) {
+            x.name = raw row_at(s, table, row.value);
+            x.in_table = true;
+            x.inside = place.value;
+            pass x;
+        }
+    }
+    // A path from the root begins with a slash as well, but it has one behind it too.
+    if (ends) { x.name = raw name_part(s, field, 0i64, n - 1i64); }
+    else if (t.ptr[0i64] == 47u8) { x.name = NO_NAME; }
+    x.slash = ends;
+    pass x;
+};

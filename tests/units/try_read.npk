@@ -1,0 +1,107 @@
+// Tries src/read (gate AT-06, plan doc 05 §4). Each word on the command line is an archive, and gives
+// one line. tests/units/run.py writes the archives and knows the answers.
+//
+//   KIND INDEX | NAME CALLED HEADER INSIDE DATE OWNER GROUP MODE ODD LEN CONTENTS | ...
+//
+// or `error CODE OFFSET`. Names and contents are in base 16, with a dot in front. What a member's file or
+// archive doesn't have any more is `-`, with the message's code behind it.
+
+mod:try_read;
+
+use "../../src/contracts/handles.npk".*;
+use "../../src/contracts/ar_spec.npk".*;
+use "../../src/contracts/diag_catalog.npk".*;
+use "../../src/contracts/rows.npk".*;
+use "../../src/contracts/session.npk".*;
+use "../../src/io/names.npk".*;
+use "../../src/io/region.npk".*;
+use "../../src/io/source.npk".*;
+use "../../src/io/text.npk".*;
+use "../../src/read/archive.npk".*;
+use "../../src/read/found.npk".*;
+use "../../src/read/thin.npk".*;
+
+func:put_hex_bytes = NIL(Out->:o, uint8[]:b, int64:at, int64:len) never fails {
+    drop put(o, " .");
+    for (int64:i in 0i64...len) {
+        if (b[at + i] < 16u8) { drop put(o, "0"); }
+        drop put_hex(o, b[at + i] => int64);
+    }
+    pass NIL;
+};
+
+func:put_name = NIL(Session->:s, Out->:o, NameId:id) never fails {
+    if (id.i == 0i64) { pass raw put(o, " none"); }
+    NameRow:r = s.names[id.i - 1i64];
+    pass raw put_hex_bytes(o, raw region_view(s.name_bytes), r.at, r.len);
+};
+
+func:put_member = NIL(Session->:s, Found->:a, Out->:o, int64:i) never fails {
+    Member:m = s.members[i];
+    drop put(o, " |");
+    drop put_name(s, o, m.name);
+    drop put_name(s, o, a.called[i]);
+    int64[7]:all = [m.header, m.inside, m.date, m.owner, m.group, m.mode, is (m.odd_fields) : 1i64 : 0i64];
+    for (int64:k in 0i64...7i64) { drop put(o, " "); drop put_number(o, all[k], 0i64); }
+    drop put(o, " ");
+    drop put_number(o, m.len, 0i64);
+    int64:before = s.diags.count;
+    Span:c = raw contents_of(s, a, i);
+    if (c.source.i == 0i64) {
+        drop put(o, " - ");
+        if (s.diags.count > before) { drop put(o, raw diag_code_text(s.diags[before].code)); }
+        pass NIL;
+    }
+    Loaded:l = raw src_load(s, c.source, c.at, c.len);
+    if (l.fault != 0i64) { drop put(o, " too short"); } else { drop put_hex_bytes(o, raw src_window(s), l.at, c.len); }
+    if (c.source.i != a.source.i) { drop src_close(s, c.source); }
+    pass NIL;
+};
+
+func:main = int32(cstring[]:argv) {
+    Session:s = raw session_init();
+    Out:o = raw out_new(1i64);
+    for (int64:i in 1i64...argv.len) {
+        s.opts.archive = raw name_add(@s, string_from_bytes(argv[i].ptr, argv[i].len));
+        s.members = raw list_init::<Member>(16i64);
+        s.diags = raw list_init::<Diag>(4i64);
+        Found:a = raw open_archive(@s);
+        if (a.source.i == 0i64) {
+            drop put(@o, "error ");
+            drop put(@o, raw diag_code_text(s.diags[0i64].code));
+            drop put(@o, " ");
+            drop put_number(@o, s.diags[0i64].offset, 0i64);
+        } else {
+            drop put(@o, raw kind_name(s.kind));
+            drop put(@o, " ");
+            drop put_number(@o, a.index, 0i64);
+            for (int64:k in 0i64...s.members.count) { drop put_member(@s, @a, @o, k); }
+            drop src_close(@s, a.source);
+        }
+        drop put(@o, "\n");
+    }
+    drop out_flush(@o);
+    exit is (o.fault == 0i64) : 0i32 : 2i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (RequiresViolated)  { exit 91i32; },
+        (EnsuresViolated)   { exit 92i32; },
+        (LimitViolated)     { exit 93i32; },
+        (DecreasesViolated) { exit 94i32; },
+        (IntOverflow)       { exit 95i32; },
+        (OutOfBounds)       { exit 96i32; },
+        (ShiftRange)        { exit 97i32; },
+        (DivByZero)         { exit 97i32; },
+        (DivOverflow)       { exit 97i32; },
+        (HeapOom)           { exit 98i32; },
+        (HeapBadRequest)    { exit 98i32; },
+        (WildLeak)          { exit 98i32; },
+        (Unreachable)       { exit 98i32; },
+        (StackExhausted)    { exit 98i32; },
+        (MachineFault)      { exit 98i32; },
+        (*)                 { exit 99i32; }
+    }
+    exit 99i32;
+};

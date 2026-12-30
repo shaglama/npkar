@@ -19,8 +19,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 LLVM_BIN = pathlib.Path(os.environ.get("LLVM_BIN", "/usr/lib/llvm-20/bin"))
 OLD = 1_000_000_000  # what every file is dated, so that no case hangs on the clock: 2001-09-09 01:46:40 UTC
 # A command that takes longer hangs. What goes round and round is found by the processor's time, however busy the
-# machine is; what sleeps, by the clock.
-WORK_SECONDS, WALL_SECONDS = 4, 90
+# machine is; what sleeps, by the clock. What a case knows to differ gets less time for that.
+WORK_SECONDS, WALL_SECONDS, KNOWN_SECONDS = 4, 90, 15
 
 CASES = {}
 
@@ -78,6 +78,7 @@ class Dir:
         self.path = pathlib.Path(tempfile.mkdtemp(prefix="npkar-case-"))
         self.keep = keep
         self.log = []
+        self.patience = WALL_SECONDS  # so long a command may sleep
 
     def close(self):
         if self.keep:
@@ -140,7 +141,7 @@ class Dir:
                 except ProcessLookupError:
                     pass  # it has ended already
                 try:
-                    out, err = process.communicate(given, timeout=WALL_SECONDS)
+                    out, err = process.communicate(given, timeout=self.patience)
                 except subprocess.TimeoutExpired:
                     process.kill()
                     raise Wrong(f"$ {' '.join(run)}\n  sleeps for ever") from None

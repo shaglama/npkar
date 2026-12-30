@@ -218,12 +218,14 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:table_that_cant_be_written` | B | succeeds | error |
 | `case:script_with_a_mistake` | B | goes on, writes the archive and succeeds | stops with an error |
 | `case:script_leaves_nothing_behind` | B | leaves temporary files | leaves none |
+| `case:pipe_in_the_place_of_a_file` | B | waits for somebody to write into it, for ever | error |
 | `case:header_that_is_cut_off` | B | ignores what's left of the archive, and succeeds | error |
 | `case:member_longer_than_the_file` | B | lists it, prints what there is, and succeeds | error |
 | `case:size_that_is_no_number` | B | takes the digits in front | error |
 | `case:long_name_without_a_table` | B | shows an empty name | error |
 | `case:broken_object_is_just_a_file` | B | makes an index for it, and a plugin's complaint lands on standard output | takes it for a file |
 | `case:full_paths_are_read_again` | C | cuts a path in a header at its first slash | reads all of it |
+| `case:long_name_with_a_newline` | C | ends the name at the newline | reads all of it |
 | `case:names_without_a_slash` | C | ends the name at the first space | cuts the spaces at the end |
 | `case:index_of_the_bsds_is_no_member` | C | lists `__.SYMDEF` | knows it |
 | `case:fields_that_are_full` | C | reads two fields as one number | reads each by its width |
@@ -231,6 +233,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:empty_fields` | C | takes digits of the next field | 0 |
 | `case:damaged_index_leaves_the_members_readable` | C | refuses the archive | reads the members |
 | `case:thin_member_whose_file_is_gone` | C | can't even list the archive | lists it, and can delete the member |
+| `case:thin_member_in_an_archive_that_has_changed` | C | the same | lists it, and calls the member `ARCHIVE:PLACE` |
 | `case:index_of_an_import_library` | C | has names of sections in the index | has the names that a program can use |
 | `case:text_that_a_loader_reads_is_a_file` | C | makes an index for S-records and Intel hex, which no linker asks | takes them for files |
 | `case:index_of_windows_objects_for_arm` | D | can't read them | has their symbols |

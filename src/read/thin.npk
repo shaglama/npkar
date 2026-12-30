@@ -1,0 +1,165 @@
+// Members that aren't in the archive itself: a thin one only names files, and members of other
+// archives (plan doc 01 §5, WP-06).
+//
+// GNU ar never writes `/ROW:PLACE` for a member of an archive that's thin itself: it names the file then.
+// If such a member is there all the same, it's taken for that file. So one step always leads to the
+// contents, or nowhere.
+
+mod:thin;
+
+use "../contracts/handles.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/paths.npk".*;
+use "../io/source.npk".*;
+use "../driver/messages.npk".*;
+use "./found.npk".*;
+use "./head.npk".*;
+use "./kind.npk".*;
+use "./names_gnu.npk".*;
+
+// Why a source can't be read, in words.
+pub func:why = string(int64:fault) never fails {
+    if (fault == SRC_CHANGED)   { pass "it was changed meanwhile"; }
+    if (fault == SRC_TOO_SHORT) { pass "it ends too early"; }
+    pass raw error_words(fault);
+};
+
+// Finds out the magic of an open source. ARC_NONE if it's no archive, ARC_UNSUPPORTED if it's one of AIX.
+pub func:read_magic = int64(Session->:s, SourceId:src, bool->:thin) never fails {
+    if (((s.sources[src.i - 1i64].mode) & TYPE_BITS) != TYPE_FILE) { pass ARC_NONE; }
+    Loaded:l = raw src_load(s, src, 0i64, MAGIC.len);
+    if (l.fault > 0i64) { pass FILE_READ; }
+    if (l.fault != 0i64) { pass ARC_NONE; }
+    uint8[]:b = raw src_window(s);
+    (<-thin) = raw has_text(b, l.at, MAGIC_THIN);
+    if ((<-thin) || raw has_text(b, l.at, MAGIC)) { pass 0i64; }
+    pass is (raw has_text(b, l.at, MAGIC_AIX)) : ARC_UNSUPPORTED : ARC_NONE;
+};
+
+// The table of long names in the contents of `h`.
+pub func:load_table = Table(Session->:s, SourceId:src, Head->:h) never fails {
+    Loaded:l = raw src_load(s, src, h.contents, h.len);
+    if (l.fault != 0i64) { h.fault = l.fault; pass raw no_table(); }
+    pass raw table_of(s, raw name_add_bytes(s, raw src_window(s), l.at, h.len));
+};
+
+// Opens another archive and gets its table of long names, which stands in front of all members.
+func:open_inner = Inner(Session->:s, SourceId:outer, NameId:path) never fails {
+    Inner:x = Inner{ path: path, source: raw src_add(s, path), table: raw no_table(), thin: false, code: 0i64, fault: 0i64 };
+    x.fault = raw src_open(s, x.source);
+    if (x.fault != 0i64) { x.code = FILE_READ; pass x; }
+    Stamp:a = s.sources[outer.i - 1i64].stamp;
+    Stamp:b = s.sources[x.source.i - 1i64].stamp;
+    if (a.device == b.device && a.inode == b.inode) { x.code = ARC_IN_ITSELF; pass x; }
+    x.code = raw read_magic(s, x.source, @x.thin);
+    int64:at = MAGIC.len;
+    Head:h = raw new_head();
+    while (x.code == 0i64 && raw read_head(s, x.source, at, x.table, x.thin, @h)) decreases s.sources[x.source.i - 1i64].size - at {
+        if (h.role == Role.Member) { break; }
+        if (h.role == Role.Table) { x.table = raw load_table(s, x.source, @h); }
+        at = h.next;
+    }
+    pass x;
+};
+
+// Looks up member `i`, which is at `m.inside` of `x`, and puts what's said there into its row: GNU ar goes by
+// that too, and not by what the thin archive says of it. What it's called from now on, or NO_NAME if there's
+// no such member any more.
+func:look_into = NameId(Session->:s, Inner:x, int64:i) never fails {
+    if (x.code != 0i64 || (raw src_open(s, x.source)) != 0i64) { pass NO_NAME; }
+    Member:m = s.members[i];
+    Head:h = raw new_head();
+    if (!(raw read_head(s, x.source, m.inside, x.table, x.thin, @h)) || h.role != Role.Member || h.inside > 0i64) { pass NO_NAME; }
+    NameId:called = h.name;
+    if (x.thin) {
+        string:file = raw name_text(s, h.name);
+        m.name = raw name_add(s, raw path_in(raw dir_of(raw name_text(s, m.name)), file));
+        m.inside = 0i64;
+        called = raw name_add(s, raw path_in(raw dir_of(raw name_text(s, x.path)), file));
+    } else {
+        m.source = x.source;
+        m.contents = h.contents;
+    }
+    m.len = h.len;
+    m.date = h.date;
+    m.owner = h.owner;
+    m.group = h.group;
+    m.mode = h.mode;
+    m.odd_fields = h.odd_fields;
+    s.members[i] = m;
+    pass called;
+};
+
+// Where in a.inner the archive `path` is. It's opened if it isn't there yet.
+func:inner_at = int64(Session->:s, Found->:a, NameId:path) never fails {
+    for (int64:k in 0i64...a.inner.count) {
+        if (raw same_name(s, a.inner[k].path, path)) { pass k; }
+    }
+    drop list_push(@a.inner, raw open_inner(s, a.source, path));
+    pass a.inner.count - 1i64;
+};
+
+// Finds out what each member of a thin archive is called. A file or an archive that isn't there is no reason
+// to refuse the rest: a member of such an archive is called `PATH:PLACE`. False after a message.
+pub func:call_members = bool(Session->:s, Found->:a) never fails {
+    string:dir = raw dir_of(raw name_text(s, s.opts.archive));
+    int64:last = 0i64 - 1i64; // of a.inner; one is open at a time
+    for (int64:i in 0i64...s.members.count) {
+        Member:m = s.members[i];
+        string:path = raw path_in(dir, raw name_text(s, m.name));
+        NameId:called = is (path.len == raw name_len(s, m.name)) : m.name : raw name_add(s, path);
+        if (m.inside > 0i64) {
+            int64:k = raw inner_at(s, a, called);
+            if (last >= 0i64 && last != k) { drop src_close(s, a.inner[last].source); }
+            last = k;
+            if (a.inner[k].code == ARC_IN_ITSELF) { drop say(s, ARC_IN_ITSELF, s.opts.archive, ""); pass false; }
+            called = raw look_into(s, a.inner[k], i);
+            if (called.i == 0i64) { called = raw name_add(s, string_concat(path, string_concat(":", int_to_string(m.inside)))); }
+        }
+        drop list_push(@a.called, called);
+    }
+    if (last >= 0i64) { drop src_close(s, a.inner[last].source); }
+    pass true;
+};
+
+// Where a member's contents are.
+#[derive(Copy)]
+pub struct:Span = {
+    SourceId:source;     // open, or NO_SOURCE after a message
+    int64:at;
+    int64:len;
+};
+
+func:no_span = Span() never fails { pass Span{ source: NO_SOURCE, at: 0i64, len: 0i64 }; };
+
+// Opens what has the contents of member `i`. Whoever asks closes it again, unless it's a.source. A file that a
+// thin archive names counts as it is now, whatever the archive says about its size.
+pub func:contents_of = Span(Session->:s, Found->:a, int64:i) never fails {
+    Member:m = s.members[i];
+    if (m.source.i == 0i64 && m.inside > 0i64) {
+        Inner:x = a.inner[raw inner_at(s, a, raw name_add(s, raw path_in(raw dir_of(raw name_text(s, s.opts.archive)), raw name_text(s, m.name))))];
+        if (x.code != 0i64) { drop say(s, x.code, x.path, is (x.code == FILE_READ) : (raw why(x.fault)) : ""); }
+        else { drop say_at(s, ARC_BAD_HEADER, x.path, m.inside, "the thin archive says that a member begins there"); }
+        pass raw no_span();
+    }
+    if (m.source.i == 0i64) {
+        m.source = raw src_add(s, a.called[i]);
+        s.members[i].source = m.source;
+    }
+    int64:fault = raw src_open(s, m.source);
+    Source:src = s.sources[m.source.i - 1i64];
+    if (fault != 0i64) { drop say(s, FILE_READ, src.path, raw why(fault)); pass raw no_span(); }
+    if (m.contents >= 0i64) { pass Span{ source: m.source, at: m.contents, len: m.len }; }
+    if ((src.mode & TYPE_BITS) != TYPE_FILE) {
+        drop src_close(s, m.source);
+        drop say(s, FILE_NO_MEMBER, src.path, "");
+        pass raw no_span();
+    }
+    pass Span{ source: m.source, at: 0i64, len: src.size };
+};

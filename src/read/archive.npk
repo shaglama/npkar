@@ -1,8 +1,9 @@
-// From a file to the members of an archive (PORT-04, plan doc 01 §1, §2, §7; first version, WP-03:
-// the usual kind).
+// From a file to the members of an archive of any kind (PORT-04, plan doc 01, above all §7, WP-06).
 //
 // Every header is read before anything is made of an archive, so nothing is listed or printed of
 // one that's damaged further on. Each step goes on by 60 bytes at least, so the walk ends.
+//
+// An index is passed over and not looked into: whatever changes an archive makes a new one.
 
 mod:archive;
 
@@ -14,123 +15,85 @@ use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
 use "../io/bytes.npk".*;
 use "../io/calls.npk".*;
-use "../io/names.npk".*;
-use "../io/region.npk".*;
 use "../io/source.npk".*;
 use "../driver/messages.npk".*;
+use "./found.npk".*;
+use "./head.npk".*;
+use "./kind.npk".*;
+use "./names_gnu.npk".*;
+use "./thin.npk".*;
 
-fixed int64:NO_NUMBER = -1i64;
-
-// Why a source can't be read, in words.
-pub func:why = string(int64:fault) never fails {
-    if (fault == SRC_CHANGED)   { pass "it was changed meanwhile"; }
-    if (fault == SRC_TOO_SHORT) { pass "it ends too early"; }
-    pass raw error_words(fault);
-};
-
-// The number in a field of digits with spaces behind it. An empty field is 0. NO_NUMBER if there's
-// anything else in it.
-func:field_number = int64(uint8[]:b, int64:at, int64:width, int64:base) never fails requires (base == 8i64 || base == 10i64) {
-    int64:n = 0i64;
-    bool:over = false;
-    for (int64:i in 0i64...width) {
-        int64:c = b[at + i] => int64;
-        if (c == 32i64) { over = true; continue; }
-        if (over || c < 48i64 || c >= 48i64 + base) { pass NO_NUMBER; }
-        n = (n * base) + (c - 48i64); // 12 digits at most, so it can't overflow
-    }
-    pass n;
-};
-
-// How long a field is without the spaces at its end.
-func:field_len = int64(uint8[]:b, int64:at, int64:width) never fails {
-    int64:n = width;
-    while (n > 0i64 && b[at + n - 1i64] == 32u8) decreases n { n = n - 1i64; }
-    pass n;
-};
-
-func:refuse = bool(Session->:s, int64:code, int64:at, string:detail) never fails {
-    drop say_at(s, code, s.opts.archive, at, detail);
-    pass false;
-};
-
-// The name in the row of the table of long names that begins at `at`: up to a slash and a newline.
-func:long_name = NameId(Session->:s, NameId:table, int64:at) never fails {
-    string:rows = raw name_text(s, table);
-    if (at < 0i64) { pass NO_NAME; }
-    int64:i = at;
-    while (i < rows.len) decreases rows.len - i {
-        if (rows.ptr[i] == 10u8 && i > at && rows.ptr[i - 1i64] == 47u8) { pass raw name_part(s, table, at, (i - 1i64) - at); }
-        i = i + 1i64;
-    }
-    pass NO_NAME;
-};
-
-// Reads all headers of an open source into s.members. False after a message.
-pub func:read_archive = bool(Session->:s, SourceId:src) never fails {
-    int64:size = s.sources[src.i - 1i64].size;
-    Loaded:l = raw src_load(s, src, 0i64, MAGIC_LEN);
-    if (l.fault != 0i64 || !(raw has_text(raw src_window(s), l.at, MAGIC))) {
-        drop say(s, ARC_NONE, s.opts.archive, "");
-        pass false;
-    }
-    NameId:table = NO_NAME;
-    int64:at = MAGIC_LEN;
-    while (at < size) decreases size - at {
-        if (size - at < HEADER_LEN) { pass raw refuse(s, ARC_CUT, at, ""); }
-        l = raw src_load(s, src, at, HEADER_LEN);
-        if (l.fault != 0i64) { drop say(s, FILE_READ, s.opts.archive, raw why(l.fault)); pass false; }
-        uint8[]:b = raw src_window(s);
-        int64:h = l.at;
-        if (!(raw has_text(b, h + END_AT, HEADER_END))) { pass raw refuse(s, ARC_BAD_HEADER, at, "it doesn't end as it should"); }
-        int64:len = raw field_number(b, h + SIZE_AT, SIZE_WIDTH, 10i64);
-        if (len < 0i64 || b[h + SIZE_AT] == 32u8) { pass raw refuse(s, ARC_BAD_HEADER, at, "its size isn't a number"); }
-        int64:contents = at + HEADER_LEN;
-        if (len > size - contents) { pass raw refuse(s, ARC_CUT, at, ""); }
-
-        int64:name_len = raw field_len(b, h, NAME_WIDTH);
-        string:field = raw text_of(b, h, name_len);
-        if (raw same_text(field, NAME_TABLE)) {
-            l = raw src_load(s, src, contents, len);
-            if (l.fault != 0i64) { drop say(s, FILE_READ, s.opts.archive, raw why(l.fault)); pass false; }
-            table = raw name_add_bytes(s, raw src_window(s), l.at, len);
-        } else if (!(raw same_text(field, NAME_INDEX))) {
-            NameId:name = NO_NAME;
-            if (name_len > 1i64 && field.ptr[0i64] == 47u8) {
-                name = raw long_name(s, table, raw field_number(b, h + 1i64, NAME_WIDTH - 1i64, 10i64));
-                if (name.i == 0i64) { pass raw refuse(s, ARC_BAD_HEADER, at, "its long name isn't in the table"); }
-            } else {
-                if (name_len > 0i64 && field.ptr[name_len - 1i64] == 47u8) { name_len = name_len - 1i64; }
-                name = raw name_add_bytes(s, b, h, name_len);
-            }
-            int64:date = raw field_number(b, h + DATE_AT, DATE_WIDTH, 10i64);
-            int64:owner = raw field_number(b, h + OWNER_AT, OWNER_WIDTH, 10i64);
-            int64:group = raw field_number(b, h + GROUP_AT, GROUP_WIDTH, 10i64);
-            int64:mode = raw field_number(b, h + MODE_AT, MODE_WIDTH, 8i64);
-            drop list_push(@s.members, Member{
-                name: name, header: at, contents: contents, len: len,
-                date: is (date < 0i64) : 0i64 : date, owner: is (owner < 0i64) : 0i64 : owner,
-                group: is (group < 0i64) : 0i64 : group, mode: is (mode < 0i64) : 0i64 : mode,
-                source: src, inside: 0i64,
-                odd_fields: date < 0i64 || owner < 0i64 || group < 0i64 || mode < 0i64
-            });
-        }
-        at = raw place_after(at, len); // that's behind the end if the last padding is missing
+// Some tools leave a few newlines behind the last member.
+func:only_newlines = bool(Session->:s, SourceId:src, int64:at, int64:size) never fails {
+    if (size - at >= HEADER_LEN) { pass false; }
+    Loaded:l = raw src_load(s, src, at, size - at);
+    if (l.fault != 0i64) { pass false; }
+    uint8[]:b = raw src_window(s);
+    for (int64:i in 0i64...(size - at)) {
+        if (b[l.at + i] != 10u8) { pass false; }
     }
     pass true;
 };
 
-// Opens the archive of the command line and reads it. NO_SOURCE after a message.
-pub func:open_archive = SourceId(Session->:s) never fails {
+// Whether the contents of `h` are an object of macOS.
+func:holds_macos = bool(Session->:s, SourceId:src, Head->:h) never fails {
+    if (h.contents < 0i64 || h.len < 4i64) { pass false; }
+    Loaded:l = raw src_load(s, src, h.contents, 4i64);
+    pass l.fault == 0i64 && raw is_macos_object(raw u32_at(raw src_window(s), l.at, false));
+};
+
+func:keep = NIL(Session->:s, SourceId:src, int64:at, Head->:h) never fails {
+    drop list_push(@s.members, Member{
+        name: h.name, header: at, contents: h.contents, len: h.len, date: h.date, owner: h.owner, group: h.group, mode: h.mode,
+        source: is (h.contents < 0i64) : NO_SOURCE : src, inside: h.inside, odd_fields: h.odd_fields
+    });
+    pass NIL;
+};
+
+// Reads all headers of the open source a.source into s.members, and finds out the kind. False after a
+// message.
+func:read_members = bool(Session->:s, Found->:a) never fails {
+    SourceId:src = a.source;
+    int64:size = s.sources[src.i - 1i64].size;
+    bool:thin = false;
+    int64:code = raw read_magic(s, src, @thin);
+    if (code != 0i64) { drop say(s, code, s.opts.archive, is (code == ARC_UNSUPPORTED) : "<bigaf>, that of AIX" : ""); pass false; }
+    Guess:g = raw first_guess(thin);
+    Table:table = raw no_table();
+    Head:h = raw new_head();
+    int64:at = MAGIC.len;
+    while (at < size && !(raw only_newlines(s, src, at, size))) decreases size - at {
+        bool:good = raw read_head(s, src, at, table, thin, @h);
+        if (good && h.role == Role.Table) { table = raw load_table(s, src, @h); }
+        if (h.fault != 0i64) { drop say(s, FILE_READ, s.opts.archive, raw why(h.fault)); pass false; }
+        if (!good) { drop say_at(s, h.code, s.opts.archive, at, h.detail); pass false; }
+        if (h.role == Role.Member) {
+            drop keep(s, src, at, @h);
+            if (raw asks_for_macos(g)) { g.macos = raw holds_macos(s, src, @h); }
+        } else if (h.role != Role.Table && a.index == 0i64) { a.index = at; }
+        drop learn(@g, h.role, h.form);
+        at = h.next; // that's behind the end if the last padding is missing
+    }
+    s.kind = raw last_guess(g);
+    pass true;
+};
+
+// Opens the archive of the command line and reads it. Without a source after a message.
+pub func:open_archive = Found(Session->:s) never fails {
+    Found:a = raw nothing_found();
     SourceId:src = raw src_add(s, s.opts.archive);
     int64:fault = raw src_open(s, src);
     if (fault != 0i64) {
         drop say(s, is (fault == ENOENT) : FILE_NO_ARCHIVE : FILE_READ, s.opts.archive, is (fault == ENOENT) : "" : raw why(fault));
-        pass NO_SOURCE;
+        pass a;
     }
-    if (((s.sources[src.i - 1i64].mode) & TYPE_BITS) != TYPE_FILE) {
-        drop say(s, ARC_NONE, s.opts.archive, "");
-        pass NO_SOURCE;
+    a.source = src;
+    bool:good = raw read_members(s, @a);
+    if (good && s.kind == ArchiveKind.GnuThin) { good = raw call_members(s, @a); }
+    else { for (int64:i in 0i64...s.members.count) { drop list_push(@a.called, s.members[i].name); } }
+    if (!good) {
+        drop src_close(s, src);
+        a.source = NO_SOURCE;
     }
-    pass is (raw read_archive(s, src)) : src : NO_SOURCE;
+    pass a;
 };

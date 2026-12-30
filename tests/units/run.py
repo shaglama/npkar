@@ -15,19 +15,29 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests"))
+import model  # noqa: E402
+import objects  # noqa: E402
+from model import MAGIC, THIN, Member, header  # noqa: E402
+
 LEVELS = ("-O0", "-O2")
 SRC_CHANGED, SRC_TOO_SHORT, ELOOP = -1, -2, 40
 
 
+FEW = 12  # a program opens no more files than this at once, whatever it's asked
+
+
 def ask(program, jobs, folder):
     """What the driver says to each job. A job is a tuple of words."""
+    program = ["prlimit", f"--nofile={FEW}", program]
     out = []
     for i in range(0, len(jobs), 400):
         words = [os.fsencode(str(w)) for job in jobs[i:i + 400] for w in job]
-        r = subprocess.run([program, *words], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+        r = subprocess.run([*program, *words], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
         if r.returncode:
             return [f"exit {r.returncode}"] * len(jobs)
         out += [os.fsdecode(line) for line in r.stdout.split(b"\n")[:-1]]
@@ -237,9 +247,195 @@ def try_io(program):
         return wrong, sum(map(len, tables.values())) + 12
 
 
+# --- src/read ------------------------------------------------------------------------------------
+
+
+def places(data):
+    """Where the headers of all members are, and that of the first index or 0: by the sizes alone."""
+    at, index, found = 8, 0, []
+    while at < len(data):
+        field, size = data[at:at + 16].rstrip(b" "), int(data[at + 48:at + 58])
+        behind = data[at + 60:at + 80]
+        if field in (b"/", b"/SYM64/") or (field == b"#1/12" and behind.startswith(b"__.SYMDEF")):
+            index = index or at
+        elif field != b"//":
+            found.append(at)
+            size = 0 if data.startswith(THIN) else size
+        at += 60 + size + size % 2
+    return index, found
+
+
+def told(kind, data, members, called=None, contents=None):
+    """The line for an archive that has these members."""
+    index, headers = places(data)
+    assert len(headers) == len(members)
+    line = f"{kind} {index}"
+    for i, (m, at) in enumerate(zip(members, headers)):
+        held = m.data if contents is None else contents[i]
+        name = m.raw_name().hex()
+        line += (f" | .{name} .{called[i].encode().hex() if called else name} {at} {m.inside} {m.date} {m.uid} {m.gid} {m.mode} 0 {len(m.data)} "
+                 + (held if isinstance(held, str) else "." + held.hex()))
+    return line
+
+
+def some_name(dice):
+    length = dice.choice([1, 2, 3, 14, 15, 16, 17, dice.randrange(1, 60)])
+    name = "".join(dice.choice("ab/ .ü\n#17-_") for _ in range(length)).strip("/") or "x"
+    while len(name.encode()) > 15 and "/\n" in name:  # that would end its row
+        name = name.replace("/\n", "n")
+    return name
+
+
+def some_members(dice, make, prefix=""):
+    members = []
+    for _ in range(dice.randrange(7)):
+        name = some_name(dice)
+        m = Member(name, dice.randbytes(dice.randrange(40)), None, dice.choice([0, 1, -1, 1234567890, 999999999999, dice.randrange(10 ** 10)]),
+                   dice.choice([0, 1000, 999999]), dice.choice([0, 100, 999999]), dice.choice([0, 0o644, 0o100755, 0o77777777]))
+        if dice.random() < 0.4:
+            m.symbols = [prefix + dice.choice(["foo", "bar", "a_longer_name"]) for _ in range(dice.randrange(1, 4))]
+            m.data = make(*m.symbols)
+        members.append(m)
+    return members
+
+
+def every_kind(folder, dice):
+    """Archives that the model writes, and the members that went into them."""
+    table = []
+
+    def add(kind, data, members, **more):
+        name = f"r{len(table)}.a"
+        (folder / name).write_bytes(data)
+        table.append(((name,), told(kind, data, members, **more)))
+
+    for _ in range(60):
+        members = some_members(dice, objects.elf)
+        for options in ({}, {"index": False}, {"wide": True}):
+            add("Gnu", model.gnu(members, **options), members)
+        for options in ({}, {"index": False}, {"wide": True}):
+            data = model.bsd(members, **options)
+            add("Bsd" if members else "Gnu", data, members)
+        for_windows = some_members(dice, objects.coff)
+        add("Coff", model.coff(for_windows), for_windows)
+        for_macos = some_members(dice, objects.macho, "_")
+        filled = [replace(m, data=model.padded(m.data, 8)) for m in for_macos]
+        for options in ({}, {"wide": True}):
+            data = model.bsd(for_macos, darwin=True, **options)
+            sure = options or any(m.symbols for m in for_macos)
+            add("Darwin" if sure else "Bsd", data, filled)
+        data = model.bsd(for_macos, darwin=True, index=False)
+        add("Darwin" if any(m.symbols for m in for_macos) else "Bsd" if for_macos else "Gnu", data, filled)
+    # An index of Windows's or the BSDs' tools alone tells the kind as well.
+    add("Coff", model.coff([]), [])
+    add("Darwin", model.bsd([], darwin=True, wide=True), [])
+    for name in ("__.SYMDEF", "__.SYMDEF SORTED"):
+        o = Member("o.o", b"1\n")
+        data = MAGIC + header(name, 8, mode=0) + bytes(8)
+        (folder / "old").write_bytes(data + header("o.o", 2) + b"1\n")
+        table.append((("old",), f"Bsd 8 | .{b'o.o'.hex()} .{b'o.o'.hex()} 76 0 0 0 0 420 0 2 .310a"))
+    return table
+
+
+def thin_archives(folder, dice):
+    """Members that are files and members of other archives, seen from another directory."""
+    table = []
+    (folder / "lib/deep").mkdir(parents=True)
+    (folder / "obj").mkdir()
+    inner = [Member("m1", b"one\n", date=5, uid=6, gid=7, mode=0o600), Member("a_name_with_more_than_15_bytes", b"two\n"), Member("m3", b"")]
+    for name, data in (("gnu.a", model.gnu(inner)), ("bsd.a", model.bsd(inner)), ("coff.a", model.coff(inner))):
+        (folder / "lib" / name).write_bytes(data)
+    (folder / "lib/deep/thin.a").write_bytes(model.gnu([Member("../../obj/f", b"0123")], thin=True))
+    (folder / "obj/f").write_bytes(b"what it has now")
+    whole = str(folder / "obj/f")
+
+    def add(name, members, called, contents, there=None):
+        data = model.gnu(there or members, thin=True)
+        (folder / "lib" / name).write_bytes(data)
+        table.append(((f"lib/{name}",), told("GnuThin", data, members, called, contents)))
+
+    add("files.a", [Member("../obj/f", b"0123", date=9), Member(whole, b""), Member("gone", b"1")], ["lib/../obj/f", whole, "lib/gone"],
+        [b"what it has now"] * 2 + ["- NPKAR-FILE-001"])
+    add("empty.a", [], [], [])
+    add("folder.a", [Member("deep", b"")], ["lib/deep"], ["- NPKAR-FILE-003"])
+    for name in ("gnu.a", "bsd.a", "coff.a"):
+        _, at = places((folder / "lib" / name).read_bytes())
+        members = [replace(m, name=name, inside=p) for m, p in zip(inner, at)]
+        # What the thin archive says of them doesn't count
+        add(f"in_{name}", members, [m.name for m in inner], [m.data for m in inner], [replace(m, data=b"other", date=0) for m in members])
+        # Three that aren't there, between two that are
+        lost = [replace(members[0], inside=p, data=b"x") for p in (9, at[1] + 1, 100_000)]
+        add(f"lost_in_{name}", [members[1], *lost, members[2]], [inner[1].name, *[f"lib/{name}:{m.inside}" for m in lost], inner[2].name],
+            [b"two\n", *["- NPKAR-ARC-004"] * 3, b""])
+    f = Member("deep/thin.a", b"0123", inside=places((folder / "lib/deep/thin.a").read_bytes())[1][0])
+    add("through.a", [Member("deep/../../obj/f", b"0123")], ["lib/deep/../../obj/f"], [b"what it has now"], [f])
+    again = [replace(f, name="through.a", inside=places((folder / "lib/through.a").read_bytes())[1][0])]
+    add("too_deep.a", again, [f"lib/through.a:{again[0].inside}"], ["- NPKAR-ARC-004"])
+    (folder / "lib/text").write_text("!<arch>")
+    others = [Member("missing.a", b"1", inside=8), Member("text", b"1", inside=8), Member("deep", b"1", inside=8)]
+    add("others.a", others, [f"lib/{m.name}:8" for m in others], ["- NPKAR-FILE-001", "- NPKAR-ARC-001", "- NPKAR-ARC-001"])
+    many = []
+    for i in range(3 * FEW):
+        (folder / f"lib/many{i}.a").write_bytes(model.gnu([replace(inner[0], name=f"m{i}")]))
+        many.append(Member(f"many{i}.a", b"one\n", date=5, uid=6, gid=7, mode=0o600, inside=8))
+    add("many.a", many + many, [f"m{i}" for i in range(3 * FEW)] * 2, [b"one\n"] * (6 * FEW))
+    data = model.gnu([Member("itself.a", b"1", inside=8)], thin=True)
+    (folder / "lib/itself.a").write_bytes(data)
+    table.append((("lib/itself.a",), "error NPKAR-ARC-009 -1"))
+    return table
+
+
+def damaged(folder, dice):
+    """One header that makes no sense, behind one that does: the error says where it is."""
+    good = MAGIC + header("a/", 1) + b"1\n"
+    names = header("//", 20, None, None, None, None) + b"a_name_in_the_table/"
+    table = []
+
+    def add(data, want):
+        name = f"d{len(table)}.a"
+        (folder / name).write_bytes(data)
+        table.append(((name,), want))
+
+    for size in (1, 30, 59):
+        add(good + header("b/", 2)[:size], f"error NPKAR-ARC-003 {len(good)}")
+    add(good + header("b/", 2) + b"1", f"error NPKAR-ARC-003 {len(good)}")
+    add(good + header("b/", 9999999999), f"error NPKAR-ARC-003 {len(good)}")
+    for field in ("/0", "/1", "/20", "/x", "//b", "/-1", "/0:x", "/999999999999999", "#1/3"):
+        add(good + header(field, 2) + b"2\n", f"error NPKAR-ARC-004 {len(good)}")
+    table.append((("colon.a",), f"Gnu 0 | .{b'long_name_in_the_table'.hex()} .{b'long_name_in_the_table'.hex()} 92 0 0 0 0 420 0 1 .31"))
+    (folder / "colon.a").write_bytes(MAGIC + header("//", 24, None, None, None, None) + b"long_name_in_the_table/\n" + header("/0:8", 1) + b"1\n")
+    add(good + names + header("/0", 2) + b"2\n", f"error NPKAR-ARC-004 {len(good) + 80}")  # the row doesn't end
+    for ends in (b"x\n", b"`x", b"`\r", b"  "):
+        add(good + header("b/", 2)[:58] + ends + b"2\n", f"error NPKAR-ARC-004 {len(good)}")
+    for text in ("", "x", "-1", "1x", "1 1", "+1", "0x1", "- 1"):
+        add(good + header("b/", 2)[:48] + text.encode().ljust(10) + b"`\n1\n", f"error NPKAR-ARC-004 {len(good)}")
+    add(good + b"\n" * 60, f"error NPKAR-ARC-004 {len(good)}")
+    add(good + b"\n" * 58 + b"x", f"error NPKAR-ARC-003 {len(good)}")
+    add(good + b"\n" * 59, f"Gnu 0 | .61 .61 8 0 0 0 0 {0o644} 0 1 .31")
+    add(good[:-1], f"Gnu 0 | .61 .61 8 0 0 0 0 {0o644} 0 1 .31")
+    for data in (b"", b"!<arch>", b"!<arch>\r", b"\n!<arch>\n"):
+        add(data, "error NPKAR-ARC-001 -1")
+    add(b"<bigaf>\n" + bytes(200), "error NPKAR-ARC-002 -1")
+    for at, width, spot in ((16, 12, 0), (28, 6, 1), (34, 6, 2), (40, 8, 3)):
+        for text, value in (("", 0), ("7", 7), (" 7", 7), ("7".rjust(width), 7), ("x", None), ("-", None), ("7 7", None), ("-7", -7 if spot == 0 else None), ("+7", None)):
+            values = [0, 0, 0, 0o644]
+            values[spot] = value or 0
+            head = header("b/", 1)
+            add(MAGIC + head[:at] + text.encode().ljust(width) + head[at + width:] + b"1\n",
+                f"Gnu 0 | .62 .62 8 0 {' '.join(map(str, values))} {int(value is None)} 1 .31")
+    return table
+
+
+def try_read(program):
+    with tempfile.TemporaryDirectory(prefix="npkar-units-") as name:
+        folder = pathlib.Path(name).resolve()
+        dice = random.Random(2026)
+        tables = {"every kind": every_kind(folder, dice), "thin": thin_archives(folder, dice), "damaged": damaged(folder, dice)}
+        return [line for what, table in tables.items() for line in compare(what, program, folder, table)], sum(map(len, tables.values()))
+
+
 # --- running them ------------------------------------------------------------------------------------
 
-DRIVERS = {"try_io": try_io}
+DRIVERS = {"try_io": try_io, "try_read": try_read}
 
 # file, what's there, what's put in its place
 PLANTED = [
@@ -260,6 +456,25 @@ PLANTED = [
     ("src/io/text.npk", "at, text);\n    if (o.mem.used >= PIECE) { drop out_flush(o); }", "at, text);\n    if (o.mem.used >= PIECE) { drop region_cut(@o.mem, 0i64); }"),
     ("src/io/text.npk", "if (at + size - i > digits) { b[i] = pad; continue; }", "if (at + size - i >= digits && n > 9i64) { b[i] = pad; continue; }"),
     ("src/io/region.npk", "int64:at = r.used;\n    if (n > r.cap - at)", "int64:at = r.used;\n    if (at > 0i64) { at = at - 1i64; }\n    if (n > r.cap - at)"),
+    ("src/read/number.npk", "while (i < until && field.ptr[i] == 32u8)", "while (false)"),
+    ("src/read/kind.npk", "if (g.indexes == 2i64)", "if (g.indexes == 1i64)"),
+    ("src/read/kind.npk", "drop settle(g, ArchiveKind.Darwin);", "drop settle(g, ArchiveKind.Bsd);"),
+    ("src/read/kind.npk", "pass !g.macos && (!g.sure || g.kind == ArchiveKind.Bsd);", "pass !g.macos && !g.sure;"),
+    ("src/read/names_gnu.npk", "if (t.ptr[i] == 0u8) { x.by = RowEnd.Zero; }", ""),
+    ("src/read/names_gnu.npk", "== 47u8) { x.by = RowEnd.Slash; break; }", "== 47u8) { break; }"),
+    ("src/read/names_bsd.npk", "int64:until = raw zero_from(b, l.at, l.at + len);", "int64:until = l.at + len;"),
+    ("src/read/head.npk", 'if (front > h.len) { pass raw bad(h, ARC_BAD_HEADER, "its name is longer than the member"); }', ""),
+    ("src/read/head.npk", "h.len = h.len - front;", ""),
+    ("src/read/head.npk", "(n.value >= 0i64 || at == DATE_AT)", "n.value >= 0i64"),
+    ("src/read/head.npk", "|| stored.empty ||", "||"),
+    ("src/read/head.npk", "if (thin) { h.inside = g.inside; }", "h.inside = g.inside;"),
+    ("src/read/head.npk", "h.mode = raw easy_number(h, text, MODE_AT, MODE_WIDTH, 8i64);", "h.mode = raw easy_number(h, text, MODE_AT, MODE_WIDTH, 10i64);"),
+    ("src/read/thin.npk", "|| h.inside > 0i64) { pass NO_NAME; }", ") { pass NO_NAME; }"),
+    ("src/read/thin.npk", "    m.len = h.len;\n", ""),
+    ("src/read/thin.npk", "if (last >= 0i64 && last != k) { drop src_close(s, a.inner[last].source); }", ""),
+    ("src/read/thin.npk", "if (raw same_name(s, a.inner[k].path, path)) { pass k; }", "if (true) { pass k; }"),
+    ("src/read/archive.npk", "h.role != Role.Table && a.index == 0i64", "h.role != Role.Table"),
+    ("src/read/archive.npk", "if (size - at >= HEADER_LEN) { pass false; }", ""),
 ]
 
 
@@ -293,7 +508,7 @@ def self_test():
             os.symlink(ROOT / ".nitpick", copy / ".nitpick")
             text = (copy / name).read_text()
             (copy / name).write_text(text.replace(there, instead))
-            wrong = [line for driver in DRIVERS for line in one(copy, driver, "-O0")[0]]
+            wrong = one(copy, "try_read" if "/read/" in name else "try_io", "-O0")[0]
             if text.count(there) != 1 or not wrong or "can't be built" in wrong[0]:
                 return f"planted in {name}, and not found: {instead!r} (there {text.count(there)} times) {wrong[:1]}"
         return ""

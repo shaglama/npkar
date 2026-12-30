@@ -61,12 +61,12 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `thin` | AT-07 | Archives that npkar makes are GNU `ar`'s, and `ld.lld` links a program from one that runs. |
 | `proofs` | AT-08 | What the arithmetic of `src/contracts/ar_spec.npk` promises holds for every number there is: Z3 decides it. Then each promise and each step is changed, and the proof has to fail. |
 | `planted` | AT-09 | Mistakes that somebody could make in npkar, put into a copy one at a time, are found by the gate that should find them. The gate takes some twenty of the list; `python3 tests/planted.py` takes all. |
-| `units` | AT-06 | The parts of npkar that can be called alone do what Python works out: paths through links, numbers of either byte order, files that are cut short or changed while they're read, output that nobody takes. |
+| `units` | AT-06 | The parts of npkar that can be called alone do what Python works out: paths through links, numbers of either byte order, files that are cut short or changed while they're read, output that nobody takes; archives of every kind, thin and damaged ones, with each field of each member. |
 | `contracts` | AT-05 | The arithmetic in `src/contracts` holds at its limits. Its constants are those of the system's `ar.h` and `elf.h`, and its messages those of the plan. |
 
 ## The cases
 
-A case is a small job whose result is known: 211 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
+A case is a small job whose result is known: 221 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
 
 Where one of the two tools does something else than the case says, the case names it in `differs`, with a reason. It then **has to** fail with that tool. So a reason can't stay when it no longer holds, and npkar can't be given an expectation that nobody else shares without a word about it.
 
@@ -114,7 +114,7 @@ Every pull request goes through the gates on one of GitHub's machines, and so do
 ## When something fails
 
 - The table names the gate, and the end of what it printed stands below. A case prints all commands that it ran, with their output.
-- `python3 tests/units/run.py` prints each job that went wrong. `scripts/build.sh tests/units/try_io.npk build/try_io` builds the driver, whose head says which jobs it takes.
+- `python3 tests/units/run.py` prints each job that went wrong. `scripts/build.sh tests/units/try_io.npk build/try_io` builds one of the drivers, whose head says which jobs it takes.
 - `python3 tests/cases/run.py --tool gnu --keep NAME` leaves the directory of the case and prints where it is.
 - `NPKAR=PROGRAM python3 tests/cases/run.py` tries any other archiver in npkar's place.
 - If a case fails with a reference tool on another machine only, look at the version first, then at the file system and at who runs it: some cases need a user who isn't root.

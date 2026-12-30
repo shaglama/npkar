@@ -1,0 +1,113 @@
+// One header: what its fields say, and where the contents and the next header are (plan doc 01 §1,
+// §7, WP-06).
+
+mod:head;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/region.npk".*;
+use "../io/source.npk".*;
+use "./kind.npk".*;
+use "./names_bsd.npk".*;
+use "./names_gnu.npk".*;
+use "./number.npk".*;
+
+pub struct:Head = {
+    int64:fault;         // why the file can't be read, or 0
+    int64:code;          // what's wrong with the header, or 0
+    string:detail;
+    Role:role;
+    Form:form;
+    NameId:name;
+    int64:inside;        // in a thin archive: where the header is in the archive with this name, or 0
+    int64:contents;      // where they begin, or -1 if they're not here
+    int64:len;           // of the contents alone
+    int64:next;          // where the next header begins
+    int64:date;
+    int64:owner;
+    int64:group;
+    int64:mode;
+    bool:odd_fields;     // one of these four is no number, and stands as 0 here
+};
+
+pub func:new_head = Head() never fails {
+    pass Head{
+        fault: 0i64, code: 0i64, detail: "", role: Role.Member, form: Form.Plain, name: NO_NAME, inside: 0i64,
+        contents: 0i64, len: 0i64, next: 0i64, date: 0i64, owner: 0i64, group: 0i64, mode: 0i64, odd_fields: false
+    };
+};
+
+func:bad = bool(Head->:h, int64:code, string:detail) never fails {
+    h.code = code;
+    h.detail = string_concat(detail, "");
+    pass false;
+};
+
+// A number of the header that's nobody's reason to refuse it. Only a date is negative.
+func:easy_number = int64(Head->:h, string:text, int64:at, int64:width, int64:base) never fails {
+    Number:n = raw number_in(raw text_part(text, at, width), base);
+    if (n.good && (n.value >= 0i64 || at == DATE_AT)) { pass n.value; }
+    h.odd_fields = true;
+    pass 0i64;
+};
+
+// Reads the header at `at` of an open source. False if it can't be read or makes no sense; `fault` or
+// `code` say why then.
+pub func:read_head = bool(Session->:s, SourceId:src, int64:at, Table:table, bool:thin, Head->:h) never fails {
+    (<-h) = raw new_head();
+    int64:size = s.sources[src.i - 1i64].size;
+    if (at < 0i64 || at > size || size - at < HEADER_LEN) { pass raw bad(h, ARC_CUT, ""); }
+    Loaded:l = raw src_load(s, src, at, HEADER_LEN);
+    if (l.fault != 0i64) { h.fault = l.fault; pass false; }
+    string:text = raw region_text(s.window.mem, l.at, HEADER_LEN); // until something else is loaded
+    if (!(raw same_text(raw text_part(text, END_AT, HEADER_END.len), HEADER_END))) { pass raw bad(h, ARC_BAD_HEADER, "it doesn't end as it should"); }
+    Number:stored = raw number_in(raw text_part(text, SIZE_AT, SIZE_WIDTH), 10i64);
+    if (!stored.good || stored.empty || stored.value < 0i64) { pass raw bad(h, ARC_BAD_HEADER, "its size isn't a number"); }
+    h.date = raw easy_number(h, text, DATE_AT, DATE_WIDTH, 10i64);
+    h.owner = raw easy_number(h, text, OWNER_AT, OWNER_WIDTH, 10i64);
+    h.group = raw easy_number(h, text, GROUP_AT, GROUP_WIDTH, 10i64);
+    h.mode = raw easy_number(h, text, MODE_AT, MODE_WIDTH, 8i64);
+    int64:n = NAME_WIDTH;
+    while (n > 0i64 && text.ptr[n - 1i64] == 32u8) decreases n { n = n - 1i64; }
+    NameId:field = raw name_add_bytes(s, raw src_window(s), l.at, n); // `text` isn't used below here
+
+    h.name = field;
+    h.role = raw role_of(raw name_text(s, field));
+    h.contents = at + HEADER_LEN;
+    h.len = stored.value;
+    if (thin && h.role == Role.Member) {
+        h.contents = 0i64 - 1i64;
+        h.next = at + HEADER_LEN;
+    } else {
+        if (stored.value > size - h.contents) { pass raw bad(h, ARC_CUT, ""); }
+        h.next = raw place_after(at, stored.value);
+    }
+    if (h.role != Role.Member) { pass true; }
+
+    int64:front = is (thin) : 0i64 - 1i64 : raw name_in_front(raw name_text(s, field));
+    if (front >= 0i64) {
+        if (front > h.len) { pass raw bad(h, ARC_BAD_HEADER, "its name is longer than the member"); }
+        FrontName:f = raw read_front_name(s, src, h.contents, front);
+        if (f.fault != 0i64) { h.fault = f.fault; pass false; }
+        h.name = f.name;
+        h.form = Form.InFront;
+        h.role = raw role_of(raw name_text(s, f.name));
+        h.contents = h.contents + front;
+        h.len = h.len - front;
+        // Only the BSDs' own index has its name there
+        if (h.role != Role.IndexOfBsd && h.role != Role.IndexOfMacos) { h.role = Role.Member; }
+        pass true;
+    }
+    GnuName:g = raw gnu_name(s, field, table);
+    if (g.name.i == 0i64) { pass raw bad(h, ARC_BAD_HEADER, "its long name isn't in the table"); }
+    h.name = g.name;
+    if (g.in_table) { h.form = Form.InTable; } else if (g.slash) { h.form = Form.Slash; }
+    if (thin) { h.inside = g.inside; }
+    pass true;
+};

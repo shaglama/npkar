@@ -12,7 +12,7 @@ use "../io/names.npk".*;
 use "../io/source.npk".*;
 use "../driver/messages.npk".*;
 use "../objects/elf.npk".*;
-use "../read/archive.npk".*;
+use "../read/thin.npk".*;
 
 fixed int64:PLAIN_MODE = 420i64; // 644 in octal: what every member gets that doesn't show its own
 
@@ -22,7 +22,8 @@ func:add_file = bool(Session->:s, NameId:path) never fails {
     int64:fault = raw src_open(s, id);
     if (fault != 0i64) { drop say(s, FILE_READ, path, raw why(fault)); pass false; }
     Source:src = s.sources[id.i - 1i64];
-    if ((src.mode & TYPE_BITS) == TYPE_DIRECTORY) { drop say(s, FILE_NO_MEMBER, path, ""); pass false; }
+    int64:type = src.mode & TYPE_BITS;
+    if (type == TYPE_DIRECTORY || type == TYPE_PIPE) { drop say(s, FILE_NO_MEMBER, path, ""); pass false; }
     if (src.size > SIZE_MAX) { drop say(s, ARC_NUMBER_WIDE, path, "it's too long"); pass false; }
 
     int64:first = s.symbols.count;

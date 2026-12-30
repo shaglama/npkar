@@ -154,6 +154,31 @@ def thin_member_whose_file_is_gone(t):
     t.names("x.a", "b")
 
 
+@case(differs={"gnu": "can't even list the archive", "llvm": "doesn't know such members"})
+def thin_member_in_an_archive_that_has_changed(t):
+    """If another archive that a member is in is gone, or has something else at that place, the rest can still be listed."""
+    t.files("ab")
+    t.good("rc", "in.a", "a")
+    t.good("rcT", "x.a", "in.a", "b")
+    t.names("x.a", "a", "b")
+    whole = t.bytes("in.a")
+    for now in (b"", whole.replace(b"a/", b"//"), whole[:8] + b"\n" + whole[8:]):
+        t.file("in.a", now)
+        t.names("x.a", "in.a:8", "b")
+        t.refused("p", "x.a", about="in.a")
+    os.remove(t.path / "in.a")
+    t.names("x.a", "in.a:8", "b")
+    t.refused("p", "x.a", about="in.a")
+
+
+@case(differs={"llvm": "doesn't know such members"})
+def thin_archive_that_contains_itself(t):
+    """A member that's said to be in the archive itself is an error, and nothing goes round for ever."""
+    for place in (8, 74):
+        t.file("x.a", model.THIN + model.header("//", 6, None, None, None, None) + b"x.a/\n\n" + model.header(f"/0:{place}", 2))
+        t.refused("t", "x.a", about="x.a", code="ARC-009")
+
+
 @case(differs={"llvm": "makes a thin one"})
 def thin_archive_without_members(t):
     """A new archive without members is an ordinary one, also with T. T makes a thin one of it later."""

@@ -25,6 +25,7 @@ use "./layout/places.npk".*;
 use "./list/contents.npk".*;
 use "./list/table.npk".*;
 use "./read/archive.npk".*;
+use "./read/found.npk".*;
 
 fixed int64:STANDARD_OUTPUT = 1i64;
 fixed int64:STANDARD_ERROR  = 2i64;
@@ -68,10 +69,10 @@ func:run = NIL(Session->:s, Out->:o) never fails {
     string:missing = raw missing_yet(s);
     if (missing.len > 0i64) { pass raw say(s, CLI_UNKNOWN, NO_NAME, string_concat("npkar doesn't have this yet: ", missing)); }
     if (s.opts.operation == Operation.Replace) { pass raw make_archive(s); }
-    SourceId:src = raw open_archive(s);
-    if (src.i == 0i64) { pass NIL; }
-    if (s.opts.operation == Operation.List) { drop list_members(s, o); } else { drop print_members(s, o); }
-    drop src_close(s, src);
+    Found:a = raw open_archive(s);
+    if (a.source.i == 0i64) { pass NIL; }
+    if (s.opts.operation == Operation.List) { drop list_members(s, @a, o); } else { drop print_members(s, @a, o); }
+    drop src_close(s, a.source);
     pass NIL;
 };
 

@@ -27,6 +27,8 @@ def run(name, which, keep):
     """None if the case went as it should, or what is wrong."""
     function, differs = harness.CASES[name]
     place = harness.Dir(which, keep)
+    if which in differs or "NPKAR_HAS_NO_CODES" in os.environ:  # there it may be that it never ends
+        place.patience = harness.KNOWN_SECONDS
     try:
         function(place)
         wrong = None
