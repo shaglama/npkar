@@ -41,3 +41,10 @@ def format_coff_lists_weak_names(t):
     t.is_archive("x.lib", model.coff([Member("w.obj", data, ["defined", "maybe"])]))
     t.good("rc", "--format=gnu", "x.a", "w.obj")
     t.is_archive("x.a", model.gnu([Member("w.obj", data, ["defined"])]))
+
+
+@case(differs={"gnu": "ends such a name at the slash"})
+def windows_name_with_a_newline_behind_a_slash(t):
+    """Behind two indexes, only a 0 ends a long name, whatever else is in it."""
+    t.file("x.a", model.coff([Member("a_directory/\nand_a_name", b"1"), Member("another_name_that_is_long", b"2")]))
+    t.says("t", "x.a", out="a_directory/\nand_a_name\nanother_name_that_is_long\n")

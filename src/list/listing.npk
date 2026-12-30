@@ -1,0 +1,107 @@
+// An archive as an ArchiveListingV1: t --json (plan doc 02 §4.3, WP-29). The schema is in roadmap/plan/npkar-contracts.schema.json.
+
+mod:listing;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/json.npk".*;
+use "../io/names.npk".*;
+use "../io/paths.npk".*;
+use "../io/text.npk".*;
+use "../driver/messages.npk".*;
+use "../edit/select.npk".*;
+use "../read/found.npk".*;
+use "../read/symbols_listed.npk".*;
+use "../read/thin.npk".*;
+
+func:put_count = NIL(Out->:o, string:name, int64:n) never fails {
+    drop put_key(o, name, false);
+    pass raw put_number(o, n, 0i64);
+};
+
+// What a member is called there: the name as it's stored, or for one of another archive the name that it has in that, and
+// `NAME:PLACE` if there's none any more.
+func:put_name = NIL(Session->:s, Found->:a, Out->:o, int64:i) never fails {
+    Member:m = s.members[i];
+    drop put_key(o, "name", true);
+    if (m.inside == 0i64) { pass raw put_json(o, raw name_text(s, m.name)); }
+    if (m.source.i != 0i64) { pass raw put_json(o, raw name_text(s, a.called[i])); }
+    pass raw put_json(o, string_concat(raw name_text(s, m.name), string_concat(":", int_to_string(m.inside))));
+};
+
+func:put_one = NIL(Session->:s, Found->:a, Out->:o, int64:i) never fails {
+    Member:m = s.members[i];
+    drop put(o, "{");
+    drop put_name(s, a, o, i);
+    drop put_count(o, "header", m.header);
+    if (s.kind != ArchiveKind.GnuThin) { drop put_count(o, "contents", m.contents); }
+    else {
+        drop put_key(o, "path", false);
+        drop put_json(o, raw path_beside(raw name_text(s, s.opts.archive), raw name_text(s, m.name)));
+        if (m.inside > 0i64) { drop put_count(o, "inside", m.inside); }
+    }
+    drop put_count(o, "size", m.len);
+    drop put_count(o, "date", m.date);
+    drop put_count(o, "owner", m.owner);
+    drop put_count(o, "group", m.group);
+    drop put_key(o, "mode", false);
+    drop put(o, "\"");
+    drop put_octal(o, m.mode);
+    pass raw put(o, "\"}");
+};
+
+// What stands between two rows: each has a line of its own.
+func:next_line = NIL(Out->:o, bool:first) never fails { pass raw put(o, is (first) : "\n  " : ",\n  "); };
+
+// The symbols of the members that are listed. Those with a place where no member is are left out; --check speaks of them.
+func:put_symbols = NIL(Session->:s, Out->:o, SymbolsListed->:x, List<int64>->:row_of) never fails {
+    drop put_key(o, "index", true);
+    if (x.header == 0i64) { pass raw put(o, "null"); }
+    drop put(o, "{");
+    drop put_key(o, "bits", true);
+    drop put(o, is (x.wide) : "64" : "32");
+    drop put_key(o, "symbols", false);
+    drop put(o, "[");
+    bool:first = true;
+    for (int64:k in 0i64...x.names.count) {
+        int64:i = raw member_at(s, x.places[k]);
+        if (i < 0i64 || (<-row_of)[i] < 0i64) { continue; }
+        drop next_line(o, first);
+        first = false;
+        drop put(o, "{");
+        drop put_key(o, "name", true);
+        drop put_json(o, raw name_text(s, x.names[k]));
+        drop put_count(o, "member", (<-row_of)[i]);
+        drop put(o, "}");
+    }
+    pass raw put(o, "]}");
+};
+
+// Lists the members that the command line means, or all, and the symbols that the index has for them.
+pub func:list_as_json = NIL(Session->:s, Found->:a, Out->:o) never fails {
+    SymbolsListed:x = raw symbols_listed(s, a.source, a.index, s.kind == ArchiveKind.GnuThin);
+    if (x.fault != 0i64) { pass raw say(s, FILE_READ, s.opts.archive, raw why(x.fault)); }
+    List<int64>:wanted = raw wanted_members(s, a);
+    List<int64>:row_of = raw list_init::<int64>(is (s.members.count > 0i64) : s.members.count : 1i64);
+    for (int64:i in 0i64...s.members.count) { drop list_push(@row_of, 0i64 - 1i64); }
+    drop put(o, "{");
+    drop put_key(o, "archive", true);
+    drop put_json(o, raw name_text(s, s.opts.archive));
+    drop put_key(o, "kind", false);
+    drop put_json(o, raw kind_name(s.kind));
+    drop put_count(o, "size", s.sources[a.source.i - 1i64].size);
+    drop put(o, ",\n ");
+    drop put_key(o, "members", true);
+    drop put(o, "[");
+    for (int64:k in 0i64...wanted.count) {
+        drop next_line(o, k == 0i64);
+        drop put_one(s, a, o, wanted[k]);
+        row_of[wanted[k]] = k;
+    }
+    drop put(o, "],\n ");
+    drop put_symbols(s, o, @x, @row_of);
+    pass raw put(o, "}\n");
+};

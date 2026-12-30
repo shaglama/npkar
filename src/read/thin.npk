@@ -42,11 +42,11 @@ pub func:read_magic = int64(Session->:s, SourceId:src, bool->:thin) never fails 
     pass is (raw has_text(b, l.at, MAGIC_AIX)) : ARC_UNSUPPORTED : ARC_NONE;
 };
 
-// The table of long names in the contents of `h`.
-pub func:load_table = Table(Session->:s, SourceId:src, Head->:h) never fails {
+// The table of long names in the contents of `h`, behind two indexes if it's `of_windows`.
+pub func:load_table = Table(Session->:s, SourceId:src, Head->:h, bool:of_windows) never fails {
     Loaded:l = raw src_load(s, src, h.contents, h.len);
     if (l.fault != 0i64) { h.fault = l.fault; pass raw no_table(); }
-    pass raw table_of(s, raw name_add_bytes(s, raw src_window(s), l.at, h.len));
+    pass raw table_of(s, raw name_add_bytes(s, raw src_window(s), l.at, h.len), of_windows);
 };
 
 // Opens another archive and gets its table of long names, which stands in front of all members.
@@ -60,9 +60,11 @@ func:open_inner = Inner(Session->:s, SourceId:outer, NameId:path) never fails {
     x.code = raw read_magic(s, x.source, @x.thin);
     int64:at = MAGIC.len;
     Head:h = raw new_head();
+    int64:indexes = 0i64;
     while (x.code == 0i64 && raw read_head(s, x.source, at, x.table, x.thin, @h)) decreases s.sources[x.source.i - 1i64].size - at {
         if (h.role == Role.Member) { break; }
-        if (h.role == Role.Table) { x.table = raw load_table(s, x.source, @h); }
+        if (h.role == Role.Index) { indexes = indexes + 1i64; }
+        if (h.role == Role.Table) { x.table = raw load_table(s, x.source, @h, indexes == 2i64); }
         at = h.next;
     }
     pass x;

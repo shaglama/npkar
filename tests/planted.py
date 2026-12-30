@@ -30,6 +30,7 @@ GATES = {
     "stopping": [sys.executable, "tests/stopping.py", "-j", "4"],
     "diff": [sys.executable, "tests/diff_ar.py", "300", "-j", "4"],
     "repeat": [sys.executable, "tests/repeat.py", "100", "-j", "4"],
+    "reports": [sys.executable, "tests/reports.py", "500", "-j", "4"],
 }
 
 # the gate that has to find it, the file below src/, what's there, what's put in its place
@@ -248,11 +249,29 @@ FAULTS = [
     ("stopping", "edit/turns.npk", "        int64:fault = (raw lock_file(a.value)).fault;\n", "        int64:fault = 0i64;\n"),
     ("stopping", "edit/turns.npk", "&& there.inode == locked.inode", ""),
     ("stopping", "edit/turns.npk", "    s.came_late = false;\n    if (tries", "    pass false;\n    if (tries"),
+    # WP-29
+    ("cases", "driver/cli.npk", "        if (known.len == name.len) { pass i; }\n", ""),
+    ("cases", "driver/cli.npk", "if (s.opts.json_list && s.opts.operation != Operation.List) {", "if (false) {"),
+    ("cases", "list/listing.npk", "row_of[wanted[k]] = k;", "row_of[wanted[k]] = wanted[k];"),
+    ("cases", "list/listing.npk", "if (m.source.i != 0i64) { pass raw put_json(o, raw name_text(s, a.called[i])); }", ""),
+    ("cases", "read/symbols_listed.npk", "(name != behind && !x.by_name)", "name != behind"),
+    ("reports", "read/symbols_listed.npk", "x.wide = h.role == Role.IndexOfMacos || raw", "x.wide = raw"),
+    ("cases", "read/names_gnu.npk", "if (t.ptr[i] == 0u8 && of_windows) { break; }\n        if (t.ptr[i] == 10u8 && !of_windows && i", "if (t.ptr[i] == 10u8 && i"),
+    ("reports", "check/check.npk", "if (n == from || (field.ptr[from] == 48u8 && n - from > 1i64)) { pass false; }", "if (n == from) { pass false; }"),
+    ("reports", "check/check.npk", "if (w.rows[h.row] == 0u8) {", "if (false) {"),
+    ("cases", "check/check.npk", "    if (len != h.len) {", "    if (false) {"),
+    ("cases", "check/check.npk", "if (w.slashes && (w.table_at != 0i64 || a.index != 0i64)) {", "if (true) {"),
+    ("reports", "check/check.npk", "if ((h.contents - (w.first_member - MAGIC_LEN)) % 8i64 != 0i64)", "if (false)"),
+    ("reports", "check/check_index.npk", "    if (once) { drop keep_new_ones(s, seen); }\n", ""),
+    ("cases", "check/check_index.npk", "&& kind == ObjectKind.Elf && raw has_machine_names(s, x, m, i, c)", "&& false"),
+    ("cases", "check/check_index.npk", "|| which[number - 1i64] != member) {", ") {"),
+    ("cases", "check/check_index.npk", "if (before.i != 0i64 && !(raw is_before(raw name_text(s, before), text))) {", "if (false) {"),
+    ("cases", "check/check_index.npk", "if (!in_order && !x.by_name && s.kind != ArchiveKind.Coff) {", "if (false) {"),
 ]
 
 
 def files():
-    out = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "src", "tests", "scripts"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "src", "tests", "scripts", "roadmap/plan"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     return [name for name in out.splitlines() if (ROOT / name).exists()]
 
 

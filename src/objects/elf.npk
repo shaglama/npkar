@@ -212,3 +212,12 @@ pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) ne
     if (f.table.type == 0i64) { pass true; } // an object without symbols
     pass raw read_table(s, @e, f.table);
 };
+
+// The same by the object's own table alone, whatever a compiler has put in beside it. That's what an archiver lists that knows nothing of
+// link-time optimization.
+pub func:elf_table_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
+    Elf:e = Elf{ src: src, base: base, len: len, wide: false, big: false, sections: 0i64, count: 0i64, names: 0i64 };
+    if (!(raw open_elf(s, src, base, len, @e)) || e.count == 0i64) { pass false; }
+    WithSymbols:f = raw find_sections(s, @e);
+    pass f.table.type != 0i64 && raw read_table(s, @e, f.table);
+};

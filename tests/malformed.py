@@ -5,7 +5,7 @@
 
 Takes COUNT numbered inputs, 10,000 if it isn't said: good archives of every kind, files of words, and objects of every format,
 damaged by changed, missing, doubled and swapped bytes, by fields at their limits, and by lengths and names that somebody chose with care.
-npkar lists, prints, extracts and changes each archive. It has to end by itself, soon and with little memory; if it fails, it has to say
+npkar lists, prints, extracts, checks and changes each archive. It has to end by itself, soon and with little memory; if it fails, it has to say
 why with a code; and nothing outside the directory that it extracts to may change. What it makes of an archive has to be one in which
 tests/ar_audit.py finds nothing wrong, or stay what it was. Objects are put into an archive, eight at a time, with the same condition.
 
@@ -296,7 +296,8 @@ def one(folder, number, real):
     (folder / "x.a").write_bytes(data)
     (folder / "words").write_bytes(some_words(dice))
     before, wrong, codes = state(folder), [], {}
-    for words in (["t", "x.a"], ["tvO", "x.a"], ["p", "x.a"], ["pvP", "x.a", "a", "@words"], ["x" + dice.choice(["", "o", "P", "f"]), "x.a", "--output=out"]):
+    for words in (["t", "x.a"], ["tvO", "x.a"], ["p", "x.a"], ["pvP", "x.a", "a", "@words"], ["x" + dice.choice(["", "o", "P", "f"]), "x.a", "--output=out"],
+                  ["--json", "t", "x.a"], ["--check", "x.a"]):
         said, codes[words[0]] = npkar(folder, words)
         if said:
             wrong.append(f"input {number}: {' '.join(words)}: {said}")
@@ -305,8 +306,8 @@ def one(folder, number, real):
             wrong.append(f"input {number}: {' '.join(words)}: outside of the directory, this changed: {[k for k in after if before.get(k) != after[k]] or 'something is gone'}")
             before = after
     # An archive is refused as a whole or not at all. Only the files of a thin one may be missing.
-    if codes["t"] != codes["tvO"] or bool(codes["t"]) > bool(codes["p"]) or (codes["p"] and not codes["t"] and data.startswith(model.MAGIC)):
-        wrong.append(f"input {number}: t ends with {codes['t']}, tvO with {codes['tvO']}, p with {codes['p']}")
+    if codes["t"] != codes["tvO"] or codes["t"] != codes["--json"] or bool(codes["t"]) > bool(codes["--check"]) or bool(codes["t"]) > bool(codes["p"]) or (codes["p"] and not codes["t"] and data.startswith(model.MAGIC)):
+        wrong.append(f"input {number}: t ends with {codes['t']}, tvO with {codes['tvO']}, --json with {codes['--json']}, --check with {codes['--check']}, p with {codes['p']}")
     wrong += changed(folder, number, data, dice)
     wrong += scripted(folder, number, data, dice) if number % 2 else []
     out = folder / "out"

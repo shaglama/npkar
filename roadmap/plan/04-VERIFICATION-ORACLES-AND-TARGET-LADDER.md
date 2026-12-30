@@ -31,6 +31,8 @@ A Python program that reads any kind of archive by doc 01 and writes an `Archive
 
 It looks at every archive that a case, a random test or a rung makes. It's tested itself: it passes archives of both reference tools in all kinds, and finds each planted fault with the check that's named for it.
 
+**What `npkar` says about an archive** (`tests/reports.py`, `AT-19`) is held against the audit in turn. `t --json` has to be the listing of the audit, and fit the schema. `--check` has to find something where the audit does, and nothing where it doesn't: in archives of both reference tools, in those with the audit's planted faults, and in 2,000 numbered ones, most of them damaged. The audit takes nothing but what a reference tool writes, so it alone finds some things, and `--check` alone looks at the files of thin archives. Both lists stand at the head of `tests/reports.py`, each with its reason. In the libraries of the system, `--check` finds nothing but that one has no index.
+
 ## 4. Random jobs (`tests/diff_ar.py`, `AT-16`)
 
 Numbered sequences of 1 to 12 commands on one directory: files of random sizes (0, 1, odd, even), dates and names (1, 15, 16, 200 bytes, equal ones), objects of all formats, any operation with any modifiers that go together, scripts, thin and ordinary archives. After each command, `npkar` and GNU `ar` must have the same archive, the same standard output, the same files, and both succeed or both fail. For the other kinds `llvm-ar` takes GNU `ar`'s place.

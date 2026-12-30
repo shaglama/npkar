@@ -19,7 +19,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 
 | | After | What there is then | State |
 | :---: | :--- | :--- | :---: |
-| **CP-0** | `WP-00` | the plan, CI, 317 cases that hold for both reference tools | `done` |
+| **CP-0** | `WP-00` | the plan, CI, 329 cases that hold for both reference tools | `done` |
 | **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `done` |
 | **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `done` |
 | **CP-3** | `WP-16` | the symbols of every kind of object | `done` |
@@ -63,7 +63,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-26` | 5 | `done` | `src/layout/second_index.npk` | `PORT-07 -> NONE` | `WP-23` | `AT-10`, `AT-16` |
 | `WP-27` | 5 | `done` | `src/edit/libraries.npk` | `PORT-06 -> NONE` | `WP-24`, `WP-25`, `WP-26` | `AT-10`, `AT-16` |
 | `WP-28` | 5 | `done` | `src/driver/script.npk`, `src/driver/script_words.npk` | `PORT-06, PORT-08 -> NONE` | `WP-27` | `AT-10`, `AT-12`, `AT-16` |
-| `WP-29` | 6 | `open` | `src/list/listing.npk`, `src/check/check.npk`, `tests/reports.py` | `PORT-04, PORT-05 -> NONE` | `WP-28` | `AT-19` |
+| `WP-29` | 6 | `done` | `src/list/listing.npk`, `src/check/check.npk`, `src/check/check_index.npk`, `src/read/symbols_listed.npk`, `tests/reports.py` | `PORT-04, PORT-05 -> NONE` | `WP-28` | `AT-10`, `AT-12`, `AT-19` |
 | `WP-30` | 6 | `open` | `tests/speed.py`, `docs/PERFORMANCE.md` | `PORT-08 -> NONE` | `WP-28` | `AT-20` |
 | `WP-31` | 6 | `open` | `tests/real.py`, `tests/links.py` | `PORT-08 -> NONE` | `WP-29` | `AT-18`, `AT-21` |
 | `WP-32` | 6 | `open` | `docs/OPTIONS.md`, `docs/DIFFERENCES.md`, `docs/DIAGNOSTICS.md`, `docs/FORMATS.md`, `docs/ARCHITECTURE.md`, `tests/check_docs.py` | `NONE -> NONE` | `WP-30`, `WP-31` | `AT-04` |
@@ -97,7 +97,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `AT-16` | `diff` | `WP-23` | doc 04 §4 | GNU `ar`, `llvm-ar` |
 | `AT-17` | `repeat` | `WP-23` | doc 04 §7 | itself |
 | `AT-18` | `links` | `WP-31` | doc 04 §7 | the programs' output |
-| `AT-19` | `reports` | `WP-29` | the JSON fits the schema and says what `tests/ar_audit.py` says; `--check` finds the planted faults of the audit | the audit |
+| `AT-19` | `reports` | `WP-29` | doc 04 §3: the JSON fits the schema and says what `tests/ar_audit.py` says; `--check` finds what the audit finds, and nothing in the libraries of the system | the audit |
 | `AT-20` | `speed` | `WP-30` | doc 04 §7. Alone, so that nothing disturbs the clock | the limits there |
 | `AT-21` | `real` | `WP-31` | doc 04 §7 | GNU `ar` |
 | `AT-22` | `rung1` to `rung6` | `WP-33` | doc 04 §9. Rungs 1, 3 and 5 in CI | the programs' own tests |

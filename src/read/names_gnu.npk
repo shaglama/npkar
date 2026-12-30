@@ -26,26 +26,41 @@ pub struct:Table = {
 
 pub func:no_table = Table() never fails { pass Table{ rows: NO_NAME, by: RowEnd.Slash }; };
 
-pub func:table_of = Table(Session->:s, NameId:rows) never fails {
+// `of_windows` says that two indexes stand in front of the table. Its rows end in a 0 then, whatever else is in the names.
+pub func:table_of = Table(Session->:s, NameId:rows, bool:of_windows) never fails {
     string:t = raw name_text(s, rows);
     Table:x = Table{ rows: rows, by: RowEnd.Newline };
     for (int64:i in 0i64...t.len) {
         if (t.ptr[i] == 0u8) { x.by = RowEnd.Zero; }
-        if (t.ptr[i] == 10u8 && i > 0i64 && t.ptr[i - 1i64] == 47u8) { x.by = RowEnd.Slash; break; }
+        if (t.ptr[i] == 0u8 && of_windows) { break; }
+        if (t.ptr[i] == 10u8 && !of_windows && i > 0i64 && t.ptr[i - 1i64] == 47u8) { x.by = RowEnd.Slash; break; }
     }
+    if (of_windows && x.by == RowEnd.Newline) { pass raw table_of(s, rows, false); }
     pass x;
+};
+
+// A row of a table: where the name in it ends, and where the next row begins.
+#[derive(Copy)]
+pub struct:Row = {
+    int64:until;         // or -1 if there's no end, and so no row
+    int64:next;
+};
+
+// The row that begins at `at` of the table `t`.
+pub func:row_from = Row(string:t, RowEnd:by, int64:at) never fails requires at >= 0i64 {
+    int64:i = at;
+    while (i < t.len) decreases t.len - i {
+        if (t.ptr[i] == 0u8 || (t.ptr[i] == 10u8 && by == RowEnd.Newline)) { pass Row{ until: i, next: i + 1i64 }; }
+        if (t.ptr[i] == 10u8 && by == RowEnd.Slash && i > at && t.ptr[i - 1i64] == 47u8) { pass Row{ until: i - 1i64, next: i + 1i64 }; }
+        i = i + 1i64;
+    }
+    pass Row{ until: 0i64 - 1i64, next: t.len };
 };
 
 // The name in the row that begins at `at`. NO_NAME if there's none.
 func:row_at = NameId(Session->:s, Table:table, int64:at) never fails requires at >= 0i64 {
-    string:t = raw name_text(s, table.rows);
-    int64:i = at;
-    while (i < t.len) decreases t.len - i {
-        if (t.ptr[i] == 0u8 || (t.ptr[i] == 10u8 && table.by == RowEnd.Newline)) { pass raw name_part(s, table.rows, at, i - at); }
-        if (t.ptr[i] == 10u8 && table.by == RowEnd.Slash && i > at && t.ptr[i - 1i64] == 47u8) { pass raw name_part(s, table.rows, at, (i - 1i64) - at); }
-        i = i + 1i64;
-    }
-    pass NO_NAME;
+    Row:r = raw row_from(raw name_text(s, table.rows), table.by, at);
+    pass is (r.until < 0i64) : NO_NAME : raw name_part(s, table.rows, at, r.until - at);
 };
 
 #[derive(Copy)]
@@ -53,12 +68,13 @@ pub struct:GnuName = {
     NameId:name;         // or NO_NAME if the field makes no sense
     bool:in_table;
     bool:slash;
+    int64:row;           // ROW of /ROW, or -1
     int64:inside;        // PLACE of /ROW:PLACE: where the header is in the archive with this name, or 0
 };
 
 // The name that a field stands for. `field` is without the spaces at its end. A name in it ends at a 0, if there's one.
 pub func:gnu_name = GnuName(Session->:s, NameId:field, Table:table) never fails {
-    GnuName:x = GnuName{ name: field, in_table: false, slash: false, inside: 0i64 };
+    GnuName:x = GnuName{ name: field, in_table: false, slash: false, row: 0i64 - 1i64, inside: 0i64 };
     string:t = raw name_text(s, field);
     int64:n = t.len;
     if (n == 0i64) { pass x; }
@@ -73,6 +89,7 @@ pub func:gnu_name = GnuName(Session->:s, NameId:field, Table:table) never fails 
         if (row.good && place.good) {
             x.name = raw row_at(s, table, row.value);
             x.in_table = true;
+            x.row = row.value;
             x.inside = place.value;
             pass x;
         }

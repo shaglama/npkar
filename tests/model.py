@@ -84,15 +84,18 @@ def gnu(members, index=True, thin=False, date=0, wide=False):
     return out + front + bodies
 
 
-def bsd(members, index=True, darwin=False, date=0, wide=False):
-    """The kind of the BSDs, and that of macOS, which aligns the members to 8 bytes as well."""
+def bsd(members, index=True, darwin=False, date=0, wide=False, by_name=False):
+    """The kind of the BSDs, and that of macOS, which aligns the members to 8 bytes as well. With `by_name` the index is sorted, as Apple's tools
+    write it: the pairs are, and the names stay where they are."""
     symbols = names_of(members)
     texts = b"".join(name.encode() + b"\0" for name, _ in symbols) or (b"\0" * 3 if has_index(members) else b"")
     size, form = (8, "<Q") if wide else (4, "<I")
     front = 0
+    called = b"__.SYMDEF" + b"_64" * wide + b" SORTED" * by_name
+    called = called.ljust(20 if by_name else 12, b"\0")
     usual = wide and not darwin  # llvm-ar gives the BSDs the usual index when it needs 64 bits
     if index and (has_index(members) or darwin):
-        front = 60 + 12 + size + 2 * size * len(symbols) + size + len(texts)
+        front = 60 + len(called) + size + 2 * size * len(symbols) + size + len(texts)
         front += -(8 + front) % 8
         if usual:
             front = 60 + size * (1 + len(symbols)) + len(texts)
@@ -111,12 +114,13 @@ def bsd(members, index=True, darwin=False, date=0, wide=False):
         body = struct.pack(">Q", len(symbols)) + b"".join(struct.pack(">Q", places[i]) for _, i in symbols) + texts
         out += header("/SYM64/", front - 60, date, 0, 0, 0) + body.ljust(front - 60, b"\0")
     elif front:
-        body, at = (b"__.SYMDEF_64" if wide else b"__.SYMDEF\0\0\0") + struct.pack(form, 2 * size * len(symbols)), 0
+        body, at, pairs = called + struct.pack(form, 2 * size * len(symbols)), 0, []
         for name, i in symbols:
-            body += struct.pack(form, at) + struct.pack(form, places[i])
+            pairs.append((name, struct.pack(form, at) + struct.pack(form, places[i])))
             at += len(name.encode()) + 1
+        body += b"".join(pair for _, pair in (sorted(pairs, key=lambda p: p[0]) if by_name else pairs))
         body += struct.pack(form, len(texts)) + texts
-        out += header("#1/12", front - 60, date, 0, 0, 0) + body.ljust(front - 60, b"\0")
+        out += header(b"#1/%d" % len(called), front - 60, date, 0, 0, 0) + body.ljust(front - 60, b"\0")
     return out + bodies
 
 

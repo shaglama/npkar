@@ -38,6 +38,11 @@ pub func:say_member = NIL(Session->:s, int64:code, NameId:file, NameId:member, s
     pass raw record(s, Diag{ code: code, file: file, member: member, offset: 0i64 - 1i64, line: 0i64, detail: raw detail_of(s, detail) });
 };
 
+// The same about a member, and where its header is.
+pub func:say_member_at = NIL(Session->:s, int64:code, NameId:file, NameId:member, int64:offset, string:detail) never fails {
+    pass raw record(s, Diag{ code: code, file: file, member: member, offset: offset, line: 0i64, detail: raw detail_of(s, detail) });
+};
+
 // The same about a line of a script.
 pub func:say_line = NIL(Session->:s, int64:code, int64:line, string:detail) never fails {
     pass raw record(s, Diag{ code: code, file: NO_NAME, member: NO_NAME, offset: 0i64 - 1i64, line: line, detail: raw detail_of(s, detail) });

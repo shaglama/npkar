@@ -1,0 +1,258 @@
+// Whether the index of an archive says what its members offer to a linker (plan doc 01 §2, §3, §6, doc 03, WP-29).
+//
+// The members are read as for a new index. Where archivers don't agree, each of their answers is right: about the order of names in code
+// for link-time optimization, about weak names of Windows, and whether that code or the machine's counts if an object has both.
+
+mod:check_index;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../edit/by_name.npk".*;
+use "../io/bytes.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/source.npk".*;
+use "../layout/second_index.npk".*;
+use "../driver/messages.npk".*;
+use "../objects/elf.npk".*;
+use "../objects/symbols_of.npk".*;
+use "../read/found.npk".*;
+use "../read/kind.npk".*;
+use "../read/symbols_listed.npk".*;
+use "../read/thin.npk".*;
+
+fixed string:SLIM = "__gnu_lto_slim"; // the only symbol in the table of an object that has no code but GCC's own
+
+func:quoted = string(string:before, string:name, string:behind) never fails {
+    pass string_concat(before, string_concat("`", string_concat(name, string_concat("'", behind))));
+};
+
+func:about_index = NIL(Session->:s, int64:header, string:detail) never fails { pass raw say_at(s, ARC_CHECK, s.opts.archive, header, detail); };
+
+// --- the symbols of one member -----------------------------------------------------------------------------
+
+// The numbers of the symbols in the index, member by member: those of member i are from first[i] to first[i + 1].
+struct:ByMember = {
+    List<int64>:first;
+    List<int64>:symbols;
+};
+
+func:by_member = ByMember(Session->:s, SymbolsListed->:x) never fails {
+    int64:count = s.members.count;
+    ByMember:m = ByMember{ first: raw list_init::<int64>(count + 1i64), symbols: raw list_init::<int64>(x.names.count + 1i64) };
+    List<int64>:next = raw list_init::<int64>(count + 1i64);
+    for (int64:i in 0i64...(count + 1i64)) { drop list_push(@m.first, 0i64); drop list_push(@next, 0i64); }
+    int64:last = 0i64;
+    bool:in_order = true;
+    int64:lost = 0i64;
+    for (int64:k in 0i64...x.names.count) {
+        drop list_push(@m.symbols, 0i64);
+        int64:i = raw member_at(s, x.places[k]);
+        if (i < 0i64) {
+            if (lost == 0i64) { drop about_index(s, x.header, raw quoted("the symbol ", raw name_text(s, x.names[k]), " is at a place where no member begins")); }
+            lost = lost + 1i64;
+            continue;
+        }
+        if (i < last) { in_order = false; }
+        last = i;
+        m.first[i + 1i64] = m.first[i + 1i64] + 1i64;
+    }
+    if (!in_order && !x.by_name && s.kind != ArchiveKind.Coff) { drop about_index(s, x.header, "its symbols aren't in the order of the members"); }
+    for (int64:i in 0i64...count) {
+        m.first[i + 1i64] = m.first[i + 1i64] + m.first[i];
+        next[i] = m.first[i];
+    }
+    for (int64:k in 0i64...x.names.count) {
+        int64:i = raw member_at(s, x.places[k]);
+        if (i < 0i64) { continue; }
+        m.symbols[next[i]] = k;
+        next[i] = next[i] + 1i64;
+    }
+    pass m;
+};
+
+// How what the index has for a member differs from its symbols, which are those of s.symbols. "" if it doesn't.
+func:difference = string(Session->:s, SymbolsListed->:x, ByMember->:m, int64:i, bool:in_order) never fails {
+    int64:count = m.first[i + 1i64] - m.first[i];
+    bool:same = count == s.symbols.count;
+    for (int64:k in 0i64...count) {
+        if (!same) { break; }
+        same = raw same_name(s, x.names[m.symbols[m.first[i] + k]], s.symbols[k]);
+    }
+    if (same) { pass ""; }
+    if (count == 1i64 && raw same_text(raw name_text(s, x.names[m.symbols[m.first[i]]]), SLIM)) {
+        pass "it has only code for GCC's link-time optimization, and whoever made the index couldn't read that, so its symbols are missing";
+    }
+    ByName:offered = raw by_name_new();
+    for (int64:k in 0i64...s.symbols.count) { drop by_name_add(s, @offered, s.symbols[k]); }
+    for (int64:k in 0i64...count) {
+        string:name = raw name_text(s, x.names[m.symbols[m.first[i] + k]]);
+        int64:g = raw group_of(s, @offered, name);
+        if (g < 0i64 || offered.groups[g].first < 0i64) { pass raw quoted("the index has ", name, " for it once too often"); }
+        offered.groups[g].first = offered.behind[offered.groups[g].first];
+    }
+    for (int64:g in 0i64...offered.groups.count) {
+        if (offered.groups[g].first >= 0i64) { pass raw quoted("the index doesn't have its symbol ", raw name_text(s, offered.groups[g].name), ""); }
+    }
+    pass is (in_order) : "the index has its symbols in another order" : "";
+};
+
+// Whether it's code for WebAssembly, which npkar doesn't read, as GNU ar doesn't.
+func:is_webassembly = bool(Session->:s, Span:c) never fails {
+    Loaded:l = raw src_load(s, c.source, c.at, is (c.len < 4i64) : c.len : 4i64);
+    pass l.fault == 0i64 && c.len >= 4i64 && raw has_text(raw src_window(s), l.at, "\0asm");
+};
+
+func:forget_symbols = NIL(Session->:s) never fails {
+    while (s.symbols.count > 0i64) decreases s.symbols.count { discard(raw list_pop(@s.symbols)); }
+    pass NIL;
+};
+
+// The names that are in s.symbols and that no member in front had: in an archive of Windows the index has each name once.
+func:keep_new_ones = NIL(Session->:s, ByName->:seen) never fails {
+    int64:kept = 0i64;
+    for (int64:k in 0i64...s.symbols.count) {
+        NameId:name = s.symbols[k];
+        if ((raw group_of(s, seen, raw name_text(s, name))) >= 0i64) { continue; }
+        drop by_name_add(s, seen, name);
+        s.symbols[kept] = name;
+        kept = kept + 1i64;
+    }
+    while (s.symbols.count > kept) decreases s.symbols.count - kept { discard(raw list_pop(@s.symbols)); }
+    pass NIL;
+};
+
+// Whether the index has just the names of the table that an ELF object has besides a compiler's own code, and there are some.
+func:has_machine_names = bool(Session->:s, SymbolsListed->:x, ByMember->:m, int64:i, Span:c) never fails {
+    drop forget_symbols(s);
+    if (!(raw elf_table_symbols(s, c.source, c.at, c.len)) || s.symbols.count == 0i64) { pass false; }
+    if (raw same_text(raw name_text(s, s.symbols[0i64]), SLIM)) { pass false; }
+    pass (raw difference(s, x, m, i, true)).len == 0i64;
+};
+
+struct:Findings = {
+    bool:good;               // everything could be read
+    int64:objects;
+    int64:with_symbols;      // members that have some
+};
+
+// Reads member `i`, and compares its symbols with what the index has for it.
+func:check_member = NIL(Session->:s, Found->:a, SymbolsListed->:x, ByMember->:m, int64:i, ByName->:seen, bool:once, Findings->:f) never fails {
+    if (s.members[i].contents < 0i64) { // whoever looked at the headers has said what's wrong with it
+        Facts:there = raw facts_of(raw name_text(s, a.called[i]));
+        if (s.members[i].inside > 0i64 || there.fault != 0i64 || (there.mode & TYPE_BITS) != TYPE_FILE) { pass NIL; }
+    }
+    Span:c = raw contents_of(s, a, i);
+    if (c.source.i == 0i64) { pass NIL; }
+    int64:said = s.diags.count;
+    drop forget_symbols(s);
+    bool:for_windows = s.kind == ArchiveKind.Coff;
+    ObjectKind:kind = raw symbols_of(s, c.source, c.at, c.len, for_windows);
+    bool:unsure = s.diags.count > said; // it has assembly that nobody but an assembler can read
+    while (s.diags.count > said) decreases s.diags.count - said { discard(raw list_pop(@s.diags)); }
+    int64:fault = raw src_fault(s, c.source);
+    if (fault != 0i64) {
+        if (c.source.i == a.source.i) { f.good = false; }
+        else { drop say(s, FILE_READ, s.sources[c.source.i - 1i64].path, raw why(fault)); }
+    }
+    if (kind != ObjectKind.NoObject) { f.objects = f.objects + 1i64; }
+    if (once) { drop keep_new_ones(s, seen); }
+    if (s.symbols.count > 0i64) { f.with_symbols = f.with_symbols + 1i64; }
+    if (fault == 0i64 && x.header != 0i64 && x.wrong.len == 0i64 && !(raw is_webassembly(s, c))) {
+        string:wrong = raw difference(s, x, m, i, !x.by_name && kind != ObjectKind.Bitcode);
+        if (wrong.len > 0i64 && unsure && m.first[i + 1i64] - m.first[i] > s.symbols.count) { wrong = ""; }
+        if (wrong.len > 0i64 && kind == ObjectKind.Elf && raw has_machine_names(s, x, m, i, c)) { wrong = ""; }
+        if (wrong.len > 0i64 && kind == ObjectKind.Coff && !for_windows) {
+            drop forget_symbols(s);
+            discard(raw symbols_of(s, c.source, c.at, c.len, true));
+            if ((raw difference(s, x, m, i, true)).len == 0i64) { wrong = ""; }
+        }
+        if (wrong.len > 0i64) { drop say_member_at(s, ARC_CHECK, s.opts.archive, a.called[i], s.members[i].header, wrong); }
+    }
+    if (c.source.i != a.source.i) { drop src_close(s, c.source); }
+    pass NIL;
+};
+
+// --- the second index of Windows ---------------------------------------------------------------------------
+
+// The second index has the places of all members, in any order, and the names of the first one, sorted, with the number of a member for
+// each. Microsoft's own tools don't put the members in the order of their places, neither here nor in the first index.
+func:check_second = NIL(Session->:s, Found->:a, SymbolsListed->:x, int64:header) never fails {
+    int64:at = header + HEADER_LEN;
+    int64:until = is (s.members.count > 0i64) : s.members[0i64].header : s.sources[a.source.i - 1i64].size;
+    Loaded:l = raw src_load(s, a.source, at, until - at);
+    if (l.fault != 0i64) { pass NIL; }
+    uint8[]:b = raw src_window(s);
+    int64:over = l.at + (until - at);
+    int64:count = s.members.count;
+    int64:symbols = x.names.count;
+    int64:room = until - at;
+    if (room < 8i64 + (4i64 * count) + (2i64 * symbols)) { pass raw about_index(s, header, "the second index is too short"); }
+    if ((raw u32_at(b, l.at, false)) != count) { pass raw about_index(s, header, "the second index doesn't have as many members as there are"); }
+    List<int64>:which = raw list_init::<int64>(count + 1i64); // the member that each number stands for
+    List<bool>:there = raw list_init::<bool>(count + 1i64);
+    for (int64:i in 0i64...count) { drop list_push(@there, false); }
+    for (int64:i in 0i64...count) {
+        int64:member = raw member_at(s, raw u32_at(b, l.at + 4i64 + (4i64 * i), false));
+        if (member < 0i64 || there[member]) { pass raw about_index(s, header, string_concat("the second index has a wrong place for number ", int_to_string(i + 1i64))); }
+        there[member] = true;
+        drop list_push(@which, member);
+    }
+    int64:numbers = l.at + 8i64 + (4i64 * count);
+    if ((raw u32_at(b, numbers - 4i64, false)) != symbols) { pass raw about_index(s, header, "the second index doesn't have as many symbols as the first"); }
+    ByName:first = raw by_name_new();
+    for (int64:k in 0i64...symbols) { drop by_name_add(s, @first, x.names[k]); }
+    int64:name = numbers + (2i64 * symbols);
+    NameId:before = NO_NAME;
+    for (int64:k in 0i64...symbols) {
+        int64:zero = raw zero_from(b, name, over);
+        if (zero >= over) { pass raw about_index(s, header, "the second index has fewer names than symbols"); }
+        NameId:id = raw name_add_bytes(s, b, name, zero - name);
+        string:text = raw name_text(s, id);
+        int64:g = raw group_of(s, @first, text);
+        int64:member = is (g < 0i64) : 0i64 - 1i64 : raw member_at(s, x.places[first.groups[g].first]);
+        int64:number = raw u16_at(b, numbers + (2i64 * k), false);
+        if (member < 0i64 || number < 1i64 || number > count || which[number - 1i64] != member) {
+            pass raw about_index(s, header, raw quoted("the second index has ", text, " where the first one doesn't"));
+        }
+        if (before.i != 0i64 && !(raw is_before(raw name_text(s, before), text))) {
+            pass raw about_index(s, header, raw quoted("the names of the second index aren't sorted, or twice there: look at ", text, ""));
+        }
+        before = id;
+        name = zero + 1i64;
+    }
+    pass NIL;
+};
+
+// ------------------------------------------------------------------------------------------------------------
+
+// Checks the index against the members. `second` is where the header of a second one is, or 0, and `rows_of_windows` says that the names
+// in the table end like those of Windows. False if something of the archive couldn't be read.
+pub func:check_index = bool(Session->:s, Found->:a, int64:second, bool:rows_of_windows) never fails {
+    SymbolsListed:x = raw symbols_listed(s, a.source, a.index, s.kind == ArchiveKind.GnuThin);
+    if (x.fault != 0i64) { pass false; }
+    if (x.wrong.len > 0i64) { drop about_index(s, x.header, x.wrong); }
+    for (int64:k in 1i64...(is (x.by_name && x.names.count > 1i64) : x.names.count : 1i64)) { // a linker looks for a name by halves
+        string:name = raw name_text(s, x.names[k]);
+        if (raw is_before(name, raw name_text(s, x.names[k - 1i64]))) { drop about_index(s, x.header, raw quoted("its names aren't sorted, though it says so: look at ", name, "")); break; }
+    }
+    ByMember:m = raw by_member(s, @x);
+    ByName:seen = raw by_name_new();
+    Findings:f = Findings{ good: true, objects: 0i64, with_symbols: 0i64 };
+    bool:once = s.kind == ArchiveKind.Coff || (rows_of_windows && x.wide); // which has no second index, and so nothing else that tells its kind
+    for (int64:i in 0i64...s.members.count) { drop check_member(s, a, @x, @m, i, @seen, once, @f); }
+    drop forget_symbols(s);
+    if (x.header == 0i64 && f.with_symbols > 0i64) {
+        drop say(s, ARC_CHECK, s.opts.archive, string_concat("there's no index, though members have symbols: ", int_to_string(f.with_symbols)));
+    }
+    bool:only_for_objects = s.kind == ArchiveKind.Gnu || s.kind == ArchiveKind.GnuThin;
+    if (x.header != 0i64 && f.objects == 0i64 && x.names.count == 0i64 && x.wrong.len == 0i64 && only_for_objects) { drop about_index(s, x.header, "there's an index, and no member is an object"); }
+    if (x.header != 0i64 && x.wrong.len == 0i64) {
+        if (second != 0i64 && !x.wide) { drop check_second(s, a, @x, second); }
+        if (s.kind == ArchiveKind.Gnu && rows_of_windows && !x.wide) { drop about_index(s, x.header, "the names are those of Windows's kind, but the second index is missing"); }
+    }
+    pass f.good;
+};
