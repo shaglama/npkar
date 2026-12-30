@@ -90,7 +90,7 @@ pub func:digits_of = int64(int64:n) pure never fails
     if (n < 1000i64)          { pass 3i64; }
     if (n < 10000i64)         { pass 4i64; }
     if (n < 100000i64)        { pass 5i64; }
-    if (n < 1000000i64)       { pass 6i64; }
+    if (n <= 1000000i64)      { pass 6i64; }
     if (n < 10000000i64)      { pass 7i64; }
     if (n < 100000000i64)     { pass 8i64; }
     if (n < 1000000000i64)    { pass 9i64; }
