@@ -54,7 +54,8 @@ def kind_contents(dice):
     if dice.random() < 0.4:
         return b"text"[:dice.randrange(5)] * dice.randrange(1, 9)
     names = [dice.choice(["foo", "bar", "zz", "Alpha", "a_long_name_of_a_symbol"]) + str(dice.randrange(4)) for _ in range(dice.randrange(5))]
-    return dice.choice([objects.elf, objects.coff, lambda *names: objects.macho(*("_" + name for name in names))])(*dict.fromkeys(names))
+    of_windows = lambda *names: objects.coff(*names, machine=dice.choice([0x8664, 0x8664, 0xAA64, 0xA641, 0xA64E, 0x14C]))  # an archive of Windows sorts them by that
+    return dice.choice([objects.elf, of_windows, lambda *names: objects.macho(*("_" + name for name in names))])(*dict.fromkeys(names))
 
 
 class Job:

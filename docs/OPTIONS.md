@@ -29,7 +29,7 @@ npkar-ranlib [OPTIONS] ARCHIVE...
 
 - The operation and its modifiers are one word of letters in any order, with or without a dash: `rcs`, `-crs` and `r -c -s` are the same.
 - Exactly one operation has to be there. `s` is one if there's no other, and else a modifier.
-- Options may stand anywhere. Behind `--`, everything is a name.
+- Options may stand anywhere. After `--`, everything is a name.
 - A long option may be cut as long as it's clear which one is meant: `--out DIR`.
 - `@FILE` stands for the words in FILE. Blanks and new lines part them, and quotes and backslashes work as in a shell. The file may name others.
 
@@ -54,13 +54,13 @@ npkar-ranlib [OPTIONS] ARCHIVE...
 
 | Option | With | Effect |
 | :--- | :--- | :--- |
-| `a`, `b`, `i` | `r`, `q`, `m` | Put members behind the member PLACE (`a`), or before it (`b` and `i`). PLACE stands in front of the archive. |
+| `a`, `b`, `i` | `r`, `q`, `m` | Put members after the member PLACE (`a`), or before it (`b` and `i`). On the command line, PLACE stands before the archive. |
 | `c` | `r`, `q` | Say nothing when the archive is new. |
 | `D` | all that write | Store no dates, owners and modes of files, so that the same objects always make the same archive. This is the default. |
 | `U` | all that write | Store them, and give the index the date of now. |
 | `f` | all | Cut names to 15 bytes, for programs that can't read long ones. |
 | `L` | `q` | Add the members of the archives that are named, and not the archives. |
-| `N` | `d`, `x` | Take the NUMBERth member of a name, counted from 1. NUMBER stands in front of the archive. |
+| `N` | `d`, `x` | Take the NUMBERth member of a name, counted from 1. On the command line, NUMBER stands before the archive. |
 | `o` | `x` | Give files the dates of their members. |
 | `O` | `t` | Show where the contents of each member begin. |
 | `P` | all | Store and compare whole paths, and not only their last parts. |
@@ -73,13 +73,13 @@ npkar-ranlib [OPTIONS] ARCHIVE...
 | `--output DIR` | `x` | Write files to this directory. It has to be there. |
 | `--format KIND` | all that write | [The kind of archive](FORMATS.md): `gnu`, `bsd`, `darwin`, `coff`, or `default`, which says nothing. |
 | `--json` | `t` | List members and index as [JSON](#as-json). |
-| `--json-diag`, `--json-diag=FILE` | all | Write messages as [JSON](DIAGNOSTICS.md#the-json-report), to standard error or to a file. |
+| `--json-diag`, `--json-diag=FILE` | all | Write messages as [JSON](DIAGNOSTICS.md#the-json-report), to standard error or to a file. A file that's there is only written over if it's empty or an earlier report. |
 | `--plugin NAME` | all | No effect. npkar needs no plugin for the code of GCC and LLVM. |
 | `--target NAME` | all | No effect. npkar knows all kinds of objects anyway. |
 | `V`, `--version` | | Print the version, and end. |
 | `h`, `--help` | | Print all of this in short, and end. |
 
-An unknown letter or option is an error, and so are `N`, `L`, `u` and `--json` with an operation that they don't go with. Other modifiers that don't fit have no effect, as with GNU `ar`.
+An unknown letter or option is an error, and so are `N`, `L`, `u` and `--json` with an operation that they don't go with, and any modifier but `v` with `--check`. Other modifiers that don't fit have no effect, as with GNU `ar`.
 
 ## Names
 
@@ -137,6 +137,8 @@ notes.txt
 two.o
 three.o
 ```
+
+Of several files, `rb PLACE` keeps the order. `ra PLACE` puts each right after PLACE, so they end up in the opposite order, as with GNU `ar`. If there's no member called PLACE, they go to the end, without a word about it.
 
 `q` replaces nothing. With `L`, archives stand for their members, which is how one library is made of several:
 
@@ -214,7 +216,7 @@ $ npkar t --json libsmall.a
 | `header`, `contents` | where the member's header is in the file, and what it holds. A thin archive has no contents |
 | `path`, `inside` | in a thin archive: the path of the file from here, and if that's an archive, where the member's header is in it |
 | `size`, `date`, `owner`, `group`, `mode` | the fields of the header, the mode in octal |
-| `index` | `null` if there's none, or how many bits its numbers have, and its symbols with the number of their member in this list, from 0 |
+| `index` | `null` if there's none, or how many bits its numbers have, and its symbols with the number of their member in this list, from 0. An archive of Windows with code for ARM64EC has a list `ecSymbols` as well |
 
 The schema is `ArchiveListingV1` in [npkar-contracts.schema.json](../roadmap/plan/npkar-contracts.schema.json).
 
@@ -233,7 +235,7 @@ notes.txt
 two.o
 ```
 
-A member can't lead out of the directory: of `/etc/passwd` or `../../x` only the last part is taken, with a warning. If writing fails half way, no half of a file is left.
+If a member's name has directories in it, as after `P`, these have to be there. A member can't lead out of the directory: of `/etc/passwd` or `../../x` only the last part is taken, with a warning. If writing fails half way, no half of a file is left.
 
 ## The index
 
@@ -247,7 +249,7 @@ $ npkar s libwork.a
 $ npkar --check libwork.a
 ```
 
-npkar finds the symbols in objects of Linux and the BSDs (ELF), Windows (COFF, also `/bigobj` and import libraries) and macOS (Mach-O), for any processor, and in what GCC and Clang write for link-time optimization. Of what's no object it lists nothing.
+npkar finds the symbols in objects of Linux and the BSDs (ELF), Windows (COFF, also `/bigobj` and import libraries) and macOS (Mach-O), for any processor, and in what GCC and Clang write for link-time optimization. Members that are no objects aren't in it.
 
 ## Thin archives
 
@@ -258,7 +260,7 @@ $ npkar rcT libthin.a one.o notes.txt
 $ npkar p libthin.a notes.txt
 some notes
 $ npkar r libthin.a two.o
-npkar: NPKAR-ARC-007 [Error] libthin.a: is thin and has to stay so, or the other way round
+npkar: NPKAR-ARC-007 [Error] libthin.a: can't change between thin and ordinary: it's thin, and only T adds files to it
 ```
 
 `T` has to be given with each change that adds files. Paths count from the archive. If a library is added to a thin archive, its members are named one by one. `x` is refused, since the files are there already.
@@ -267,7 +269,7 @@ To make an ordinary archive of a thin one: `npkar qcL libfull.a libthin.a`.
 
 ## Checking
 
-`--check` reads all of each archive and says what's wrong with it. It writes nothing. The exit code is 0 if there's nothing to say, and 1 if there is.
+`--check` reads all of each archive and says what's wrong with it. It writes nothing. The exit code is 0 if there's nothing to say, 1 if there is, and 2 if an archive can't be read at all.
 
 ```console
 $ npkar rc libwork.a one.o two.o

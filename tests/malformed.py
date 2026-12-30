@@ -241,7 +241,7 @@ SCRIPT_WORDS = ["create", "open", "addmod", "addlib", "delete", "replace", "extr
 def faults_of(archive, words):
     """What the audit finds in an archive that npkar has written."""
     # A name without a letter stays as it is, and with S nobody looks whether a thin archive's member is where it's said to be
-    known = lambda f: f[0] == "Names" and ("''" in f[2] or "'#1/0'" in f[2] or "no member of" in f[2] and "S" in words[0])
+    known = lambda f: f[0] == "Names" and ("''" in f[2] or re.search(r"'#1/\d", f[2]) or "no member of" in f[2] and "S" in words[0])
     faults = [f for f in ar_audit.audit(archive, symbols=False) if not known(f)]
     return f"the archive that it makes isn't right: {faults[:2]}" if faults else ""
 

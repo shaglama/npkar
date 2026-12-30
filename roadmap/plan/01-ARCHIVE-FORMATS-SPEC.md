@@ -119,8 +119,9 @@ A new archive, or one without members, whose first member is a Mach-O object is 
 
 - **First index**: as in §2, and there in any case. A name that several members define is in it once, for the first of them (`case:format_coff_has_a_name_once`).
 - **Second index**, of the same names, called `/` as well, with numbers from the lowest byte up: the number of members (32 bits), the place of each member's header (32 each), the number of symbols (32), for each symbol the number of its member from 1 (16 each), and the names, each with a 0, **sorted by their bytes**. The numbers are in the order of the names.
+- **Third index**, `/<ECSYMBOLS>/`, behind the table of long names, for ARM64EC (`case:format_coff_for_arm64ec`). It's there if the archive has code for ARM64 (`AA64`, `A641` or `A64E`, or LLVM's own code for ARM64 and Windows) and code that isn't ARM64's own, that is of any other processor of COFF or of LLVM's code. The names of all that isn't ARM64's own are in this index then, and not in the first two; ELF and Mach-O stay there. It has the number of symbols (32 bits, from the lowest byte up), for each the number of its member from 1 (16 each), and the names, each once and with a 0, sorted by their bytes. Zeros make its length even, and the size counts them. Without a symbol it isn't there. `__IMPORT_DESCRIPTOR_*`, `__NULL_IMPORT_DESCRIPTOR` and `\x7f*_NULL_THUNK_DATA` of ARM64's own objects are in both, and win over the same name of another object (`case:format_coff_for_arm64ec_lists_imports_twice`). All of this was found by trying `llvm-ar` with a thousand mixtures. With an index of 64 bits, `llvm-ar` 20.1.8 forgets the length of this one, and its places are wrong; `npkar`'s aren't.
 - **Table of long names**: each row ends in a 0, not in `/` and a newline, and members of one name share it. The padding is a newline.
-- When a place needs 64 bits, there's only the index of §3, with each name once, and none if there's no symbol.
+- When a place needs 64 bits, there's only the index of §3, with each name once, and none if there's no symbol. The third one stays.
 - With `S` there's no index, and the rows of the table end as in §2 (`case:format_coff_without_an_index`). Nothing tells such an archive from a usual one, so `--format` has to be given again.
 - More than 65,535 members don't fit into 16 bits and are an error (`NPKAR-ARC-011`).
 
@@ -140,6 +141,7 @@ The kind is found by looking, in this order: the magic; then the first special m
 | :--- | :--- |
 | a name in the table that ends in a 0, or in a newline alone if the table has neither a 0 nor a slash and a newline | takes it (`case:table_with_other_row_ends`) |
 | two indexes in front of the table | only a 0 ends a name in it, as Windows has it, if there's one (`case:windows_name_with_a_newline_behind_a_slash`) |
+| no end behind the last name in the table | takes what's left, without a slash or a newline at the end (`case:table_whose_last_row_has_no_end`, `case:table_whose_last_row_ends_in_a_slash`) |
 | a newline or a backslash in a long name | is part of the name (`case:long_name_with_a_newline`, `case:long_name_with_a_backslash`) |
 | `/0             /`: a long name, and the slash that GNU `ar` leaves there in thin archives (§5), and old versions in others | the long name (`case:slash_left_behind_a_long_name`) |
 | a table of long names with the name `ARFILENAMES/` | the table (`case:table_with_its_old_name`) |

@@ -1,0 +1,37 @@
+// The third index of an archive of Windows, `/<ECSYMBOLS>/` (plan doc 01 §6.3, WP-26). On ARM64, a program may be made of code for x86-64 and
+// of code for ARM64EC, which can call each other, and then the names of ARM64's own code are of no use to it. So these stand in the usual
+// two indexes, and all others in this one. A name can be in both.
+
+mod:third_index;
+
+use "../contracts/handles.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/text.npk".*;
+use "../emit/header.npk".*;
+use "./second_index.npk".*;
+
+// Whether an object of this processor makes the third index necessary, for all members.
+pub func:asks_for_third = bool(Processor:p) pure never fails { pass p == Processor.Arm64 || p == Processor.Arm64ec; };
+
+// What says to a linker which DLLs a program needs is for both kinds of programs.
+pub func:is_for_both = bool(string:name) never fails {
+    if ((raw same_text(name, "__NULL_IMPORT_DESCRIPTOR")) || raw same_text(raw text_part(name, 0i64, 20i64), "__IMPORT_DESCRIPTOR_")) { pass true; }
+    pass name.len >= 17i64 && name.ptr[0i64] == 127u8 && raw same_text(raw text_part(name, name.len - 16i64, 16i64), "_NULL_THUNK_DATA");
+};
+
+// Whether the names of an object go into the usual index, if there's a third one, or only into that.
+pub func:is_in_usual = bool(Processor:p) pure never fails { pass p != Processor.Arm64ec && p != Processor.Another; };
+
+// The numbers are in the order of the names, the names sorted, and `len` is that of the member. `names_len` counts the 0 behind each.
+pub func:put_third = NIL(Session->:s, Out->:o, List<Listed>->:symbols, int64:names_len, int64:len, int64:date) never fails {
+    if (len == 0i64) { pass NIL; }
+    drop put_header(o, NAME_EC_SYMBOLS, date, 0i64, 0i64, 0i64, len);
+    int64:count = (<-symbols).count;
+    drop put_bytes_of(o, count, 4i64, false);
+    drop put_sorted(s, o, symbols);
+    pass raw put_zeros(o, len - (4i64 + (2i64 * count) + names_len));
+};

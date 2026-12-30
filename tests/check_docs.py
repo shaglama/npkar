@@ -72,7 +72,19 @@ def quoted(cell):
 # --- the examples ------------------------------------------------------------------------------------------------------
 
 
-def bench(folder):
+def installed(folder):
+    """The home of somebody who has installed npkar as README.md says, or None if it doesn't say how."""
+    install = next((block for heading, block in blocks(read("README.md"), "bash") if heading == "Quick start" and "ln -s" in block), None)
+    home, here = folder / "home", folder / "npkar"
+    home.mkdir()
+    (here / "build").mkdir(parents=True)
+    shutil.copy(NPKAR, here / "build/npkar")
+    if not install or subprocess.run(["bash", "-ec", install], cwd=here, env=os.environ | {"HOME": str(home)}, capture_output=True).returncode:
+        return None
+    return home
+
+
+def bench(folder, home):
     """A directory with what the examples use, and the environment that they run in."""
     place = folder / "work"
     place.mkdir()
@@ -82,30 +94,30 @@ def bench(folder):
     for path in place.iterdir():
         path.chmod(0o644)
         os.utime(path, (DATE, DATE))
-    programs = folder / "programs"
-    programs.mkdir()
-    for name in ("npkar", "npkar-ranlib"):
-        (programs / name).symlink_to(NPKAR)
     settings = {k: v for k, v in os.environ.items() if k not in ("TZ", "SOURCE_DATE_EPOCH", "POSIXLY_CORRECT")}
-    return place, settings | {"PATH": f"{programs}:{os.environ['PATH']}", "LC_ALL": "C.UTF-8"}
+    return place, settings | {"PATH": f"{home / 'npkar'}:{os.environ['PATH']}", "LC_ALL": "C.UTF-8"}
 
 
 def examples():
     faults, count = [], 0
-    for name in USERS:
-        sections = {}
-        for heading, text in blocks(read(name), "console"):
-            sections.setdefault(heading, []).append(text)
-        for heading, texts in sections.items():
-            with tempfile.TemporaryDirectory(prefix="npkar-docs-") as folder:
-                place, settings = bench(pathlib.Path(folder))
-                for text in texts:
-                    for command, wanted in re.findall(r"^\$ (.*)\n((?:(?!\$ ).*\n)*)", text, re.M):
-                        ran = subprocess.run(["bash", "-c", command], cwd=place, env=settings, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
-                        wanted = wanted.replace("1000/1000", f"{os.getuid()}/{os.getgid()}")
-                        count += 1
-                        if ran.stdout != wanted:
-                            faults.append(f"{name}, {heading}: $ {command}\n  prints\n{ran.stdout}  and not\n{wanted}")
+    with tempfile.TemporaryDirectory(prefix="npkar-docs-") as name:
+        home = installed(pathlib.Path(name))
+        if not home:
+            return ["README.md: the quick start doesn't say how npkar is installed, or it doesn't work"], 0
+        for document in USERS:
+            sections = {}
+            for heading, text in blocks(read(document), "console"):
+                sections.setdefault(heading, []).append(text)
+            for heading, texts in sections.items():
+                with tempfile.TemporaryDirectory(prefix="npkar-docs-") as folder:
+                    place, settings = bench(pathlib.Path(folder), home)
+                    for text in texts:
+                        for command, wanted in re.findall(r"^\$ (.*)\n((?:(?!\$ ).*\n)*)", text, re.M):
+                            ran = subprocess.run(["bash", "-c", command], cwd=place, env=settings, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+                            wanted = wanted.replace("1000/1000", f"{os.getuid()}/{os.getgid()}")
+                            count += 1
+                            if ran.stdout != wanted:
+                                faults.append(f"{document}, {heading}: $ {command}\n  prints\n{ran.stdout}  and not\n{wanted}")
     return faults, count
 
 
@@ -114,7 +126,7 @@ def examples():
 C = {"one.c": "int one(void) { return 1; }\n", "two.c": "int one(void);\nint two(void) { return one() + 1; }\n",
      "main.c": "#include <stdio.h>\nint two(void);\nint main(void) { printf(\"%d\\n\", two()); return 0; }\n"}
 PROJECTS = {  # the words in bold in README.md: files, what has to be on the machine, and what's done before
-    "With make": ({"Makefile": "program: main.o libwork.a\n\t$(CC) -o $@ $^\nlibwork.a: one.o two.o\n\t$(AR) $(ARFLAGS) $@ $^\n\t$(RANLIB) $@\n"}, ["make"], []),
+    "With make": ({"Makefile": "RANLIB = ranlib\nprogram: main.o libwork.a\n\t$(CC) -o $@ $^\nlibwork.a: one.o two.o\n\t$(AR) $(ARFLAGS) $@ $^\n\t$(RANLIB) $@\n"}, ["make"], []),
     "With CMake": ({"CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nproject(tried C)\nadd_library(work STATIC one.c two.c)\nadd_executable(program main.c)\n"
                     "target_link_libraries(program work)\n"}, ["cmake"], []),
     "With Autotools": ({"configure.ac": "AC_INIT([tried], [1])\nAM_INIT_AUTOMAKE([foreign])\nAC_PROG_CC\nAM_PROG_AR\nLT_INIT([disable-shared])\nAC_CONFIG_FILES([Makefile])\nAC_OUTPUT\n",
@@ -125,37 +137,38 @@ PROJECTS = {  # the words in bold in README.md: files, what has to be on the mac
                     "build.rs": 'fn main() { cc::Build::new().file("one.c").file("two.c").compile("work"); }\n',
                     "src/main.rs": 'extern "C" { fn two() -> i32; }\nfn main() { println!("{}", unsafe { two() }); }\n'}, ["cargo"], ["cargo", "fetch", "-q"]),
 }
-IN_CI = ["With make", "With CMake", "With Autotools", "With Meson"]
+BY_PATH, WITH_LTO = "For what you start in this shell", "With CMake and link-time optimization"
+PROJECTS |= {BY_PATH: PROJECTS["With make"], WITH_LTO: PROJECTS["With CMake"]}
+IN_CI = ["With make", "With CMake", "With Autotools", "With Meson", BY_PATH, WITH_LTO]
 
 
 def quick_start():
     """Follows README.md from the installation on. The faults, and what isn't on this machine."""
     text, faults, missing = read("README.md"), [], []
     steps = dict(re.findall(r"^\*\*([^*:,]+?)(?:[,:][^\n]*)?\*\*[^\n]*\n\n```bash\n(.*?)^```$", text, re.M | re.S))
-    install = next((block for heading, block in blocks(text, "bash") if heading == "Quick start" and "ln -s" in block), None)
-    if not install:
-        return ["README.md: the quick start doesn't say how npkar is installed"], []
     with tempfile.TemporaryDirectory(prefix="npkar-start-") as name:
         folder = pathlib.Path(name)
-        home, here = folder / "home", folder / "npkar"
-        home.mkdir()
-        (here / "build").mkdir(parents=True)
-        shutil.copy(NPKAR, here / "build/npkar")
+        home, here = installed(folder), folder / "npkar"
+        if not home:
+            return ["README.md: the quick start doesn't say how npkar is installed, or it doesn't work"], []
         settings = {**os.environ, "HOME": str(home), "CARGO_HOME": os.environ.get("CARGO_HOME", os.path.expanduser("~/.cargo")), "RUSTUP_HOME": os.environ.get("RUSTUP_HOME", os.path.expanduser("~/.rustup"))}
 
         def shell(script, place, **how):
             return subprocess.run(["bash", "-ec", script], cwd=place, env=settings | how, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=600)
 
-        ran = shell(install, here)
-        for tool in ("ar", "ranlib"):
+        for tool in ("ar", "ranlib", "npkar", "npkar-ranlib"):
             says = shell(f'"$HOME/npkar/{tool}" --version', here).stdout
-            if ran.returncode or not says.startswith("npkar"):
-                return [f"README.md: installed like this, {tool} --version says {says[:200]!r} {ran.stdout[:300]}"], []
+            if not says.startswith("npkar"):
+                return [f"README.md: installed like this, {tool} --version says {says[:200]!r}"], []
         # From here on, whoever calls it is noted
         for tool in ("ar", "ranlib"):
             (home / "npkar" / tool).unlink()
             (home / "npkar" / tool).write_text(f'#!/bin/bash\necho "{tool} $*" >> "{folder}/calls"\nexec -a {tool} "{here}/build/npkar" "$@"\n')
             (home / "npkar" / tool).chmod(0o755)
+        # Two ways that build on others: PATH alone, and what CMake wants for link-time optimization
+        steps[BY_PATH] = steps.get(BY_PATH, "false") + "make\n"
+        more = re.search(r"`(-DCMAKE_C_COMPILER_AR=\S+ -DCMAKE_C_COMPILER_RANLIB=[^`]+)`", text)
+        steps[WITH_LTO] = steps.get("With CMake", "false").replace("cmake -B build", f"cmake -B build -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON {more[1] if more else ''}")
         for title, (files, tools, first) in PROJECTS.items():
             if title not in steps:
                 faults.append(f"README.md: there's nothing about \"{title}\"")
@@ -272,8 +285,11 @@ PLANTED = [
     ("docs/FORMATS.md", '"kind": "Bsd"', '"kind": "Gnu"', "head -n 1"),
     ("docs/ARCHITECTURE.md", "`turns.npk` |", "`locks.npk` |", "src/edit/turns.npk is missing"),
     ("README.md", "$ npkar t libwork.a\none.o\n", "$ npkar t libwork.a\n", "npkar t libwork.a"),
+    ("README.md", "for name in ar ranlib npkar npkar-ranlib", "for name in ar ranlib", "npkar: command not found"),
 ]
-BUILDS = [("README.md", 'ln -s "$PWD/build/npkar" ~/npkar/ranlib', 'ln -s "$PWD/build/npkar" ~/npkar/ran', "ranlib --version"),
+BUILDS = [("README.md", "for name in ar ranlib npkar npkar-ranlib", "for name in ar npkar npkar-ranlib", "ranlib --version"),
+          ("README.md", "export PATH=$HOME/npkar:$PATH", "export PATH=$PATH:$HOME/npkar", "For what you start"),
+          ("README.md", "-DCMAKE_C_COMPILER_AR=$HOME", "-DCMAKE_C_COMPILER_ARCHIVER=$HOME", "link-time optimization"),
           ("README.md", "make AR=$HOME/npkar/ar RANLIB", "make ARCHIVER=$HOME/npkar/ar RANLIB", "With make")]
 
 

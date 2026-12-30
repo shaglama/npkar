@@ -20,6 +20,47 @@ def format_coff_has_a_name_once(t):
     holds(t, "coff", model.coff, [Member("v.obj", objects.coff("same", "b"), ["same", "b"]), Member("w.obj", objects.coff("a", "same"), ["a", "same"])])
 
 
+def of(machine, name, *symbols):
+    return Member(name, objects.coff(*symbols, machine=machine), [symbol if isinstance(symbol, str) else symbol[0] for symbol in symbols], machine=machine)
+
+
+def each_holds(t, *archives):
+    for members in archives:
+        (t.path / "x.a").unlink(missing_ok=True)
+        holds(t, "coff", model.coff, members)
+
+
+@case(differs=NO_FORMAT)
+def format_coff_for_arm64ec(t):
+    """Beside code for ARM64, the names of all other code are in a third index, `/<ECSYMBOLS>/`: those of ARM64EC, which has functions called `#f`, and of
+    x86-64. A program that's made of these doesn't look into the others. Text and code for one of the two don't bring it about."""
+    own, ec, x64 = of(model.ARM64, "own.obj", "value", "f"), of(model.ARM64EC, "a_long_name_for_an_object.obj", "value", "#f"), of(0x8664, "x64.obj", "value", "g", "a")
+    text = Member("text", b"text")
+    each_holds(t, [own, ec, text, x64], [ec, x64], [x64, own], [own, text], [x64, text])
+
+
+@case(differs=NO_FORMAT)
+def format_coff_for_arm64ec_lists_imports_twice(t):
+    """What names a DLL for ARM64's own programs is for others too, and is in both indexes then, taken from ARM64's own object."""
+    names = "__IMPORT_DESCRIPTOR_dll", "__NULL_IMPORT_DESCRIPTOR", "\x7fdll_NULL_THUNK_DATA"
+    own, x64 = of(model.ARM64, "own.obj", *names, "__IMPORT_DESCRIPTOR", "f"), of(0x8664, "x64.obj", *names, "g")
+    each_holds(t, [own, of(model.ARM64X, "x.obj", "h")], [x64, own], [own], [of(model.ARM64X, "x.obj", "h"), x64])
+
+
+@case(differs={"gnu": "drops all indexes but the usual one, and no linker finds the names of ARM64EC then"})
+def changing_an_archive_for_arm64ec(t):
+    """The third index is made anew with every change, and goes when it isn't needed any more."""
+    own, ec, x64 = of(model.ARM64, "own.obj", "value", "f"), of(model.ARM64EC, "ec.obj", "value", "#f"), of(0x8664, "x64.obj", "g")
+    t.file("x.lib", model.coff([own, ec]))
+    t.file("x64.obj", x64.data)
+    t.good("r", "x.lib", "x64.obj")
+    t.is_archive("x.lib", model.coff([own, ec, x64]))
+    t.ranlib("x.lib")
+    t.is_archive("x.lib", model.coff([own, ec, x64]))
+    t.good("d", "x.lib", "ec.obj", "x64.obj")
+    t.is_archive("x.lib", model.coff([own]))
+
+
 @case(differs=NO_FORMAT)
 def format_coff_without_an_index(t):
     """With S there's neither index, and the names in the table end as in the usual kind. The next change brings the indexes back."""

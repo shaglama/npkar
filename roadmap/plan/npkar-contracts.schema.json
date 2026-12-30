@@ -6,6 +6,18 @@
     "Severity": { "type": "string", "enum": ["Note", "Warning", "Error", "Fatal"] },
     "ArchiveKind": { "type": "string", "enum": ["Gnu", "GnuThin", "Bsd", "Darwin", "Coff"] },
     "Count": { "type": "integer", "minimum": 0 },
+    "Symbols": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "member"],
+        "properties": {
+          "name": { "type": "string" },
+          "member": { "description": "Its place in members, from 0.", "$ref": "#/$defs/Count" }
+        }
+      }
+    },
     "DiagnosticReportV1": {
       "description": "What --json-diag writes: everything that was said during one command.",
       "type": "object",
@@ -74,18 +86,8 @@
               "required": ["bits", "symbols"],
               "properties": {
                 "bits": { "enum": [32, 64] },
-                "symbols": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["name", "member"],
-                    "properties": {
-                      "name": { "type": "string" },
-                      "member": { "description": "Its place in members, from 0.", "$ref": "#/$defs/Count" }
-                    }
-                  }
-                }
+                "symbols": { "$ref": "#/$defs/Symbols" },
+                "ecSymbols": { "description": "What /<ECSYMBOLS>/ has, the third index of Windows. Not there if that isn't.", "$ref": "#/$defs/Symbols" }
               }
             }
           ]

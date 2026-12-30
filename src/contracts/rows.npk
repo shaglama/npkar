@@ -53,6 +53,17 @@ pub enum:Origin = {
     Text;                // the text of l, with a 0 behind it
 };
 
+// Whose code an object is, as far as an archive of Windows has to know: beside ARM64's own code, that of other processors has an index of
+// its own (plan doc 01 §6.3).
+#[derive(Copy)]
+pub enum:Processor = {
+    Unasked;             // it's no object of Windows, nor LLVM's code
+    Arm64;               // ARM64's own, for Windows
+    Arm64Elsewhere;      // the same for another system, which only LLVM's code can be
+    Arm64ec;             // ARM64 that works together with x86-64 (EC), or both in one (X)
+    Another;             // x86-64 and all others
+};
+
 // A member of the archive that's going to be written.
 #[derive(Copy)]
 pub struct:Entry = {
@@ -70,6 +81,7 @@ pub struct:Entry = {
     int64:contents;      // for File: where they begin in the source, which is another archive with L, and else 0
     int64:inside;        // as in Member
     bool:is_object;
+    Processor:processor;
     int64:first_symbol;  // in Session.symbols
     int64:symbols;
 };

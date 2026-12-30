@@ -154,7 +154,7 @@ def compare(folder, archive):
         wrong.append(f"--check says {said} and ends with {ran.returncode}")
     kind = ar_audit.read(os.path.join(folder, archive), ar_audit.ignore).kind if not any("this is no archive" in text for text in faults) else None
     left = [text for text in faults if not known(text, [form for _, kinds, form in EXCEPT if kinds is None or kind in kinds])]
-    if not said and left and not any("<ECSYMBOLS>" in text for text in left) and not (all(re.match(ABOUT_INDEX, text) for text in left) and index_is_new(folder, archive)):
+    if not said and left and not (all(re.match(ABOUT_INDEX, text) for text in left) and index_is_new(folder, archive)):
         wrong.append(f"--check finds nothing, but there's {left}")
     # If the file of a thin archive has changed, its symbols may be others as well. Then the audit doesn't ask for them.
     changed = any("bytes, and the archive says" in text for text in said)

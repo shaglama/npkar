@@ -16,6 +16,7 @@ use "../io/text.npk".*;
 use "../driver/messages.npk".*;
 use "../layout/index.npk".*;
 use "../layout/places.npk".*;
+use "../layout/third_index.npk".*;
 use "../layout/traits.npk".*;
 use "../read/thin.npk".*;
 use "./copy.npk".*;
@@ -120,6 +121,7 @@ pub func:write_archive = bool(Session->:s, Out->:o, Layout->:y, int64:date) neve
     if (y.traits.only_headers) { drop put(o, MAGIC_THIN); } else { drop put(o, MAGIC); }
     drop put_index(s, o, @y.index, date);
     if (y.names.table_len > 0i64) { drop put_table(s, o, y); }
+    drop put_third(s, o, @y.index.third, y.index.third_names_len, y.index.third_len, date);
     for (int64:i in 0i64...s.entries.count) {
         if (!(raw put_entry(s, o, i, y))) { pass false; }
         if (o.fault != 0i64) { break; }

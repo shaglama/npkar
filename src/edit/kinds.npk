@@ -26,7 +26,7 @@ pub func:check_kind = bool(Session->:s) never fails {
     if (!thin && s.opts.kind_given) { s.kind = s.opts.kind; }
     if (thin == s.opts.thin || (thin && !adds)) { pass true; }
     if (s.opts.operation != Operation.Index && !adds && s.opts.words.count == 0i64) { pass true; } // nothing is going to happen
-    drop say(s, ARC_THIN, s.opts.archive, "");
+    drop say(s, ARC_THIN, s.opts.archive, is (thin) : "it's thin, and only T adds files to it" : "it isn't thin, so leave out T");
     pass false;
 };
 

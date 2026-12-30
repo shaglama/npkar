@@ -145,6 +145,15 @@ def replacing_two_of_one_name(t):
     t.says("p", "x.a", out="new 1\nnew 2\n")
 
 
+@case(differs={"gnu": "drops the third, and says that it's in"})
+def replacing_two_and_adding_one_of_one_path(t):
+    """In a thin archive too, three files of one path replace two members of it, and the third is added."""
+    t.file("some/a", "a")
+    t.good("rcT", "x.a", "some/a", "some/a")
+    t.good("rT", "x.a", "some/a", "some/a", "some/a")
+    t.names("x.a", "some/a", "some/a", "some/a")
+
+
 @case(differs={"llvm": "refuses it"})
 def unknown_place_is_the_end(t):
     """If there's no member of that name, new ones go to the end."""

@@ -215,7 +215,15 @@ pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) ne
     pass raw read_table(s, @e, f.table);
 };
 
-// The same by the object's own table alone, whatever a compiler has put in beside it. That's what an archiver lists that knows nothing of
+// Whether there's a compiler's own code in such an object. Archivers don't agree on the order of its names.
+pub func:elf_has_own_code = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
+    Elf:e = Elf{ src: src, base: base, len: len, wide: false, big: false, sections: 0i64, count: 0i64, names: 0i64 };
+    if (!(raw open_elf(s, src, base, len, @e)) || e.count == 0i64) { pass false; }
+    WithSymbols:f = raw find_sections(s, @e);
+    pass f.gcc.count > 0i64 || f.llvm.type != 0i64;
+};
+
+// What `elf_symbols` does by the object's own table alone, whatever a compiler has put in beside it. That's what an archiver lists that knows nothing of
 // link-time optimization.
 pub func:elf_table_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
     Elf:e = Elf{ src: src, base: base, len: len, wide: false, big: false, sections: 0i64, count: 0i64, names: 0i64 };

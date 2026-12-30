@@ -42,6 +42,7 @@ pub fixed int64:FILE_CHANGED     = FILE + 4i64;
 pub fixed int64:FILE_NO_ARCHIVE  = FILE + 5i64;
 pub fixed int64:FILE_CREATING    = FILE + 6i64;
 pub fixed int64:FILE_COPY_KEPT   = FILE + 7i64;
+pub fixed int64:FILE_LOCKED      = FILE + 8i64;
 
 pub fixed int64:ARC_NONE         = ARC + 1i64;
 pub fixed int64:ARC_UNSUPPORTED  = ARC + 2i64;
@@ -93,6 +94,7 @@ pub func:diag_text = string(int64:code) pure never fails {
     if (code == FILE_NO_ARCHIVE)  { pass "the archive isn't there"; }
     if (code == FILE_CREATING)    { pass "creating"; }
     if (code == FILE_COPY_KEPT)   { pass "couldn't be filled anew; the finished copy is at"; }
+    if (code == FILE_LOCKED)      { pass "was locked by another program for half a minute, and npkar went on without waiting for it"; }
 
     if (code == ARC_NONE)         { pass "is no archive"; }
     if (code == ARC_UNSUPPORTED)  { pass "is an archive of a kind that isn't supported"; }
@@ -100,7 +102,7 @@ pub func:diag_text = string(int64:code) pure never fails {
     if (code == ARC_BAD_HEADER)   { pass "damaged header"; }
     if (code == ARC_NO_MEMBER)    { pass "no member of this name"; }
     if (code == ARC_NOTHING_TO_MOVE) { pass "no member of this name to move"; }
-    if (code == ARC_THIN)         { pass "is thin and has to stay so, or the other way round"; }
+    if (code == ARC_THIN)         { pass "can't change between thin and ordinary"; }
     if (code == ARC_ODD_FIELD)    { pass "a field of the header is no number"; }
     if (code == ARC_IN_ITSELF)    { pass "contains itself"; }
     if (code == ARC_NUMBER_WIDE)  { pass "a number doesn't fit into its field"; }
@@ -126,7 +128,7 @@ pub func:diag_text = string(int64:code) pure never fails {
 
 pub func:diag_severity = Severity(int64:code) pure never fails {
     if (code == FILE_CREATING) { pass Severity.Note; }
-    if (code == CLI_U_USELESS || code == ARC_NO_MEMBER || code == ARC_ODD_FIELD || code == ARC_NAME_CUT ||
+    if (code == CLI_U_USELESS || code == FILE_LOCKED || code == ARC_NO_MEMBER || code == ARC_ODD_FIELD || code == ARC_NAME_CUT ||
         code == ARC_OWNER_WIDE || code == OBJ_ASSEMBLY || code == SCR_ADDED) { pass Severity.Warning; }
     if (code >= ARC) { pass Severity.Error; }
     pass Severity.Fatal;

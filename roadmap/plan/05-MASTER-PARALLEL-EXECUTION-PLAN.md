@@ -19,13 +19,13 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 
 | | After | What there is then | State |
 | :---: | :--- | :--- | :---: |
-| **CP-0** | `WP-00` | the plan, CI, 329 cases that hold for both reference tools | `done` |
+| **CP-0** | `WP-00` | the plan, CI, 341 cases that hold for both reference tools | `done` |
 | **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `done` |
 | **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `done` |
 | **CP-3** | `WP-16` | the symbols of every kind of object | `done` |
 | **CP-4** | `WP-23` | `npkar` replaces `ar` and `ranlib` in ordinary builds; tag `v0.0.4` | `done` |
 | **CP-5** | `WP-28` | every case passes; tag `v0.0.5` | `done` |
-| **CP-6** | `WP-32` | measured, tried on real archives, and documented | `open` |
+| **CP-6** | `WP-32` | measured, tried on real archives, and documented | `done` |
 | **CP-7** | `WP-35` | the ladder; version 0.1.0 | `open` |
 
 ## 3. Work packages
@@ -60,7 +60,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-23` | 4 | `done` | `tests/diff_ar.py`, `tests/repeat.py` | `PORT-06 -> NONE` | `WP-22` | `AT-16`, `AT-17` |
 | `WP-24` | 5 | `done` | `src/layout/thin_names.npk` | `PORT-06, PORT-07 -> NONE` | `WP-23` | `AT-10`, `AT-16` |
 | `WP-25` | 5 | `done` | `src/edit/kinds.npk` | `PORT-07 -> NONE` | `WP-23` | `AT-10`, `AT-16` |
-| `WP-26` | 5 | `done` | `src/layout/second_index.npk` | `PORT-07 -> NONE` | `WP-23` | `AT-10`, `AT-16` |
+| `WP-26` | 5 | `done` | `src/layout/second_index.npk`, `src/layout/third_index.npk` | `PORT-07 -> NONE` | `WP-23` | `AT-10`, `AT-16` |
 | `WP-27` | 5 | `done` | `src/edit/libraries.npk` | `PORT-06 -> NONE` | `WP-24`, `WP-25`, `WP-26` | `AT-10`, `AT-16` |
 | `WP-28` | 5 | `done` | `src/driver/script.npk`, `src/driver/script_words.npk` | `PORT-06, PORT-08 -> NONE` | `WP-27` | `AT-10`, `AT-12`, `AT-16` |
 | `WP-29` | 6 | `done` | `src/list/listing.npk`, `src/check/check.npk`, `src/check/check_index.npk`, `src/read/symbols_listed.npk`, `tests/reports.py` | `PORT-04, PORT-05 -> NONE` | `WP-28` | `AT-10`, `AT-12`, `AT-19` |

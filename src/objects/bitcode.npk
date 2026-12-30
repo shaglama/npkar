@@ -88,6 +88,7 @@ func:read_module = bool(Session->:s, Bits->:bits, Block:block, Record->:r, Noted
         if (step == Step.Block) { drop skip_block(bits, inner); continue; }
         int64:count = r.numbers.count;
         if (r.code == MODULE_VERSION) { named = count > 0i64 && r.numbers[0i64] >= 2i64; }
+        if (r.code == MODULE_TRIPLE) { drop read_triple(s, r); }
         if (r.code == MODULE_DATALAYOUT) { drop read_layout(@m, r); }
         if (r.code == MODULE_ASM) { drop list_push(@n.texts, raw text_of_record(s, r)); }
         if (count < 6i64) { continue; }
@@ -98,6 +99,23 @@ func:read_module = bool(Session->:s, Bits->:bits, Block:block, Record->:r, Noted
     }
     drop list_push(@n.modules, m);
     pass named && !bits.broken;
+};
+
+// Whose code it is, by the triple of the first module, as in `aarch64-pc-windows-msvc19.33.0`.
+func:read_triple = NIL(Session->:s, Record->:r) never fails {
+    if (s.processor != Processor.Unasked) { pass NIL; }
+    string:t = raw name_text(s, raw text_of_record(s, r));
+    int64:n = 0i64;
+    while (n < t.len && t.ptr[n] != 45u8) decreases t.len - n { n = n + 1i64; }
+    string:arch = raw text_part(t, 0i64, n);
+    bool:windows = false;
+    for (int64:i in n...t.len) { windows = windows || raw same_text(raw text_part(t, i, 8i64), "-windows"); }
+    s.processor = Processor.Another;
+    if (raw same_text(arch, "arm64ec")) { s.processor = Processor.Arm64ec; }
+    else if ((raw same_text(arch, "aarch64")) || (raw same_text(arch, "arm64")) || raw same_text(arch, "arm64e")) {
+        s.processor = is (windows) : Processor.Arm64 : Processor.Arm64Elsewhere;
+    }
+    pass NIL;
 };
 
 // A record whose numbers are letters, as a name.

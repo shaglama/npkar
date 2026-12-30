@@ -185,6 +185,25 @@ def report_that_has_no_place(t):
 
 
 @case(differs={"gnu": "has no --json-diag", "llvm": "has no --json-diag"})
+def report_writes_over_reports_only(t):
+    """A report takes the place of an earlier one or of an empty file, and of nothing else: no other archive on the command line, no object that's added,
+    and nothing that somebody has written."""
+    whole = model.gnu([Member("a", b"1")])
+    for name in ("x.a", "y.a"):
+        t.file(name, whole)
+    t.file("o", "an object")
+    t.file("empty")
+    t.refused("--check", "--json-diag=y.a", "x.a", "y.a", about="y.a", code="FILE-002")
+    t.refused("--json-diag=x.a", "x.a", "y.a", ranlib=True, about="x.a", code="FILE-002")
+    t.refused("r", "x.a", "o", "--json-diag=o", about="o", code="FILE-002")
+    t.names("y.a", "a")
+    same(t.bytes("o"), b"an object", "the object")
+    for _ in range(2):
+        t.good("t", "--json-diag=empty", "x.a")
+    same(json.loads(t.bytes("empty"))["exitCode"], 0, "the exit code in the report")
+    t.good("t", "--json-diag=/dev/null", "x.a")
+
+@case(differs={"gnu": "has no --json-diag", "llvm": "has no --json-diag"})
 def messages_as_json(t):
     """--json-diag writes one report to standard error, and --json-diag=FILE to a file beside the text."""
     want = {"code": "NPKAR-FILE-005", "severity": "Fatal", "message": "the archive isn't there", "file": "m\u00fc\udcff \".a"}

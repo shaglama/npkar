@@ -53,9 +53,9 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `--output DIR` | where to extract to. The directory has to be there | `x` |
 | `--format KIND` | the archive's kind (doc 01 §6): `gnu`, `bsd`, `darwin` or `coff`. `default` says nothing | all that write |
 | `--plugin NAME`, `--target NAME`, `-X32_64` | taken without effect: every known kind of object is read (`case:target_of_another_machine`) | all |
-| `--json-diag[=FILE]` | messages as JSON (§10, `case:messages_as_json`, `case:report_with_all_parts`). FILE isn't written if it's the archive (`case:report_that_has_no_place`) | all |
-| `--json` | the list as JSON (§4.3) | `t`; with others it's an error (`case:json_goes_with_t`) |
-| `--check` | look for faults in archives (§8.3) | an operation of its own |
+| `--json-diag[=FILE]` | messages as JSON (§10, `case:messages_as_json`, `case:report_with_all_parts`). FILE is written over only if it's empty, an earlier report, or no ordinary file, so a word in the wrong place costs no archive (`case:report_that_has_no_place`, `case:report_writes_over_reports_only`) | all |
+| `--json` | the list as JSON (§4.3) | `t` alone; with others, or with `s`, it's an error (`case:json_goes_with_t`) |
+| `--check` | look for faults in archives (§8.3) | an operation of its own, and modifiers that change something are an error with it (`case:check_goes_with_nothing_else`) |
 
 `N` with another operation than `d` and `x`, and `u` with another than `r`, are errors (`case:modifiers_that_dont_fit`). With `s` they mean nothing (`case:letters_without_a_meaning_for_s`). **`mc` is `r`** (`case:moving_with_c_is_replacing`). Other modifiers that don't fit have no effect, as with GNU `ar`.
 
@@ -141,6 +141,7 @@ One `ArchiveListingV1` on standard output (`npkar-contracts.schema.json`, `case:
 
 - A member of a thin archive has the `path` of its file from here, and one of another archive the place of its header there as `inside` (`case:list_as_json_of_a_thin_archive`).
 - With names, only these members are listed, in the order of the command, and only their symbols; the numbers of the members are those of this list (`case:list_as_json_of_some_members`).
+- An archive of Windows with the third index of doc 01 §6.3 has its names as `ecSymbols`.
 - A field that's no number stands as 0. A symbol whose place is no member's is left out. `--check` says what's wrong.
 - Each member and each symbol has a line of its own, so `grep` and `diff` are of use too.
 
@@ -157,9 +158,9 @@ Each member is written to a file of its name in the current directory, or in tha
 
 ## 6. Writing an archive
 
-GNU `ar` empties the archive and then fills it. If the disk is full or somebody presses Ctrl-C meanwhile, the library is gone. `npkar`:
+GNU `ar` writes the new archive to a temporary file, then empties the old one and copies that into it. If the disk is full or somebody presses Ctrl-C during the copy, half of a library is left. `npkar`:
 
-1. **Take a turn.** If the archive is there, it's locked before it's read (`F_OFD_SETLK`), and stays so until the new one is in its place. Another `npkar` waits for that, and then looks at the new one. So when `make -j` adds objects to a library one by one, none gets lost, and none fails: with GNU `ar`, 279 of 300 did. After half a minute it goes on without a lock. Other programs don't notice; `flock` has locks of another kind.
+1. **Take a turn.** If the archive is there, it's locked before it's read (`F_OFD_SETLK`), and stays so until the new one is in its place. Another `npkar` waits for that, and then looks at the new one. So when `make -j` adds objects to a library one by one, none gets lost, and none fails: with GNU `ar`, 279 of 300 did. After half a minute it goes on without a lock, and a warning says so (`NPKAR-FILE-008`). Other programs don't notice; `flock` has locks of another kind.
 2. **Find the file.** If the archive is a symbolic link, that's followed to the end, so a link stays a link (`case:link_to_an_archive_stays_a_link`). All else of its path is left to the kernel: there's no archive at `build/` or `missing/../x.a` (`case:new_archive_at_a_path_that_isnt_there`), and it does no harm if a directory above the current one is closed (`case:archive_below_a_closed_directory`). If the archive is there, `faccessat2` with `AT_EACCESS` has to allow writing: who takes that right away means the archive, also if the directory would let a new file take its place (`case:archive_that_cant_be_written`).
 3. **Make the new one** in the same directory, without a name (`O_TMPFILE`), or where the file system can't do that, as `.npkar-PID-N`. Everything is written before the old one is touched. If somebody has changed the archive meanwhile, or put another one in its place, that's an error (`NPKAR-FILE-004`), and theirs stays. If an archive appears where there was none, all begins again with that. If nothing can be made in the directory, that's an error, as for GNU `ar`.
 4. **Give it what the old one had**: owner, group, mode (`case:archive_keeps_its_mode`), and extended attributes with the access list. What it got from its directory instead goes (`case:archive_keeps_its_attributes`). Setuid goes too, and setgid if the group may run the file, as whenever somebody writes to a file (`case:archive_loses_the_bits_that_run_it_for_others`). A new archive has 666 less the umask (`case:new_archive_obeys_the_umask`), or what its directory's access list says.
@@ -202,7 +203,7 @@ The language of the MRI librarian, from standard input, which is read to its end
 - If `ADDLIB`, `DIRECTORY` or `EXTRACT` names a member that isn't there, a warning says so (`NPKAR-ARC-005`), and the script goes on (`case:script_goes_on_without_a_member`).
 - The first mistake ends the script with an error and the number of its line. What was saved before stays, and nothing else is written or left behind (`case:script_with_a_mistake`, `case:script_with_a_name_too_many`, `case:script_without_an_archive`, `case:script_leaves_nothing_behind`). So does an archive or a table that can't be written (`case:script_that_cant_save`, `case:script_with_a_directory_that_cant_be_written`).
 - One library may be added twice (`case:script_adds_a_library_and_a_part_of_it`).
-- `LIST` names the archive as `CREATE` or `OPEN` did. GNU `ar` names its temporary file there.
+- `LIST` names the archive as `CREATE` or `OPEN` did (`case:script_lists_by_the_name_of_the_archive`).
 - What else the command line says doesn't count, but for `U`, `o`, `v`, `--output` and `--format` (`case:script_beside_other_letters`).
 
 ## 8. `ranlib`
@@ -229,9 +230,10 @@ Of several archives, one that isn't there or is empty is an error, but the other
 | special members | one is there twice, behind others, or in an archive of another kind |
 | the index | it isn't the one that `s` would make (`case:check_compares_the_index_with_the_members`): a symbol is missing or too many, in another order, or at a place where no member begins. It's a fault as well if there's none, though members have symbols |
 | the second index of Windows | it doesn't have the places of all members and the names of the first one, sorted |
+| the third index of Windows | it doesn't have the names of all code that isn't ARM64's own, or isn't there though it should |
 | files of a thin archive | one is gone, or has another size now (`case:check_of_a_thin_archive`) |
 
-What some archiver writes on purpose is no fault (`case:check_of_right_archives`): names without a slash in an archive without a table and an index, as in packages of Debian; names of FreeBSD without zeros; the empty owners and the order of members of Microsoft's tools; an index that Apple's tools have sorted by name. Where archivers list different symbols, each of them is right: the order of those in a compiler's own code, whether that code or the machine's counts if an object has both (`case:check_of_an_index_for_code_of_gcc`), and weak names of Windows. The symbols of WebAssembly objects aren't looked at, since `npkar` doesn't read these.
+What some archiver writes on purpose is no fault (`case:check_of_right_archives`): names without a slash in an archive without a table and an index, as in packages of Debian; names of FreeBSD without zeros; the empty owners and the order of members of Microsoft's tools; an index that Apple's tools have sorted by name. Where archivers list different symbols, each of them is right: the order of those in a compiler's own code, whether that code or the machine's counts if an object has both (`case:check_of_an_index_for_code_of_gcc`), and weak names of Windows. In an ELF object with LLVM's own code the order isn't looked at either (`case:check_of_an_index_for_code_of_clang`). The symbols of WebAssembly objects aren't looked at, since `npkar` doesn't read these.
 
 ## 9. Where `npkar` differs from GNU `ar` 2.46
 
@@ -249,6 +251,9 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:number_that_is_only_partly_one` | A | takes `1x` and 4294967297 for 1, and deletes a member that nobody named | `1x` is an error, and there's no member with the other number |
 | `case:replacing_the_place_itself` | A | drops the new file, and says that it replaced the old one, if that's PLACE itself or stands right behind it with `a` | replaces it |
 | `case:replacing_two_of_one_name` | A | the same with the second of two files of one name, if the first was given without a directory | replaces both |
+| `case:replacing_two_and_adding_one_of_one_path` | A | drops the third of three files of one path in a thin archive that has two of them, and says that it's in | adds it |
+| `case:changing_an_archive_for_arm64ec` | A | drops the third index of Windows too, and no linker finds the names of ARM64EC any more | makes it anew |
+| `case:name_of_15_bytes_with_a_space` | A | ends such a name at the space when it's read again, and damages the header with the next change | reads all of it |
 | `case:names_that_look_like_something_else` | A | stores `__.SYMDEF`, `#1/5` and the like in the header, and can't read the archive any more, or loses the name and a part of the contents | stores them in the table of long names |
 | `case:pipe_on_standard_input_is_no_member` | A | stores `/dev/stdin` as an empty member if it's a pipe | error |
 | `case:T_changes_no_ordinary_archive` | A | makes a thin archive of it with `d`, `m` or `s`, and throws the contents of all members away | error |
@@ -299,6 +304,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:target_of_another_machine` | D | knows only the formats that it was built with | takes any, since it reads the objects of all machines |
 | `case:report_with_all_parts` | D | has no `--json-diag` | has it |
 | `case:report_that_has_no_place` | D | the same | |
+| `case:report_writes_over_reports_only` | D | the same | |
 | `case:index_of_windows_objects_for_arm` | D | can't read them | has their symbols |
 | `case:index_of_macos_objects_among_others` | D | doesn't know them | has their symbols |
 | `case:script_makes_a_thin_archive` | D | doesn't know `CREATETHIN` | knows it |
@@ -315,8 +321,12 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:check_compares_the_index_with_the_members` | D | the same | |
 | `case:check_of_a_thin_archive` | D | the same | |
 | `case:check_of_an_index_for_code_of_gcc` | D | the same | |
+| `case:check_of_an_index_for_code_of_clang` | D | the same | |
+| `case:index_whose_names_are_all_the_same_text` | D | has no `--json` | has it |
 | `case:check_goes_on` | D | the same | |
 | `case:script_with_other_characters` | C | prints tabs, quotes and all that isn't ASCII, and takes them for spaces | takes tabs for spaces and all others for a part of the name |
+| `case:table_whose_last_row_ends_in_a_slash` | C | takes the slash for a part of the name, if the newline behind it is missing | ends the name there |
+| `case:script_lists_by_the_name_of_the_archive` | C | names its temporary file in the first line of `LIST` | names the archive |
 | `case:script_without_a_last_newline` | C | says that the last line is a mistake, and does it | does it |
 | `case:script_extracts_a_new_file` | D | can't extract what a script has just added | extracts it |
 | `case:script_with_files_called_like_commands` | D | takes such a name for a command, wherever it stands | takes it for a name |
@@ -330,6 +340,8 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:index_with_64_bits_of_other_kinds` | D | the same | |
 | `case:index_with_64_bits` | D | has no `SYM64_THRESHOLD` | has it |
 | `case:format_coff_lists_weak_names` | D | has no `--format` | has it |
+| `case:format_coff_for_arm64ec` | D | the same | |
+| `case:format_coff_for_arm64ec_lists_imports_twice` | D | the same | |
 | `case:format_coff_without_an_index` | D | has no `--format` | has it |
 | `case:format_of_an_archive_that_is_there` | D | has no `--format` | has it |
 | `case:only_the_usual_kind_is_thin` | D | the same | |
@@ -370,13 +382,14 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-FILE-005` | Fatal | the archive isn't there |
 | `NPKAR-FILE-006` | Note | creating (and the archive's name) |
 | `NPKAR-FILE-007` | Fatal | couldn't be filled anew; the finished copy is at (and its path) |
+| `NPKAR-FILE-008` | Warning | was locked by another program for half a minute, and npkar went on without waiting for it |
 | `NPKAR-ARC-001` | Error | is no archive |
 | `NPKAR-ARC-002` | Error | is an archive of a kind that isn't supported |
 | `NPKAR-ARC-003` | Error | ends inside a member or its header |
 | `NPKAR-ARC-004` | Error | damaged header |
 | `NPKAR-ARC-005` | Warning | no member of this name |
 | `NPKAR-ARC-006` | Error | no member of this name to move |
-| `NPKAR-ARC-007` | Error | is thin and has to stay so, or the other way round |
+| `NPKAR-ARC-007` | Error | can't change between thin and ordinary |
 | `NPKAR-ARC-008` | Warning | a field of the header is no number |
 | `NPKAR-ARC-009` | Error | contains itself |
 | `NPKAR-ARC-010` | Error | a number doesn't fit into its field |

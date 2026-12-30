@@ -391,7 +391,7 @@ def thin_archives(folder, dice):
 def damaged(folder, dice):
     """One header that makes no sense, behind one that does: the error says where it is."""
     good = MAGIC + header("a/", 1) + b"1\n"
-    names = header("//", 20, None, None, None, None) + b"a_name_in_the_table/"
+    names = header("//", 20, None, None, None, None) + b"a_name_in_the_table\n"
     table = []
 
     def add(data, want):
@@ -407,7 +407,8 @@ def damaged(folder, dice):
         add(good + header(field, 2) + b"2\n", f"error NPKAR-ARC-004 {len(good)}")
     table.append((("colon.a",), f"Gnu 0 | .{b'long_name_in_the_table'.hex()} .{b'long_name_in_the_table'.hex()} 92 0 0 0 0 420 0 1 .31"))
     (folder / "colon.a").write_bytes(MAGIC + header("//", 24, None, None, None, None) + b"long_name_in_the_table/\n" + header("/0:8", 1) + b"1\n")
-    add(good + names + header("/0", 2) + b"2\n", f"error NPKAR-ARC-004 {len(good) + 80}")  # the row doesn't end
+    add(good + names + header("/0", 2) + b"2\n", f"Gnu 0 | .61 .61 8 0 0 0 0 420 0 1 .31 | .{b'a_name_in_the_table'.hex()} .{b'a_name_in_the_table'.hex()} {len(good) + 80} 0 0 0 0 420 0 2 .320a")  # only the table ends the name
+    add(good + names + header("/20", 2) + b"2\n", f"error NPKAR-ARC-004 {len(good) + 80}")  # and that's its end
     for ends in (b"x\n", b"`x", b"`\r", b"  "):
         add(good + header("b/", 2)[:58] + ends + b"2\n", f"error NPKAR-ARC-004 {len(good)}")
     for text in ("", "x", "-1", "1x", "1 1", "+1", "0x1", "- 1"):
@@ -638,6 +639,13 @@ def try_symbols(program):
 # --- src/layout and src/emit ----------------------------------------------------------------------
 
 
+def letter_of(member):
+    """What the driver has to know of an object: whose code it is, if it's of Windows."""
+    if member.symbols is None:
+        return 0
+    return {0: 1, model.ARM64: "A", model.ARM64EC: "E", model.ARM64X: "E"}.get(member.machine, "X")
+
+
 def spec_of(folder, number, kind, members, index=True, date=0, lengths=None):
     """Writes a list of members for tests/drive/layout.npk, and gives its name. With `lengths` nothing but places is asked for."""
     hexed = lambda text: "." + text.encode("utf-8", "surrogateescape").hex()
@@ -648,7 +656,7 @@ def spec_of(folder, number, kind, members, index=True, date=0, lengths=None):
             path = f"m{number}-{i}"
             (folder / path).write_bytes(m.data)
         size = len(m.data) if lengths is None else lengths[i]
-        lines.append(" ".join([hexed(m.name), path, *map(str, (size, m.date, m.uid, m.gid, m.mode, m.inside, int(m.symbols is not None))), *map(hexed, m.symbols or [])]))
+        lines.append(" ".join([hexed(m.name), path, *map(str, (size, m.date, m.uid, m.gid, m.mode, m.inside, letter_of(m))), *map(hexed, m.symbols or [])]))
     (folder / f"list{number}").write_text("\n".join(lines) + "\n")
     return f"list{number}"
 
@@ -684,6 +692,10 @@ def try_layout(program):
                     members[-1].name = members[0].name
                 if members and dice.random() < 0.2:
                     members[0].symbols, members[0].data = [], make()  # an object without symbols
+                if kind == "Coff" and dice.random() < 0.5:  # a third index, if there's code for ARM64 and other code
+                    for m in (m for m in members if m.symbols is not None):
+                        m.machine = dice.choice([model.ARM64, model.ARM64, model.ARM64EC, model.ARM64X, 0x8664, 0x14C])
+                        m.symbols = m.symbols + dice.sample(["__IMPORT_DESCRIPTOR_dll", "__NULL_IMPORT_DESCRIPTOR", "\x7fdll_NULL_THUNK_DATA", "__IMPORT_DESCRIPTOR"], dice.randrange(3))
                 if kind == "GnuThin" and members and dice.random() < 0.3:
                     members[-1].inside = dice.randrange(8, 10 ** 9)
                 jobs.append((kind, members, dice.random() < 0.8, dice.choice([0, 1234567890])))
@@ -847,7 +859,7 @@ PLANTED = [
     ("src/objects/bit_stream.npk", "shift = shift + (n - 1i64);", "shift = shift + n;"),
     ("src/objects/bit_stream.npk", "s.at = s.at + (len * 8i64);\n    pass raw align_32(s);", "s.at = s.at + (len * 8i64);\n    pass NIL;"),
     ("src/layout/index.npk", "if (wide && x.form == IndexForm.Usual) { x.len = raw align_up(x.len, 8i64); }", ""),
-    ("src/layout/index.npk", "if ((raw group_of(s, @seen, raw name_text(s, name))) >= 0i64) { continue; }", ""),
+    ("src/layout/index.npk", "    if (there >= 0i64) { pass there; }\n", ""),
     ("src/layout/index.npk", "x.wide && x.form != IndexForm.Darwin", "false"),
     ("src/layout/index.npk", "{ x.names_len = EMPTY_NAMES; }", "{ }"),
     ("src/layout/second_index.npk", "pass a.ptr[i] < b.ptr[i];", "pass a.ptr[i] > b.ptr[i];"),

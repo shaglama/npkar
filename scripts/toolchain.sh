@@ -16,8 +16,9 @@ want_ll=$(pin nitpick npkc_ll_sha256)
 want_rt=$(pin nitpick npkrt_o_sha256)
 [ -n "$commit" ] && [ -n "$want_ll" ] && [ -n "$want_rt" ] || die "tests/tools.toml doesn't pin the compiler"
 
-if [ ! -d .nitpick/.git ]; then
-    rm -rf .nitpick
+if [ ! -e .nitpick/.git ]; then # it's a file and no directory where git has a worktree
+    [ ! -e .nitpick ] || rmdir .nitpick 2>/dev/null || die ".nitpick is there and isn't the compiler's repository: move it out of the way"
+    echo "fetching the Nitpick compiler, once"
     git clone --quiet --no-checkout "$repo" .nitpick
     git -C .nitpick checkout --quiet --detach "$commit"
 fi
@@ -30,7 +31,7 @@ cd .nitpick
 mkdir -p build
 if [ ! -x build/npkc ] || [ ! -f build/npkrt.o ] || [ ! -f build/npkc.ll ] ||
    [ "$(sha256_of build/npkc.ll)" != "$want_ll" ] || [ "$(sha256_of build/npkrt.o)" != "$want_rt" ]; then
-    echo "building the Nitpick compiler at $commit"
+    echo "building the Nitpick compiler at $commit, which takes a minute or two"
     object="$LLC -O0 -filetype=obj -relocation-model=static"
     $object runtime/npkrt.ll -o build/npkrt.o
     got=$(sha256_of build/npkrt.o)

@@ -138,7 +138,6 @@ FAULTS = [
     ("cases", "driver/cli.npk", "p.options = !p.has_letters; }\n            else { drop read_long", "p.options = false; }\n            else { drop read_long"),
     ("cases", "driver/cli.npk", "if (from < until && text.ptr[from] == 43u8) { from = from + 1i64; }", ""),
     ("cases", "driver/cli.npk", "if (w.len == JSON_OPTION.len) { s.opts.json_messages = true; }", "if (false) { }"),
-    ("cases", "driver/messages.npk", "there.device == archive.device && there.inode == archive.inode", "false"),
     ("cases", "driver/messages.npk", "if (d.member.i != 0i64) { drop put_key(o, \"member\", false); drop put_json(o, raw name_text(s, d.member)); }", ""),
     ("cases", "driver/messages.npk", "if (d.offset >= 0i64) { drop put_key(o, \"offset\", false);", "if (false) { drop put_key(o, \"offset\", false);"),
     ("cases", "driver/messages.npk", "if (a.fault != 0i64) { drop say(s, FILE_WRITE, s.opts.json_file, raw error_words(a.fault)); }", ""),
@@ -153,7 +152,7 @@ FAULTS = [
     ("zones", "list/clock.npk", "is (folder.value.len > 0i64) : move(folder.value) : \"/usr/share/zoneinfo\"", "\"/usr/share/zoneinfo\""),
     # WP-16
     ("symbols", "contracts/formats.npk", "MODULE_IFUNC      = 18i64;", "MODULE_IFUNC      = 15i64;"),
-    ("symbols", "objects/coff.npk", "bool:for_ec = machine == 0A641hexi64 || machine == 0A64Ehexi64;", "bool:for_ec = false;"),
+    ("symbols", "objects/coff.npk", "bool:for_ec = s.processor == Processor.Arm64ec;", "bool:for_ec = false;"),
     ("malformed", "objects/bitcode.npk", "if ((raw zero_from(b, at, at + x.len)) != at + x.len) { pass false; }", ""),
     ("malformed", "objects/macho.npk", "if (name >= names_len) { pass false; }", ""),
     # WP-19
@@ -208,7 +207,7 @@ FAULTS = [
     ("cases", "edit/libraries.npk", "if (c.source.i == 0i64) { pass false; }", "if (c.source.i == 0i64) { pass true; }"),
     ("cases", "edit/add.npk", "if (i > 0i64) { drop plan_add_behind(", "if (false) { drop plan_add_behind("),
     ("cases", "edit/add.npk", "p.items.count - 1i64, e, inner.called[i], thin); }", "p.items.count - 1i64, e, inner.called[i], false); }"),
-    ("cases", "edit/kinds.npk", "drop say(s, ARC_THIN, s.opts.archive, \"\");\n    pass false;", "pass true;"),
+    ("cases", "edit/kinds.npk", "drop say(s, ARC_THIN, s.opts.archive, is (thin) : \"it's thin, and only T adds files to it\" : \"it isn't thin, so leave out T\");\n    pass false;", "pass true;"),
     ("cases", "edit/add.npk", "e.ends_in_slash = !s.opts.cut_names && (raw", "e.ends_in_slash = (raw"),
     ("cases", "npkar.npk", "if (s.opts.thin && raw is_empty(@p)) { s.kind = was; }", ""),
     ("cases", "edit/plan.npk", "if ((k == i || !p.picker.taken[k]) &&", "if ((k == i) &&"),
@@ -257,7 +256,7 @@ FAULTS = [
     ("stopping", "edit/turns.npk", "    s.came_late = false;\n    if (tries", "    pass false;\n    if (tries"),
     # WP-29
     ("cases", "driver/cli.npk", "        if (known.len == name.len) { pass i; }\n", ""),
-    ("cases", "driver/cli.npk", "if (s.opts.json_list && s.opts.operation != Operation.List) {", "if (false) {"),
+    ("cases", "driver/cli.npk", "if (s.opts.json_list && (s.opts.operation != Operation.List || s.opts.make_index)) {", "if (false) {"),
     ("cases", "list/listing.npk", "row_of[wanted[k]] = k;", "row_of[wanted[k]] = wanted[k];"),
     ("cases", "list/listing.npk", "if (m.source.i != 0i64) { pass raw put_json(o, raw name_text(s, a.called[i])); }", ""),
     ("cases", "read/symbols_listed.npk", "(name != behind && !x.by_name)", "name != behind"),
@@ -289,6 +288,20 @@ FAULTS = [
     # WP-34. Rungs 4 and 6 take too long for this list, and find these too
     ("rung5", "objects/coff.npk", "if (class != COFF_EXTERNAL && class != COFF_WEAK) { pass false; }", "if (class != COFF_WEAK) { pass false; }"),
     ("rung5", "objects/macho.npk", "if ((type & N_EXT) == 0i64 ||", "if ((type & N_EXT) != 0i64 ||"),
+    # The review at CP-6
+    ("cases", "edit/kinds.npk", "ARC_THIN, s.opts.archive, is (thin) :", "ARC_THIN, s.opts.archive, is (!thin) :"),
+    ("stopping", "edit/turns.npk", "    drop say(s, FILE_LOCKED, s.opts.archive, \"\");\n", ""),
+    ("cases", "driver/messages.npk", "if (!(raw may_be_written_over(raw name_text(s, s.opts.json_file)))) {", "if (false) {"),
+    ("cases", "layout/index.npk", "    has_third = has_third && has_others;\n", ""),
+    ("cases", "layout/index.npk", "                x.third[k].entry = i;\n", ""),
+    ("cases", "layout/places.npk", "    if (y.index.third_len > 0i64) { at = raw place_after(at, y.index.third_len); }", "   "),
+    ("cases", "objects/coff.npk", "pass is (machine == MACHINE_ARM64EC || machine == MACHINE_ARM64X) :", "pass is (machine == MACHINE_ARM64EC) :"),
+    ("cases", "read/symbols_listed.npk", " || zero - (names + name) >= left", ""),
+    ("cases", "read/names_gnu.npk", "pass Row{ until: is (until > at) : until : 0i64 - 1i64,", "pass Row{ until: 0i64 - 1i64,"),
+    ("cases", "check/check.npk", "if (h.form == Form.InFront && h.role != Role.Member) {", "if (false) {"),
+    ("cases", "check/check_index.npk", "if (!(raw only_zeros(b, name, over))) {", "if (false) {"),
+    ("cases", "check/check_index.npk", " && raw elf_has_own_code(s, c.source, c.at, c.len)", " && false"),
+    ("cases", "driver/cli.npk", "s.opts.operation == Operation.Check && raw changes_something(@s.opts)", "false"),
 ]
 
 

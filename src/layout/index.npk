@@ -18,6 +18,7 @@ use "../io/text.npk".*;
 use "../emit/header.npk".*;
 use "./second_index.npk".*;
 use "./sizes.npk".*;
+use "./third_index.npk".*;
 use "./traits.npk".*;
 
 pub struct:Index = {
@@ -28,28 +29,58 @@ pub struct:Index = {
     int64:names_len;     // of all names, with the 0 behind each
     int64:len;           // of the member, padding included, without its header
     int64:second_len;    // of the second one of Windows, or 0
+    List<Listed>:third;  // what the third one of Windows lists, for ARM64EC
+    int64:third_names_len;
+    int64:third_len;     // of that, or 0
 };
 
 fixed int64:EMPTY_NAMES = 3i64;     // what an index of the BSDs' form has for names if there's no symbol
 
-// All symbols of the entries that are objects. An index of the Windows kind has each name once, for the first that has it.
+// Puts a name into one of the indexes of Windows, unless it's there already. The place where it is.
+func:list_once = int64(Session->:s, ByName->:seen, List<Listed>->:to, int64->:names_len, NameId:name, int64:entry) never fails {
+    int64:there = raw group_of(s, seen, raw name_text(s, name));
+    if (there >= 0i64) { pass there; }
+    drop by_name_add(s, seen, name);
+    drop list_push(to, Listed{ name: name, entry: entry });
+    (<-names_len) = (<-names_len) + (raw name_len(s, name)) + 1i64;
+    pass (<-to).count - 1i64;
+};
+
+// All symbols of the entries that are objects. An index of the Windows kind has each name once, for the first that has it. If there's code for
+// ARM64 and that kind, a third index has what isn't ARM64's own.
 pub func:collect_symbols = Index(Session->:s, Traits:t) never fails {
     Index:x = Index{
-        there: false, wide: false, form: t.index, symbols: raw list_init::<Listed>(64i64), names_len: 0i64, len: 0i64, second_len: 0i64
+        there: false, wide: false, form: t.index, symbols: raw list_init::<Listed>(64i64), names_len: 0i64, len: 0i64, second_len: 0i64,
+        third: raw list_init::<Listed>(1i64), third_names_len: 0i64, third_len: 0i64
     };
     if (s.opts.no_index) { pass x; }
     bool:once = t.index == IndexForm.Coff;
     bool:objects = false;
+    bool:has_third = false; // that is, there's both: something for ARM64, and something that isn't ARM64's own
+    bool:has_others = false;
+    for (int64:i in 0i64...s.entries.count) {
+        if (!once || !s.entries[i].is_object) { continue; }
+        has_third = has_third || raw asks_for_third(s.entries[i].processor);
+        has_others = has_others || !(raw is_in_usual(s.entries[i].processor));
+    }
+    has_third = has_third && has_others;
     ByName:seen = raw by_name_new();
+    ByName:seen_there = raw by_name_new();
     for (int64:i in 0i64...s.entries.count) {
         Entry:e = s.entries[i];
         if (!e.is_object) { continue; }
         objects = true;
         for (int64:k in e.first_symbol...(e.first_symbol + e.symbols)) {
             NameId:name = s.symbols[k];
+            if (has_third && !(raw is_in_usual(e.processor))) { discard(raw list_once(s, @seen_there, @x.third, @x.third_names_len, name, i)); continue; }
             if (once) {
-                if ((raw group_of(s, @seen, raw name_text(s, name))) >= 0i64) { continue; }
-                drop by_name_add(s, @seen, name);
+                int64:before = x.symbols.count;
+                discard(raw list_once(s, @seen, @x.symbols, @x.names_len, name, i));
+                // What's for both goes into the third index too, and is taken from ARM64's own object even if another one had it first
+                if (!has_third || x.symbols.count == before || e.processor == Processor.Unasked || !(raw is_for_both(raw name_text(s, name)))) { continue; }
+                int64:k = raw list_once(s, @seen_there, @x.third, @x.third_names_len, name, i);
+                x.third[k].entry = i;
+                continue;
             }
             drop list_push(@x.symbols, Listed{ name: name, entry: i });
             x.names_len = x.names_len + (raw name_len(s, name)) + 1i64;
@@ -76,6 +107,7 @@ pub func:measure_index = NIL(Session->:s, Index->:x, bool:wide) never fails {
     } else {
         x.len = raw bsd_index_len(count, x.names_len, wide);
     }
+    if (x.third.count > 0i64) { x.third_len = raw third_index_len(x.third.count, x.third_names_len); }
     x.second_len = is (x.form == IndexForm.Coff && !wide) : raw second_index_len(s.entries.count, count, x.names_len) : 0i64;
     pass NIL;
 };

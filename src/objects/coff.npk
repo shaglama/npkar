@@ -8,6 +8,7 @@ mod:coff;
 
 use "../contracts/handles.npk".*;
 use "../contracts/formats.npk".*;
+use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
@@ -70,6 +71,11 @@ func:plain_name = NameId(Session->:s, NameId:name) never fails {
     pass name;
 };
 
+func:processor_of = Processor(int64:machine) never fails {
+    if (machine == MACHINE_ARM64) { pass Processor.Arm64; }
+    pass is (machine == MACHINE_ARM64EC || machine == MACHINE_ARM64X) : Processor.Arm64ec : Processor.Another;
+};
+
 // A short object says that a DLL has a name. A linker makes `__imp_NAME` of it, which is where its address will be,
 // and NAME, if that's code that can be called. For code of ARM64EC, which works together with that for x86-64,
 // there's another of each.
@@ -88,7 +94,8 @@ pub func:import_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len)
     int64:to = raw zero_from(b, l.at, until);
     if (to == l.at || to == until || (raw zero_from(b, to + 1i64, until)) == until) { pass false; } // the name of the DLL ends in a 0 too
     NameId:name = raw name_add_bytes(s, b, l.at, to - l.at);
-    bool:for_ec = machine == 0A641hexi64 || machine == 0A64Ehexi64;
+    s.processor = raw processor_of(machine);
+    bool:for_ec = s.processor == Processor.Arm64ec;
     NameId:plain = is (for_ec) : raw plain_name(s, name) : name;
     drop add_name(s, "__imp_", plain);
     if (!data) { drop add_name(s, "", plain); }
@@ -114,6 +121,7 @@ pub func:coff_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len, b
     uint8[]:b = raw src_window(s);
     bool:big = (raw u16_at(b, l.at, false)) == 0i64;
     Coff:h = is (big) : raw big_header(b, l.at) : raw usual_header(b, l.at);
+    s.processor = raw processor_of(raw u16_at(b, l.at + (is (big) : 6i64 : 0i64), false));
     if (!(raw fits(h.header, h.sections, COFF_SECTION, len))) { pass false; }
     if (h.table == 0i64) { pass true; } // an object without symbols
     if (!(raw fits(h.table, h.symbols, h.row, len))) { pass false; }

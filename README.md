@@ -10,26 +10,29 @@ It's one static file of 450 KB without any library. It was written from public d
 
 ## Quick start
 
-You need Linux on x86-64 with LLVM 20.1.8 (`opt`, `llc`, `ld.lld`, `clang`, `llvm-as`), GCC, Git and Python 3. On Ubuntu 26.04 that's `sudo apt install llvm-20 lld-20 clang-20 gcc git python3`.
+You need Linux on x86-64, Git, and `opt`, `llc`, `llvm-as` and `ld.lld` of LLVM 20.1.8. On Ubuntu 26.04 that's `sudo apt install git llvm-20 lld-20`. The [tests](docs/TESTING.md#what-the-tests-need) want more.
 
 ```bash
 git clone https://github.com/shaglama/npkar && cd npkar
-scripts/build.sh src/npkar.npk      # makes build/npkar; the first time it also builds the Nitpick compiler
+scripts/build.sh src/npkar.npk      # makes build/npkar
 ```
 
-npkar is `ar`, and called by a name with `ranlib` in it, it's `ranlib`. So two links in a directory of their own are the installation:
+The first time, this also fetches the Nitpick compiler into `.nitpick` and builds it. That takes about two minutes and 290 MB.
+
+npkar is `ar`, and called by a name with `ranlib` in it, it's `ranlib`. So links in a directory of their own are the installation. Two have the usual names, for builds, and two are for calling it by its own:
 
 ```bash
 mkdir -p ~/npkar
-ln -s "$PWD/build/npkar" ~/npkar/ar
-ln -s "$PWD/build/npkar" ~/npkar/ranlib
+for name in ar ranlib npkar npkar-ranlib; do ln -sf "$PWD/build/npkar" ~/npkar/$name; done
 ```
 
-**For everything** that you start in this shell:
+**For what you start in this shell**, if it looks for `ar` in `PATH`:
 
 ```bash
 export PATH=$HOME/npkar:$PATH
 ```
+
+Make, Meson and configure scripts do. CMake looks beside the compiler first, so it needs its own two lines below. `ar --version` says which one you have.
 
 **With make**, if the makefile uses the usual variables:
 
@@ -43,6 +46,8 @@ make AR=$HOME/npkar/ar RANLIB=$HOME/npkar/ranlib
 cmake -B build -DCMAKE_AR=$HOME/npkar/ar -DCMAKE_RANLIB=$HOME/npkar/ranlib
 cmake --build build
 ```
+
+With `CMAKE_INTERPROCEDURAL_OPTIMIZATION` CMake calls another archiver, `gcc-ar` or `llvm-ar`. Give these too then, and the same with `CXX` for C++: `-DCMAKE_C_COMPILER_AR=$HOME/npkar/ar -DCMAKE_C_COMPILER_RANLIB=$HOME/npkar/ranlib`.
 
 **With Autotools:**
 
@@ -64,7 +69,9 @@ meson compile -C build
 AR=$HOME/npkar/ar cargo build
 ```
 
-With `gcc -flto` and `clang -flto` there's nothing else to do: npkar needs no plugin, and so no `gcc-ar`. **By itself:**
+npkar needs no plugin for `gcc -flto` and `clang -flto`, and so it takes the place of `gcc-ar` and `llvm-ar` as well.
+
+**By itself**, with `~/npkar` in `PATH`:
 
 ```console
 $ npkar rcs libwork.a one.o two.o
@@ -77,7 +84,7 @@ $ npkar --check libwork.a
 ## What it does
 
 - **All that GNU `ar` and `ranlib` 2.46 do**, with the same letters, output and bytes: adding, replacing, deleting, moving, listing, printing and extracting, indexes, thin archives, files of words, and the scripts of `ar -M`. [Operations and options](docs/OPTIONS.md) has examples of everything.
-- **It loses nothing.** A library is replaced in one step when the new one is complete. GNU `ar` empties the old one first, and a full disk or Ctrl-C leaves you with half of it. When `make -j` adds objects to one library side by side, all of them are in it at the end.
+- **It loses nothing.** A library is replaced in one step when the new one is complete. GNU `ar` copies the new one over the old one, and a full disk or Ctrl-C at that moment leaves you with half of it. When `make -j` adds objects to one library side by side, all of them are in it at the end.
 - **It says when something is wrong.** GNU `ar` ignores the second half of a damaged archive and succeeds. [Here is every difference](docs/DIFFERENCES.md), each with a test that shows it.
 - **Archives for other systems**: those of the BSDs, macOS and Windows as `llvm-ar` writes them, with an index of ELF, COFF and Mach-O objects for any processor, and of GCC's and LLVM's own code for link-time optimization. [Kinds of archives](docs/FORMATS.md) says which linker takes which.
 - **It explains.** `t --json` lists members and index for other programs, `--check` finds what's wrong with an archive, and each [message](docs/DIAGNOSTICS.md) has a code.
@@ -85,9 +92,9 @@ $ npkar --check libwork.a
 
 | | npkar | llvm-ar | GNU ar |
 | :--- | ---: | ---: | ---: |
-| make it, `rc` | 0.23 s, 8 MB | 0.16 s, 79 MB | 40.7 s, 193 MB |
-| replace one member, `r` | 0.07 s, 8 MB | 0.07 s, 79 MB | 2.5 s, 151 MB |
-| list it, `t` | 0.02 s, 2 MB | 0.03 s, 72 MB | 0.10 s, 88 MB |
+| make it, `rc` | 0.21 s, 8 MB | 0.15 s, 79 MB | 17.2 s, 194 MB |
+| replace one member, `r` | 0.06 s, 8 MB | 0.07 s, 79 MB | 2.2 s, 151 MB |
+| list it, `t` | 0.02 s, 2 MB | 0.03 s, 72 MB | 0.09 s, 88 MB |
 
 [Performance](docs/PERFORMANCE.md) says how that was measured.
 
@@ -101,7 +108,7 @@ $ npkar --check libwork.a
 | [Messages and exit codes](docs/DIAGNOSTICS.md) | what each means and what helps, and the JSON report |
 | [Performance](docs/PERFORMANCE.md) | time and memory, and where they go |
 | [How npkar is built](docs/ARCHITECTURE.md) | for whoever wants to change it |
-| [Testing](docs/TESTING.md) | 329 cases, random jobs, damaged input, planted faults, and how to run all of it |
+| [Testing](docs/TESTING.md) | 341 cases, random jobs, damaged input, planted faults, and how to run all of it |
 | [What npkar found out](docs/FINDINGS.md) | about Nitpick and the tools around it |
 | [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and the packages of work |
 | [For agents](AGENTS.md) | the rules for whoever works on this, human or not |

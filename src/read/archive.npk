@@ -15,6 +15,7 @@ use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
 use "../io/bytes.npk".*;
 use "../io/calls.npk".*;
+use "../io/names.npk".*;
 use "../io/source.npk".*;
 use "../driver/messages.npk".*;
 use "./found.npk".*;
@@ -71,6 +72,8 @@ func:read_members = bool(Session->:s, Found->:a) never fails {
         if (h.role == Role.Member) {
             drop keep(s, src, at, @h);
             if (raw asks_for_macos(g)) { g.macos = raw holds_macos(s, src, @h); }
+        } else if (h.role == Role.Other) {
+            if (a.third == 0i64 && raw same_text(raw name_text(s, h.name), NAME_EC_SYMBOLS)) { a.third = at; }
         } else if (h.role != Role.Table && a.index == 0i64) { a.index = at; }
         drop learn(@g, h.role, h.form);
         at = h.next; // that's behind the end if the last padding is missing

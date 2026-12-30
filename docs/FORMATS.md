@@ -1,6 +1,6 @@
 # Kinds of archives
 
-There are five kinds. All begin alike, with members behind headers of 60 bytes, but they store long names and the index in different ways, and a linker for one system may not take the kind of another.
+There are five kinds. In all of them each member has a header of 60 bytes, but they store long names and the index in different ways, and a linker for one system may not take the kind of another.
 
 | Kind | `--format` | Made for | Long names | Index |
 | :--- | :--- | :--- | :--- | :--- |
@@ -8,9 +8,9 @@ There are five kinds. All begin alike, with members behind headers of 60 bytes, 
 | `GnuThin` | with `T` | Linux | in a table, as paths | the same |
 | `Bsd` | `bsd` | FreeBSD, NetBSD and OpenBSD | in front of the contents | `__.SYMDEF` |
 | `Darwin` | `darwin` | macOS and iOS | the same | the same, and contents begin and end at multiples of 8 |
-| `Coff` | `coff` | Windows | in a table | two, one of them sorted by name |
+| `Coff` | `coff` | Windows | in a table | two, one of them sorted by name, and a third one for ARM64EC |
 
-`npkar t --json` says of which kind an archive is. `tests/check_docs.py` runs the examples on this page.
+`npkar t --json` says of which kind an archive is, as far as that shows: see [below](#which-one-you-get). `tests/check_docs.py` runs the examples on this page.
 
 ## Which one you get
 
@@ -18,7 +18,12 @@ There are five kinds. All begin alike, with members behind headers of 60 bytes, 
 - **An archive that's there** keeps its kind when it's changed.
 - **`--format`** chooses another, for a new one as well as for one that's there. Only a thin archive stays thin.
 
-A kind says nothing about the objects in it: they may be for any system.
+The objects may be for any system: `--format coff` with objects of Linux is an archive of Windows' kind all the same. But two kinds can only be told by what's in them:
+
+- **`darwin` without any object of macOS** looks like `bsd`. npkar takes it for that, says so with `--json`, and writes that kind when it's changed.
+- **`coff` with `S`**, so without its indexes, looks like `gnu`.
+
+Give `--format` again when you change such an archive. `llvm-ar` takes them the same way.
 
 ## Which linker takes which
 
@@ -63,6 +68,6 @@ A linker looks into the index and nowhere else, or says that there's none. `S` l
 
 ## Large archives
 
-If a member that has symbols begins beyond 4 GiB, the index gets numbers of 64 bits. That's called `/SYM64/`, or `__.SYMDEF_64` for macOS, and linkers of these systems read it. One member can have 9,999,999,999 bytes.
+If a member that has symbols begins beyond 4 GiB, the index gets numbers of 64 bits. That's called `/SYM64/`, or `__.SYMDEF_64` for macOS, and linkers of these systems read it. An archive of 4.4 GB was tried, and it's the one that GNU `ar` makes. One member can have 9,999,999,999 bytes.
 
 What every byte means is in [the plan](../roadmap/plan/01-ARCHIVE-FORMATS-SPEC.md).
