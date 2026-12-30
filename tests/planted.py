@@ -39,8 +39,8 @@ FAULTS = [
     ("cases", "objects/elf.npk", "pass section != SHN_UNDEF &&", "pass"),
     ("cases", "objects/elf.npk", "if (f.table.type == 0i64) { pass true; }", "if (f.table.type == 0i64) { pass false; }"),
     ("cases", "edit/add.npk", "if (type == TYPE_DIRECTORY || type == TYPE_PIPE)", "if (type == TYPE_PIPE)"),
-    ("cases", "edit/add.npk", "name: raw last_part(s, path),", "name: path,"),
-    ("cases", "edit/add.npk", "if (!(raw add_file(s, s.opts.words[i]))) { good = false; }", "discard(raw add_file(s, s.opts.words[i]));"),
+    ("cases", "edit/add.npk", "is (s.opts.whole_paths) : path : raw last_part(s, path)", "path"),
+    ("cases", "edit/add.npk", "if (e.source.i == 0i64) { pass false; }", "if (e.source.i == 0i64) { continue; }"),
     ("thin", "layout/name_places.npk", "p.table_len = p.table_len + len + t.row_end;", "p.table_len = p.table_len + len;"),
     ("thin", "layout/places.npk", "if (y.names.table_len > 0i64) { at = raw place_after(at, y.names.table_len); }", ""),
     ("cases", "layout/index.npk", "x.names_len = x.names_len + (raw name_len(s, name)) + 1i64;", "x.names_len = x.names_len + (raw name_len(s, name));"),
@@ -77,9 +77,9 @@ FAULTS = [
     ("cases", "io/calls.npk", "pass raw open_at(path, raw closing(O_RDONLY | O_NONBLOCK), 0i64);", "pass raw open_at(path, raw closing(O_RDONLY), 0i64);"),
     # WP-07
     ("cases", "edit/by_name.npk", "else { t.behind[t.groups[g].last] = thing; }", "else { }"),
-    ("cases", "edit/select.npk", "if (i >= 0i64) { p.taken[i] = true; }", ""),
-    ("cases", "edit/select.npk", "pass s.kind == ArchiveKind.GnuThin && !s.opts.whole_paths &&", "pass !s.opts.whole_paths &&"),
-    ("cases", "edit/select.npk", "is (last) : (raw short_form(s, a.called[i])) : a.called[i]", "is (last) : (raw last_part(s, a.called[i])) : a.called[i]"),
+    ("cases", "edit/select.npk", "p.taken[i] = s.opts.operation != Operation.Move;", ""),
+    ("cases", "edit/select.npk", "(s.kind == ArchiveKind.GnuThin && (op ==", "((op =="),
+    ("cases", "edit/select.npk", "pass is (s.opts.cut_names) : raw cut_name(s, name, SHORT_NAME_MAX) : name;", "pass name;"),
     ("cases", "edit/select.npk", "is (s.opts.whole_paths) : word : raw short_form(s, word)", "raw short_form(s, word)"),
     ("cases", "edit/select.npk", "else { drop say_member(s, ARC_NO_MEMBER, s.opts.archive, s.opts.words[k], \"\"); }", ""),
     ("cases", "list/table.npk", "(SPECIAL << (2i64 - who))", "(SPECIAL << who)"),
@@ -146,7 +146,30 @@ FAULTS = [
     ("symbols", "objects/coff.npk", "bool:for_ec = machine == 0A641hexi64 || machine == 0A64Ehexi64;", "bool:for_ec = false;"),
     ("malformed", "objects/bitcode.npk", "if ((raw zero_from(b, at, at + x.len)) != at + x.len) { pass false; }", ""),
     ("malformed", "objects/macho.npk", "if (name >= names_len) { pass false; }", ""),
+    # WP-19
+    ("cases", "edit/add.npk", ".date > p.items[i].entry.date)", ".date >= p.items[i].entry.date)"),
+    ("cases", "edit/add.npk", "else { p.picker.taken[i] = false; }", ""),
+    ("cases", "edit/add.npk", "base = 8i64;", ""),
+    ("cases", "edit/plan.npk", "is (s.opts.position == Where.Before) : p.place : p.items[p.place].next", "p.place"),
+    ("cases", "edit/plan.npk", "&& raw same_name(s, called, s.opts.place)) { p.place = i; }", "&& false) { }"),
+    ("cases", "edit/plan.npk", "if (i == p.place) { drop find_place(s, p); }\n    pass NIL;\n};\n\n// Puts", "pass NIL;\n};\n\n// Puts"),
+    ("cases", "edit/change.npk", " || raw stands_in_header(raw name_len(s, e.name))", ""),
+    ("cases", "edit/change.npk", "if (s.opts.cut_names) { e.name", "if (false) { e.name"),
+    ("cases", "npkar.npk", "if (good && (p.changed || is_new))", "if (good)"),
     ("cases", "objects/gcc.npk", "if (defined) { g.defined[g.known.groups[group].first] = true; }", ""),
+    ("cases", "driver/cli.npk", "(s.opts.make_index || s.opts.no_index)", "s.opts.make_index"),
+    # WP-20
+    ("cases", "edit/remove.npk", "drop put(o, is (i >= 0i64) : \"\\n\" : \"'\\n\");", "drop put(o, \"\\n\");"),
+    ("cases", "edit/moving.npk", "pass false;", "continue;"),
+    ("cases", "edit/plan.npk", "if (p.picker.names.behind[i] < 0i64) { pass i; }", "pass i;"),
+    ("cases", "edit/plan.npk", "if (i == p.place) { drop find_place(s, p); }\n    drop link_at_place", "drop link_at_place"),
+    ("cases", "edit/plan.npk", "if (raw same_name(s, p.items[i].called, s.opts.place)) { drop find_place(s, p); }", ""),
+    # WP-21
+    ("cases", "edit/reindex.npk", "if (a.index == 0i64) { pass raw say(s, ARC_NO_INDEX, s.opts.archive, \"\"); }", ""),
+    ("cases", "edit/reindex.npk", "s.entries = raw list_init::<Entry>(16i64);", ""),
+    ("cases", "edit/reindex.npk", "if (is_wrong && counts) { pass NIL; }", ""),
+    ("cases", "driver/ranlib.npk", "raw last_part_at(path)", "0i64"),
+    ("cases", "npkar.npk", "if (s.opts.make_index) { pass raw index_archive(s); }", "")
 ]
 
 

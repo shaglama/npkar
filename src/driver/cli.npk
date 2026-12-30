@@ -12,6 +12,7 @@ use "../contracts/session.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "./messages.npk".*;
+use "./ranlib.npk".*;
 use "./usage.npk".*;
 use "./words_file.npk".*;
 
@@ -90,6 +91,7 @@ func:do_option = NIL(Session->:s, Parser->:p, Does:does, NameId:value) never fai
         (Does.Kind)        { drop set_kind(s, raw name_text(s, value)); },
         (Does.JsonList)    { s.opts.json_list = true; },
         (Does.JsonMessages) { s.opts.json_messages = true; s.opts.json_file = value; },
+        (Does.Touch)       { s.opts.touch = true; },
         (Does.Ignored)     { }
     }
     pass NIL;
@@ -206,19 +208,13 @@ func:share_out = NIL(Session->:s, Parser->:p) never fails {
 
 // Modifiers that mean something else than was meant with this operation. Others have no effect.
 func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
+    if (s.opts.operation == Operation.Append && (s.opts.make_index || s.opts.no_index)) { s.opts.operation = Operation.Replace; } // qs and qS are r
     if (p.by_number && s.opts.operation != Operation.Delete && s.opts.operation != Operation.Extract) {
         drop wrong(s, CLI_DOESNT_FIT, "N goes with d and x");
     }
     if (s.opts.only_newer && s.opts.operation != Operation.Replace) { drop wrong(s, CLI_DOESNT_FIT, "u goes with r"); }
+    if (s.opts.only_newer && !s.opts.real_data) { drop wrong(s, CLI_U_USELESS, "without `U' new members get no date"); }
     pass NIL;
-};
-
-// Whether the program was called by a name with `ranlib` in its last part, such as npkar-ranlib.
-func:names_ranlib = bool(string:path) never fails {
-    for (int64:i in (raw last_part_at(path))...path.len) {
-        if (raw same_text(raw text_part(path, i, 6i64), "ranlib")) { pass true; }
-    }
-    pass false;
 };
 
 // Fills s.opts, and says what's asked for.
@@ -228,7 +224,10 @@ pub func:read_command = Asked(Session->:s, cstring[]:argv) never fails {
         options: true, has_letters: false, index_too: false, by_number: false, asked: Asked.Work
     };
     s.opts.as_ranlib = argv.len > 0i64 && raw names_ranlib(string_from_bytes(argv[0i64].ptr, argv[0i64].len));
-    if (s.opts.as_ranlib) { pass Asked.Work; } // its options are others, and WP-21 brings them
+    if (s.opts.as_ranlib) { // its options are others, and all words beside them are archives
+        p.table = raw ranlib_table();
+        p.has_letters = true;
+    }
     if (!(raw all_words(s, argv, @p.words))) {
         for (int64:i in 1i64...argv.len) { // what's wrong with a file of words belongs into the report too
             string:w = string_from_bytes(argv[i].ptr, argv[i].len);
@@ -241,6 +240,12 @@ pub func:read_command = Asked(Session->:s, cstring[]:argv) never fails {
     drop read_words(s, @p);
     if (s.exit_code != EXIT_OK) { pass Asked.Nothing; }
     if (p.asked != Asked.Work) { pass p.asked; }
+    if (s.opts.as_ranlib) {
+        s.opts.operation = Operation.Index;
+        if (p.rest.count == 0i64) { drop wrong(s, CLI_NO_ARCHIVE, ""); pass Asked.Nothing; }
+        for (int64:i in 0i64...p.rest.count) { drop list_push(@s.opts.words, p.rest[i]); }
+        pass Asked.Work;
+    }
     if (s.opts.operation == Operation.Nothing && p.index_too) { s.opts.operation = Operation.Index; }
     if (s.opts.operation == Operation.Nothing) { drop wrong(s, CLI_NO_OPERATION, "--help shows what there is"); pass Asked.Nothing; }
     drop check_modifiers(s, @p);

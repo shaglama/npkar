@@ -1,0 +1,46 @@
+// The options of ranlib, which are others than those of ar (plan doc 02 §8.2, WP-21).
+
+mod:ranlib;
+
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/text.npk".*;
+use "./usage.npk".*;
+
+// Whether the program was called by a name with `ranlib` in its last part, such as npkar-ranlib.
+pub func:names_ranlib = bool(string:path) never fails {
+    for (int64:i in (raw last_part_at(path))...path.len) {
+        if (raw same_text(raw text_part(path, i, 6i64), "ranlib")) { pass true; }
+    }
+    pass false;
+};
+
+func:one_row = NIL(List<Option>->:t, uint8:letter, string:name, Does:does, Takes:takes, string:value, string:help) never fails {
+    drop list_push(t, Option{
+        letter: letter, name: string_concat(name, ""), does: does, takes: takes, value: string_concat(value, ""), help: string_concat(help, "")
+    });
+    pass NIL;
+};
+
+pub func:ranlib_table = List<Option>() never fails {
+    List<Option>:t = raw list_init::<Option>(12i64);
+    drop one_row(@t, 68u8, "", Does.NoData, Takes.NoValue, "", "give the index the date 0, which is the default");
+    drop one_row(@t, 85u8, "", Does.RealData, Takes.NoValue, "", "give it the date of now");
+    drop one_row(@t, 116u8, "", Does.Touch, Takes.NoValue, "", "only give the archive the date of now");
+    drop one_row(@t, 0u8, "json-diag", Does.JsonMessages, Takes.MaybeValue, "FILE", "write messages as JSON, to standard error or to a file");
+    drop one_row(@t, 0u8, "plugin", Does.Ignored, Takes.Value, "NAME", "taken without effect, as no plugin is needed");
+    drop one_row(@t, 118u8, "version", Does.Version, Takes.NoValue, "", "print the version, and end");
+    drop one_row(@t, 86u8, "", Does.Version, Takes.NoValue, "", "the same");
+    drop one_row(@t, 104u8, "help", Does.Help, Takes.NoValue, "", "print this, and end");
+    drop one_row(@t, 72u8, "", Does.Help, Takes.NoValue, "", "the same");
+    pass t;
+};
+
+pub func:print_ranlib_help = NIL(Out->:o) never fails {
+    drop put(o, "Usage: npkar-ranlib [OPTIONS] ARCHIVE...\n\n");
+    drop put(o, "Makes the index of each archive anew, as `npkar s ARCHIVE` does.\n\nOptions:\n");
+    List<Option>:t = raw ranlib_table();
+    for (int64:i in 0i64...t.count) { drop print_row(o, @t[i]); }
+    drop put(o, "\n@FILE stands for the words in FILE.\n");
+    pass NIL;
+};

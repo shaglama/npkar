@@ -16,32 +16,36 @@ pub struct:Picker = {
     List<bool>:taken;    // the members that a name has had already
 };
 
-// Whether t and p go by the last part of the path of a thin archive's member, as they do for the words.
-func:by_last_part = bool(Session->:s) never fails {
-    pass s.kind == ArchiveKind.GnuThin && !s.opts.whole_paths &&
-         (s.opts.operation == Operation.List || s.opts.operation == Operation.Print);
-};
-
 // What's compared of a path, without P: its last part, and with f the first 15 bytes of that.
 func:short_form = NameId(Session->:s, NameId:path) never fails {
-    NameId:last = raw last_part(s, path);
-    pass is (s.opts.cut_names) : raw cut_name(s, last, SHORT_NAME_MAX) : last;
+    NameId:name = raw last_part(s, path);
+    pass is (s.opts.cut_names) : raw cut_name(s, name, SHORT_NAME_MAX) : name;
 };
+
+// What's compared of a member's name. With P it's the whole, even with f. Without, r compares it the way it's going to be stored, and so do t
+// and p with the names in a thin archive. For all others the whole of it counts.
+func:key_of_member = NameId(Session->:s, NameId:name) never fails {
+    if (s.opts.whole_paths) { pass name; }
+    Operation:op = s.opts.operation;
+    bool:short = op == Operation.Replace || (s.kind == ArchiveKind.GnuThin && (op == Operation.List || op == Operation.Print));
+    pass is (short) : raw short_form(s, name) : name;
+};
+
+func:key_of_word = NameId(Session->:s, NameId:word) never fails { pass is (s.opts.whole_paths) : word : raw short_form(s, word); };
 
 pub func:picker_for = Picker(Session->:s, Found->:a) never fails {
     Picker:p = Picker{ names: raw by_name_new(), taken: raw list_init::<bool>(is (a.called.count > 0i64) : a.called.count : 1i64) };
-    bool:last = raw by_last_part(s);
     for (int64:i in 0i64...a.called.count) {
-        drop by_name_add(s, @p.names, is (last) : (raw short_form(s, a.called[i])) : a.called[i]);
+        drop by_name_add(s, @p.names, raw key_of_member(s, a.called[i]));
         drop list_push(@p.taken, false);
     }
     pass p;
 };
 
-// The member that a word means: the first of this name that no word has had yet, or with N the NUMBERth of these.
-// -1 if there's none.
+// The member that a word means: the first of this name that no word has had yet, or with N the NUMBERth of these. With m, a word doesn't
+// use it up. -1 if there's none.
 pub func:pick_member = int64(Session->:s, Picker->:p, NameId:word) never fails {
-    NameId:name = is (s.opts.whole_paths) : word : raw short_form(s, word);
+    NameId:name = raw key_of_word(s, word);
     int64:g = raw group_of(s, @p.names, raw name_text(s, name));
     if (g < 0i64) { pass g; }
     int64:i = p.names.groups[g].first;
@@ -52,7 +56,7 @@ pub func:pick_member = int64(Session->:s, Picker->:p, NameId:word) never fails {
         if (!p.taken[i]) { left = left - 1i64; }
         i = p.names.behind[i];
     }
-    if (i >= 0i64) { p.taken[i] = true; }
+    if (i >= 0i64) { p.taken[i] = s.opts.operation != Operation.Move; } // that can be done to a member as often as one likes
     pass i;
 };
 

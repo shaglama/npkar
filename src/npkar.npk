@@ -18,10 +18,14 @@ use "./io/source.npk".*;
 use "./io/text.npk".*;
 use "./driver/cli.npk".*;
 use "./driver/messages.npk".*;
+use "./driver/ranlib.npk".*;
 use "./driver/usage.npk".*;
 use "./edit/add.npk".*;
-use "./emit/commit.npk".*;
-use "./layout/places.npk".*;
+use "./edit/change.npk".*;
+use "./edit/moving.npk".*;
+use "./edit/plan.npk".*;
+use "./edit/reindex.npk".*;
+use "./edit/remove.npk".*;
 use "./list/contents.npk".*;
 use "./list/extract.npk".*;
 use "./list/table.npk".*;
@@ -31,13 +35,24 @@ use "./read/found.npk".*;
 fixed int64:STANDARD_OUTPUT = 1i64;
 fixed int64:STANDARD_ERROR  = 2i64;
 
-func:make_archive = NIL(Session->:s) never fails {
-    if ((raw facts_of(raw name_text(s, s.opts.archive))).fault == 0i64) {
-        pass raw say(s, CLI_UNKNOWN, s.opts.archive, "npkar can't change an archive yet, only make a new one");
+// r, q, d and m, on the archive that's there or a new one.
+func:change_archive = NIL(Session->:s, Out->:o) never fails {
+    bool:is_new = (raw facts_of(raw name_text(s, s.opts.archive))).fault == ENOENT;
+    Found:a = raw nothing_found();
+    if (!is_new) {
+        a = raw open_archive(s);
+        if (a.source.i == 0i64) { pass NIL; }
     }
-    if (!(raw add_files(s))) { pass NIL; }
-    Laid:l = raw lay_out(s);
-    if (l.good && (raw commit_archive(s, @l.layout, 0i64, NO_SOURCE)) && !s.opts.quiet) { drop say(s, FILE_CREATING, s.opts.archive, ""); }
+    Plan:p = raw plan_for(s, @a);
+    bool:good = true;
+    pick (s.opts.operation) {
+        (Operation.Delete) { drop remove_members(s, @p, o); },
+        (Operation.Move)   { good = raw move_members(s, @p, o); },
+        (*)                { good = raw add_files(s, @p, o); }
+    }
+    if (good && (p.changed || is_new)) { good = raw make_archive(s, @a, @p); }
+    if (good && is_new && !s.opts.quiet) { drop say(s, FILE_CREATING, s.opts.archive, ""); }
+    if (a.source.i != 0i64) { drop src_close(s, a.source); }
     pass NIL;
 };
 
@@ -46,28 +61,30 @@ func:make_archive = NIL(Session->:s) never fails {
 func:missing_yet = string(Session->:s) never fails {
     Options->:p = @s.opts;
     pick (p.operation) {
-        (Operation.Replace, Operation.List, Operation.Print, Operation.Extract, Operation.Nothing) { },
-        (Operation.Append)  { pass "q"; },
-        (Operation.Delete)  { pass "d"; },
-        (Operation.Move)    { pass "m"; },
-        (Operation.Index)   { pass "s"; },
+        (Operation.Replace, Operation.Append, Operation.Delete, Operation.Move, Operation.List, Operation.Print, Operation.Extract,
+         Operation.Index, Operation.Nothing) { },
         (Operation.Script)  { pass "-M"; },
         (Operation.Check)   { pass "--check"; }
     }
-    if (p.make_index && p.operation != Operation.Replace) { pass "s with another operation"; }
+    bool:adds = p.operation == Operation.Replace || p.operation == Operation.Append;
     if (p.kind_given)  { pass "--format"; }
     if (p.has_libdeps) { pass "l"; }
-    if (p.cut_names && p.operation == Operation.Replace) { pass "f"; }
-    if (p.thin && p.operation == Operation.Replace) { pass "T"; }
+    if (p.thin && adds) { pass "T"; }
+    if (p.open_archives) { pass "L"; }
     if (p.json_list)   { pass "--json"; }
-    if ((p.real_data || p.only_newer || p.whole_paths || p.verbose) && p.operation == Operation.Replace) { pass "U, u, v and P with r"; }
     pass "";
 };
 
 func:run = NIL(Session->:s, Out->:o) never fails {
-    string:missing = is (s.opts.as_ranlib) : "ranlib" : raw missing_yet(s);
+    string:missing = raw missing_yet(s);
     if (missing.len > 0i64) { pass raw say(s, CLI_UNKNOWN, NO_NAME, string_concat("npkar doesn't have this yet: ", missing)); }
-    if (s.opts.operation == Operation.Replace) { pass raw make_archive(s); }
+    if (s.opts.as_ranlib) { pass raw index_archives(s); }
+    pick (s.opts.operation) {
+        (Operation.Replace, Operation.Append, Operation.Delete, Operation.Move) { pass raw change_archive(s, o); },
+        (Operation.Index) { pass raw index_archive(s); },
+        (Operation.List)  { if (s.opts.make_index) { pass raw index_archive(s); } }, // ts makes the index and lists nothing
+        (*)               { }
+    }
     Found:a = raw open_archive(s);
     if (a.source.i == 0i64) { pass NIL; }
     pick (s.opts.operation) {
@@ -85,7 +102,7 @@ func:main = int32(cstring[]:argv) {
     pick (raw read_command(@s, argv)) {
         (Asked.Work)        { drop run(@s, @o); },
         (Asked.ShowVersion) { drop print_version(@o); },
-        (Asked.ShowHelp)    { drop print_help(@o); },
+        (Asked.ShowHelp)    { if (s.opts.as_ranlib) { drop print_ranlib_help(@o); } else { drop print_help(@o); } },
         (Asked.Nothing)     { }
     }
     drop out_flush(@o);

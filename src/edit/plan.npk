@@ -1,0 +1,155 @@
+// The members that the new archive is going to have, in their order (PORT-06, plan doc 02 §3, WP-19). It begins with those of
+// the archive that's there, and each word of the command puts one in, takes one out, or moves one.
+//
+// They stand in a list with links to both sides, so nothing of this depends on how many there are.
+
+mod:plan;
+
+use "../contracts/handles.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/names.npk".*;
+use "../read/found.npk".*;
+use "./select.npk".*;
+
+fixed int64:NOWHERE = -1i64;
+
+#[derive(Copy)]
+pub struct:Item = {
+    Entry:entry;
+    NameId:called;       // what PLACE is compared with: as in Found.called
+    int64:next;          // or NOWHERE
+    int64:before;
+    bool:gone;
+};
+
+pub struct:Plan = {
+    List<Item>:items;    // first those of the archive that's there, in its order
+    Picker:picker;       // finds one of these by its name
+    int64:first;
+    int64:last;
+    int64:place;         // the first item called PLACE, or NOWHERE
+    bool:changed;
+};
+
+func:entry_of_member = Entry(Session->:s, int64:i) never fails {
+    Member:m = s.members[i];
+    pass Entry{
+        origin: Origin.Old, member: MemberId{ i: i + 1i64 }, source: m.source, name: m.name, date: m.date, owner: m.owner, group: m.group,
+        mode: m.mode, len: m.len, inside: m.inside, is_object: false, first_symbol: 0i64, symbols: 0i64
+    };
+};
+
+// PLACE is always the first one of its name, whatever has happened to the list.
+func:find_place = NIL(Session->:s, Plan->:p) never fails {
+    p.place = NOWHERE;
+    if (s.opts.position == Where.AtEnd) { pass NIL; }
+    int64:i = p.first;
+    while (i != NOWHERE) unbounded { // the links lead through the list once
+        if (raw same_name(s, p.items[i].called, s.opts.place)) { p.place = i; pass NIL; }
+        i = p.items[i].next;
+    }
+    pass NIL;
+};
+
+pub func:plan_for = Plan(Session->:s, Found->:a) never fails {
+    int64:count = s.members.count;
+    Plan:p = Plan{
+        items: raw list_init::<Item>(is (count > 16i64) : count : 16i64), picker: raw picker_for(s, a),
+        first: is (count > 0i64) : 0i64 : NOWHERE, last: count - 1i64, place: NOWHERE, changed: false
+    };
+    for (int64:i in 0i64...count) {
+        drop list_push(@p.items, Item{
+            entry: raw entry_of_member(s, i), called: a.called[i], next: is (i + 1i64 < count) : i + 1i64 : NOWHERE, before: i - 1i64, gone: false
+        });
+    }
+    drop find_place(s, @p);
+    pass p;
+};
+
+func:unlink = NIL(Plan->:p, int64:i) never fails {
+    Item:x = p.items[i];
+    if (x.before == NOWHERE) { p.first = x.next; } else { p.items[x.before].next = x.next; }
+    if (x.next == NOWHERE) { p.last = x.before; } else { p.items[x.next].before = x.before; }
+    pass NIL;
+};
+
+// Puts item `i`, which is nowhere, in front of `next`, or at the end.
+func:link_before = NIL(Plan->:p, int64:i, int64:next) never fails {
+    int64:before = is (next == NOWHERE) : p.last : p.items[next].before;
+    p.items[i].next = next;
+    p.items[i].before = before;
+    if (before == NOWHERE) { p.first = i; } else { p.items[before].next = i; }
+    if (next == NOWHERE) { p.last = i; } else { p.items[next].before = i; }
+    pass NIL;
+};
+
+// Puts it where the command says: at PLACE, or at the end if there's none.
+func:link_at_place = NIL(Session->:s, Plan->:p, int64:i) never fails {
+    if (p.place == NOWHERE) { drop link_before(p, i, NOWHERE); }
+    else { drop link_before(p, i, is (s.opts.position == Where.Before) : p.place : p.items[p.place].next); }
+    pass NIL;
+};
+
+// Adds an entry where the command says.
+pub func:plan_add = NIL(Session->:s, Plan->:p, Entry:e, NameId:called) never fails {
+    drop list_push(@p.items, Item{ entry: e, called: called, next: NOWHERE, before: NOWHERE, gone: false });
+    int64:i = p.items.count - 1i64;
+    drop link_at_place(s, p, i);
+    bool:is_first = p.place == NOWHERE || s.opts.position == Where.Before;
+    if (is_first && s.opts.position != Where.AtEnd && raw same_name(s, called, s.opts.place)) { p.place = i; }
+    p.changed = true;
+    pass NIL;
+};
+
+pub func:plan_remove = NIL(Session->:s, Plan->:p, int64:i) never fails {
+    drop unlink(p, i);
+    p.items[i].gone = true;
+    p.changed = true;
+    if (i == p.place) { drop find_place(s, p); }
+    pass NIL;
+};
+
+// Puts an entry in the place of item `i`, or with a, b and i where these say. PLACE may be the item itself, and then nothing moves.
+pub func:plan_replace = NIL(Session->:s, Plan->:p, int64:i, Entry:e, NameId:called) never fails {
+    if (s.opts.position != Where.AtEnd) {
+        drop plan_add(s, p, e, called);
+        pass raw plan_remove(s, p, i);
+    }
+    p.items[i].entry = e;
+    p.items[i].called = called;
+    p.changed = true;
+    pass NIL;
+};
+
+// The item of the archive that's there which has the name of item `i` and stands first now.
+func:first_of_name = int64(Session->:s, Plan->:p, int64:i) never fails {
+    if (p.picker.names.behind[i] < 0i64) { pass i; } // no other one follows it
+    int64:k = p.first;
+    while (k != NOWHERE) unbounded { // the links lead through the list once
+        if (raw same_name(s, p.items[k].called, p.items[i].called)) { pass k; }
+        k = p.items[k].next;
+    }
+    pass i;
+};
+
+// Moves the first item of the name that item `named` has to where the command says. If it's PLACE itself, that's the end, unless another one has this name.
+pub func:plan_move = NIL(Session->:s, Plan->:p, int64:named) never fails {
+    int64:i = raw first_of_name(s, p, named);
+    drop unlink(p, i);
+    if (i == p.place) { drop find_place(s, p); }
+    drop link_at_place(s, p, i);
+    p.changed = true;
+    if (raw same_name(s, p.items[i].called, s.opts.place)) { drop find_place(s, p); }
+    pass NIL;
+};
+
+// Puts all that's left into s.entries, in order.
+pub func:plan_done = NIL(Session->:s, Plan->:p) never fails {
+    int64:i = p.first;
+    while (i != NOWHERE) unbounded { // the links lead through the list once
+        drop list_push(@s.entries, p.items[i].entry);
+        i = p.items[i].next;
+    }
+    pass NIL;
+};

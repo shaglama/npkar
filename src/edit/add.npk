@@ -1,4 +1,4 @@
-// From files to entries of the new archive (plan doc 02 §3.1; first version, WP-03: a new archive).
+// Files that become members: r and q (plan doc 02 §3.1, §3.2, WP-19).
 
 mod:add;
 
@@ -8,39 +8,121 @@ use "../contracts/diag_catalog.npk".*;
 use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
 use "../io/calls.npk".*;
+use "../io/environment.npk".*;
 use "../io/names.npk".*;
 use "../io/source.npk".*;
+use "../io/text.npk".*;
 use "../driver/messages.npk".*;
 use "../objects/symbols_of.npk".*;
 use "../read/thin.npk".*;
+use "./plan.npk".*;
+use "./select.npk".*;
 
 fixed int64:PLAIN_MODE = 420i64; // 644 in octal: what every member gets that doesn't show its own
 
-// Looks at a file and makes an entry of it, with its symbols. False after a message.
-func:add_file = bool(Session->:s, NameId:path) never fails {
-    SourceId:id = raw src_add(s, path);
-    int64:fault = raw src_open(s, id);
-    if (fault != 0i64) { drop say(s, FILE_READ, path, raw why(fault)); pass false; }
-    Source:src = s.sources[id.i - 1i64];
-    int64:type = src.mode & TYPE_BITS;
-    if (type == TYPE_DIRECTORY || type == TYPE_PIPE) { drop say(s, FILE_NO_MEMBER, path, ""); pass false; }
-    if (src.size > SIZE_MAX) { drop say(s, ARC_NUMBER_WIDE, path, "it's too long"); pass false; }
+fixed int64:MOST_SECONDS = 9000000000000000000i64; // a base-th of this times the base, and a digit more, is still a number
 
-    int64:first = s.symbols.count;
-    bool:is_object = (raw symbols_of(s, id, 0i64, src.size, false)) != ObjectKind.NoObject;
-    drop src_close(s, id);
-    drop list_push(@s.entries, Entry{
-        origin: Origin.File, member: NO_MEMBER, source: id, name: raw last_part(s, path),
-        date: 0i64, owner: 0i64, group: 0i64, mode: PLAIN_MODE, len: src.size, inside: 0i64,
-        is_object: is_object, first_symbol: first, symbols: s.symbols.count - first
-    });
-    pass true;
+// The dates of new members with U: those of the files, or the one that SOURCE_DATE_EPOCH says.
+#[derive(Copy)]
+struct:Dates = {
+    bool:fixed_one;
+    int64:date;
 };
 
-pub func:add_files = bool(Session->:s) never fails {
-    bool:good = true;
-    for (int64:i in 0i64...s.opts.words.count) {
-        if (!(raw add_file(s, s.opts.words[i]))) { good = false; }
+func:digit_of = int64(uint8:c) never fails {
+    int64:n = c => int64;
+    if (n >= 48i64 && n <= 57i64) { pass n - 48i64; }
+    int64:small = n | 32i64;
+    pass is (small >= 97i64 && small <= 102i64) : small - 87i64 : 16i64;
+};
+
+// The number that a text begins with, the way C writes it: 0x in front makes it one of base 16, and 0 one of base 8. 0 if there's none, and
+// -1 if it's too big: so says the C library, and so GNU ar.
+func:number_in_front = int64(string:t) never fails {
+    int64:i = 0i64;
+    while (i < t.len && (t.ptr[i] == 32u8 || (t.ptr[i] >= 9u8 && t.ptr[i] <= 13u8))) decreases t.len - i { i = i + 1i64; }
+    bool:minus = i < t.len && t.ptr[i] == 45u8;
+    if (minus || (i < t.len && t.ptr[i] == 43u8)) { i = i + 1i64; }
+    int64:base = 10i64;
+    if (i < t.len && t.ptr[i] == 48u8) {
+        base = 8i64;
+        if (i + 2i64 < t.len && (t.ptr[i + 1i64] | 32u8) == 120u8 && (raw digit_of(t.ptr[i + 2i64])) < 16i64) { base = 16i64; i = i + 2i64; }
     }
-    pass good;
+    int64:n = 0i64;
+    while (i < t.len && (raw digit_of(t.ptr[i])) < base) decreases t.len - i {
+        if (n > MOST_SECONDS / base) { pass 0i64 - 1i64; }
+        n = (n * base) + (raw digit_of(t.ptr[i]));
+        i = i + 1i64;
+    }
+    pass is (minus) : 0i64 - n : n;
+};
+
+func:dates_by_environment = Dates() never fails {
+    Variable:v = raw variable("SOURCE_DATE_EPOCH");
+    pass Dates{ fixed_one: v.there, date: is (v.there) : raw number_in_front(v.value) : 0i64 };
+};
+
+// What the member is called in the archive.
+func:name_to_store = NameId(Session->:s, NameId:path) never fails {
+    NameId:name = is (s.opts.whole_paths) : path : raw last_part(s, path);
+    pass is (s.opts.cut_names) : raw cut_name(s, name, SHORT_NAME_MAX) : name;
+};
+
+// Looks at a file and makes an entry of it. Its symbols are read right away, as long as it's open. An entry without a source after
+// a message.
+func:entry_of_file = Entry(Session->:s, NameId:path, Dates:dates) never fails {
+    SourceId:id = raw src_add(s, path);
+    Entry:e = Entry{
+        origin: Origin.File, member: NO_MEMBER, source: NO_SOURCE, name: raw name_to_store(s, path), date: 0i64, owner: 0i64, group: 0i64,
+        mode: PLAIN_MODE, len: 0i64, inside: 0i64, is_object: false, first_symbol: s.symbols.count, symbols: 0i64
+    };
+    int64:fault = raw src_open(s, id);
+    if (fault != 0i64) { drop say(s, FILE_READ, path, raw why(fault)); pass e; }
+    Source:src = s.sources[id.i - 1i64];
+    int64:type = src.mode & TYPE_BITS;
+    if (type == TYPE_DIRECTORY || type == TYPE_PIPE) {
+        drop src_close(s, id);
+        drop say(s, FILE_NO_MEMBER, path, "");
+        pass e;
+    }
+    e.len = src.size;
+    if (s.opts.real_data) {
+        e.date = is (dates.fixed_one) : dates.date : src.date;
+        e.owner = src.owner;
+        e.group = src.group;
+        e.mode = src.mode;
+    }
+    if (!s.opts.no_index) {
+        e.is_object = (raw symbols_of(s, id, 0i64, src.size, s.kind == ArchiveKind.Coff)) != ObjectKind.NoObject;
+        e.symbols = s.symbols.count - e.first_symbol;
+    }
+    drop src_close(s, id);
+    e.source = id;
+    pass e;
+};
+
+func:tell = NIL(Session->:s, Out->:o, string:what, NameId:path) never fails {
+    if (!s.opts.verbose) { pass NIL; }
+    drop put(o, what);
+    drop put(o, raw name_text(s, path));
+    pass raw put_byte(o, 10u8);
+};
+
+// Puts all files of the command line into the plan. False after a message: then nothing is to be changed at all.
+pub func:add_files = bool(Session->:s, Plan->:p, Out->:o) never fails {
+    Dates:dates = raw dates_by_environment();
+    for (int64:k in 0i64...s.opts.words.count) {
+        NameId:path = s.opts.words[k];
+        Entry:e = raw entry_of_file(s, path, dates);
+        if (e.source.i == 0i64) { pass false; }
+        int64:i = is (s.opts.operation == Operation.Replace) : raw pick_member(s, @p.picker, path) : 0i64 - 1i64;
+        if (i < 0i64) {
+            drop plan_add(s, p, e, path);
+            drop tell(s, o, "a - ", path);
+        } else if (!s.opts.only_newer || s.sources[e.source.i - 1i64].date > p.items[i].entry.date) {
+            drop plan_replace(s, p, i, e, path);
+            drop tell(s, o, "r - ", path);
+        } else { p.picker.taken[i] = false; } // the next file of its name may be newer
+    }
+    pass true;
 };

@@ -37,7 +37,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `a`, `b`, `i` | behind PLACE, or before it | `r`, `q`, `m` |
 | `c` | no message when the archive is new | `r`, `q` |
 | `D`, `U` | leave out dates, owners and modes, which is the default, or store them. The last one counts (`case:last_of_D_and_U_counts`) | all that write |
-| `f` | cut names to 15 bytes (`case:names_cut_to_15_bytes_with_f`) | `r`, `q` |
+| `f` | cut names to 15 bytes (`case:names_cut_to_15_bytes_with_f`), those that the archive has already as well (§3) | all that write |
 | `l TEXT`, `--record-libdeps=TEXT` | store TEXT as the member `__.LIBDEP` (`case:dependencies_of_a_library`) | `r`, `q` |
 | `L` | add the members of archives instead of the archives (`case:adding_the_members_of_an_archive`) | `q` |
 | `N` | the NUMBERth member of a name, from 1 (`case:number_must_be_positive`, `case:number_that_is_only_partly_one`, `case:number_with_blanks_around_it`) | `d`, `x` |
@@ -46,7 +46,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `P` | whole paths, stored, kept and compared (§2, §3) | all |
 | `s`, `S` | make an index, which is the default, or leave it out and drop one that's there (`case:index_is_dropped_with_S`). The last one counts (`case:last_of_s_and_S_counts`) | all that write |
 | `T`, `--thin` | a thin archive (doc 01 §5) | `r`, `q`, `m`, `d` |
-| `u` | replace only by newer files | `r` |
+| `u` | replace only by newer files | `r`, and `q` with `s` or `S` |
 | `v` | say what's done | all |
 | `V`, `--version` | print the version, and end | |
 | `h`, `--help` | print the options, and end | |
@@ -73,9 +73,9 @@ A member's name is always taken as it's stored. What's compared with it depends 
 | `d`, `m` in a thin archive | the last part of the word with the whole name, so a path is never found | the word with the path that `t` shows (`case:thin_members_have_their_whole_path_with_P`) |
 | PLACE | whole with whole (`case:place_is_compared_whole`) | the same |
 
-With `f`, the first 15 bytes of a last part count, but not of a whole name (`case:names_are_cut_with_f`).
+With `f`, the first 15 bytes of a last part count, but not of a whole name (`case:names_are_cut_with_f`). So `rPf` doesn't find a name again that it has cut itself (`case:names_with_P_are_compared_as_they_are`).
 
-**Each word takes the first member of that name that this command hasn't dealt with yet** (`case:each_name_takes_the_next_member`, `case:each_name_is_another_member`): `r 1/a 2/a` replaces the first `a` and then the second, and adds when there's none left. With `N` it takes the NUMBERth of these. The members are dealt with **in the order of the command** (`case:table_of_some_members`), and without names in the order of the archive.
+**Each word takes the first member of that name that this command hasn't dealt with yet** (`case:each_name_takes_the_next_member`, `case:each_name_is_another_member`): `r 1/a 2/a` replaces the first `a` and then the second, and adds when there's none left. With `N` it takes the NUMBERth of these. For `m` alone, a member may come as often as it's named, and the first of its name is the one that stands first by then (`case:moving_a_name_twice`). The members are dealt with **in the order of the command** (`case:table_of_some_members`), and without names in the order of the archive.
 
 If a word finds nothing, `t`, `p` and `x` say so with the warning `NPKAR-ARC-005`, and the exit code stays 0 (`case:table_of_what_isnt_there`, `case:extracting_what_isnt_there`). `d` says it with `v` only, on standard output (§3.3). For `m` it's an error (`case:moving_what_isnt_there`).
 
@@ -83,7 +83,7 @@ If a word finds nothing, `t`, `p` and `x` say so with the warning `NPKAR-ARC-005
 
 If a member is added, replaced, moved or deleted, a new archive is made and takes the place of the old one (§6), also if a member is replaced by the same bytes. The index is made anew then, unless `S` is given (`case:index_follows_every_change`). **If nothing of this happens, the archive isn't touched** (`case:archive_is_written_only_if_something_is_done`): so `rs x.a` without files makes no index, and `dS` that finds nothing drops none. `s` alone always writes, and so does `ts`, which lists nothing then (`case:index_comes_with_a_change`).
 
-**Paths.** When an archive that has paths from `P` is written without `P`, every name in the table of long names is cut to its last part. Those in headers stay as they are, and so do those of a thin archive (`case:stored_paths_need_P_again`). That holds for `s` and `ranlib` too. The manual of GNU `ar` announces it.
+**Paths.** When an archive that has paths from `P` is written without `P`, every name in the table of long names is cut to its last part. Those in headers stay as they are, and so do those of a thin archive (`case:stored_paths_need_P_again`). That holds for `s` and `ranlib` too. The manual of GNU `ar` announces it. `f` cuts the names in that table to 15 bytes in the same way, whatever the operation (`case:old_names_are_cut_with_f`).
 
 If the archive isn't there, `r`, `q`, `d` and `m` make it, with the message `creating ARCHIVE` on standard error unless `c` is given (`case:new_archive_is_announced`, `case:deleting_from_an_archive_that_isnt_there`). `m` with a name fails then, and leaves none. For `s` it's an error. A file that's there and is no archive is never overwritten (`case:file_that_is_no_archive_isnt_overwritten`). An empty file is none.
 
@@ -93,13 +93,13 @@ If a file can't be read, or is a directory, nothing is changed at all (`case:mis
 
 For each file in the order of the command: the first member of its name is replaced and **keeps its place**; if there's none, the file goes to the end (`case:replaced_member_keeps_its_place`, `case:only_the_first_of_equal_names_is_replaced`). A member that this command has added isn't replaced by a later file of the same name; the exception is one that came out of an archive that a thin one opens (doc 01 §5).
 
-- **With `a`**, each file goes right behind PLACE, so several stand in the opposite order (`case:adding_behind_a_member`). **With `b` or `i`** each goes right before it, so they stand in order (`case:adding_before_a_member`). A member that's replaced moves there too (`case:replaced_member_moves_with_a_place`). If there's no such PLACE, that's the end (`case:unknown_place_is_the_end`).
-- **With `u`**, a file replaces a member only if its date is later, in whole seconds. That takes `U`; without it, `u` is ignored with a warning (`case:newer_files_only_with_u`, `case:u_without_dates_is_said_to_be_useless`).
+- **With `a`**, each file goes right behind PLACE, so several stand in the opposite order (`case:adding_behind_a_member`). **With `b` or `i`** each goes right before it, so they stand in order (`case:adding_before_a_member`). A member that's replaced moves there too (`case:replaced_member_moves_with_a_place`). If there's no such PLACE, that's the end (`case:unknown_place_is_the_end`). PLACE is looked up again for each file, so it may be one that this command has added (`case:new_member_that_is_the_place`), or the very member that's replaced (`case:replacing_the_place_itself`).
+- **With `u`**, a file replaces a member only if its date is later, in whole seconds (`case:newer_files_only_with_u`). If it isn't, the member is left for the next file of its name (`case:two_files_that_may_be_newer`). Without `U`, a new member gets the date 0, and any file is newer than that: a warning says so (`case:u_without_dates_is_said_to_be_useless`).
 - **`v`** prints `r - FILE` for what's replaced and `a - FILE` for what's added, with the name as it was given (`case:adding_and_replacing_with_v`, `case:names_with_v_are_as_given`).
 
 ### 3.2 `q`
 
-All files go to the end, whether their names are there or not (`case:quick_append_never_replaces`), or to PLACE by the rule of §3.1 (`case:quick_append_to_a_place`). `v` prints `a - FILE`. **`qs` is `r`** (`case:quick_append_with_s_replaces`). With `L`, an archive stands for its members.
+All files go to the end, whether their names are there or not (`case:quick_append_never_replaces`), or to PLACE by the rule of §3.1 (`case:quick_append_to_a_place`). `v` prints `a - FILE`. **`qs` and `qS` are `r`** (`case:quick_append_with_s_replaces`). With `L`, an archive stands for its members.
 
 ### 3.3 `d`
 
@@ -107,7 +107,7 @@ Members go, the others keep their order (`case:deleting`, `case:deleting_one_of_
 
 ### 3.4 `m`
 
-Members go to the end, in the order of the command (`case:moving_to_the_end`), or to PLACE by the rule of §3.1 (`case:moving_to_a_place`). `v` prints `m - NAME`.
+Members go to the end, in the order of the command (`case:moving_to_the_end`), or to PLACE by the rule of §3.1 (`case:moving_to_a_place`). If PLACE is the member itself, that's the end, or another member of its name (`case:moving_the_place_itself`). `v` prints `m - NAME`.
 
 ## 4. Looking into an archive
 
@@ -195,6 +195,8 @@ The language of the MRI librarian, from standard input. One command a line; comm
 
 `-D` and `-U` as in §1.2, for the date of the index; `-t` gives the archive the date of now and changes nothing in it, and is an error if there's no index (`case:ranlib_gives_the_date_of_now`); `-v`, `-V` and `--version`; `-h` and `--help`; `--plugin NAME`; `@FILE`. Any other is an error (`case:ranlib_with_an_unknown_option`).
 
+Of several archives, one that isn't there or is empty is an error, but the others get their index. Any other error is the end (`case:ranlib_goes_on_without_some`).
+
 ### 8.3 `--check`
 
 `npkar --check ARCHIVE...` reads all of each archive and says what's wrong: fields that are no numbers, padding of other bytes, an index that isn't the one that `s` would make, files that a thin archive misses or whose size has changed. It writes nothing. Exit code 0 if there's nothing to say.
@@ -213,6 +215,9 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:changing_an_archive_of_windows` | A | drops the second index, which Windows's linker goes by | keeps its kind |
 | `case:script_keeps_a_thin_archive_thin` | A | makes an ordinary one of a thin archive | keeps it thin |
 | `case:number_that_is_only_partly_one` | A | takes `1x` and 4294967297 for 1, and deletes a member that nobody named | `1x` is an error, and there's no member with the other number |
+| `case:replacing_the_place_itself` | A | drops the new file, and says that it replaced the old one, if that's PLACE itself or stands right behind it with `a` | replaces it |
+| `case:replacing_two_of_one_name` | A | the same with the second of two files of one name, if the first was given without a directory | replaces both |
+| `case:new_archive_in_itself` | B | takes the archive that it has just begun for the file that isn't there, and succeeds | error |
 | `case:dash_alone` | B | waits for a script, for ever | error |
 | `case:script_adds_a_library_and_a_part_of_it` | B | doesn't end | adds both |
 | `case:ranlib_with_an_unknown_option` | B | says that it doesn't know it, goes on and succeeds | error |
@@ -287,7 +292,7 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-CLI-007` | Fatal | NUMBER must be a number from 1 |
 | `NPKAR-CLI-008` | Fatal | unknown kind of archive |
 | `NPKAR-CLI-009` | Fatal | too many files of words, or one that names itself |
-| `NPKAR-CLI-010` | Warning | `` `u' has no effect without `U' `` |
+| `NPKAR-CLI-010` | Warning | `` `u' can't tell what's newer `` |
 | `NPKAR-FILE-001` | Fatal | can't be read |
 | `NPKAR-FILE-002` | Fatal | can't be written |
 | `NPKAR-FILE-003` | Fatal | is a directory, or nothing that can be a member |
@@ -312,6 +317,7 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-ARC-015` | Error | nothing is left of the member's name |
 | `NPKAR-ARC-016` | Error | `--check` found a fault |
 | `NPKAR-ARC-017` | Warning | the owner or group doesn't fit into its field and is stored as 0 |
+| `NPKAR-ARC-018` | Error | has no index |
 | `NPKAR-OBJ-001` | Warning | holds assembly with macros or conditions, so symbols may be missing in the index |
 | `NPKAR-SCR-001` | Error | unknown command |
 | `NPKAR-SCR-002` | Error | a name is missing, or a bracket |

@@ -1,0 +1,60 @@
+// The index made anew, and nothing else changed: s, ts and ranlib (plan doc 02 §8, WP-21).
+
+mod:reindex;
+
+use "../contracts/handles.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/source.npk".*;
+use "../driver/messages.npk".*;
+use "../read/archive.npk".*;
+use "../read/found.npk".*;
+use "./change.npk".*;
+use "./plan.npk".*;
+
+// Only the file's date, for ranlib -t. Some programs compared it with the date in the index once.
+func:touch_archive = NIL(Session->:s, Found->:a) never fails {
+    if (a.index == 0i64) { pass raw say(s, ARC_NO_INDEX, s.opts.archive, ""); }
+    Answer:done = raw touch(raw name_text(s, s.opts.archive));
+    if (done.fault != 0i64) { drop say(s, FILE_WRITE, s.opts.archive, raw error_words(done.fault)); }
+    pass NIL;
+};
+
+// Makes the index of the archive s.opts.archive. The file is written also if it's right already: whoever compares dates counts on that.
+pub func:index_archive = NIL(Session->:s) never fails {
+    Found:a = raw open_archive(s);
+    if (a.source.i == 0i64) { pass NIL; }
+    if (s.opts.touch) { drop touch_archive(s, @a); }
+    else {
+        Plan:p = raw plan_for(s, @a);
+        discard(raw make_archive(s, @a, @p));
+    }
+    pass raw src_close(s, a.source);
+};
+
+// Whether there's a file with something in it.
+func:has_contents = bool(Session->:s, NameId:path) never fails {
+    Facts:f = raw facts_of(raw name_text(s, path));
+    pass f.fault == 0i64 && (f.mode & TYPE_BITS) == TYPE_FILE && f.size > 0i64;
+};
+
+// The same for each archive that ranlib is given. One that isn't there, or is empty, doesn't keep it from the others. Anything else that's
+// wrong does.
+pub func:index_archives = NIL(Session->:s) never fails {
+    for (int64:i in 0i64...s.opts.words.count) {
+        s.opts.archive = s.opts.words[i];
+        s.members = raw list_init::<Member>(16i64);
+        s.entries = raw list_init::<Entry>(16i64);
+        bool:counts = raw has_contents(s, s.opts.archive);
+        int32:before = s.exit_code;
+        s.exit_code = EXIT_OK;
+        drop index_archive(s);
+        bool:is_wrong = s.exit_code != EXIT_OK;
+        s.exit_code = raw worse_exit(before, s.exit_code);
+        if (is_wrong && counts) { pass NIL; }
+    }
+    pass NIL;
+};

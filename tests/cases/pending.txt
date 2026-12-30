@@ -2,67 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-19 — Adding: `r` and `q`
-adding_before_a_member
-adding_behind_a_member
-dates_from_the_environment
-each_long_name_has_a_row_of_its_own
-full_paths_are_read_again
-full_paths_with_P
-headers_with_the_files_own_data
-index_has_the_time_with_U
-index_is_dropped_with_S
-index_with_64_bits_isnt_kept
-last_of_D_and_U_counts
-many_words_from_a_file
-newer_files_only_with_u
-only_the_first_of_equal_names_is_replaced
-place_is_compared_whole
-quick_append_never_replaces
-quick_append_to_a_place
-quick_append_with_s_replaces
-stored_fields_are_kept
-u_without_dates_is_said_to_be_useless
-unknown_place_is_the_end
-
-# WP-20 — Deleting and moving
-adding_and_replacing_with_v
-archive_keeps_its_mode
-deleting
-deleting_all
-deleting_from_an_archive_that_isnt_there
-deleting_one_of_equal_names
-deleting_with_v
-each_name_takes_the_next_member
-link_to_an_archive_stays_a_link
-missing_file_changes_nothing
-moving_nothing
-moving_to_a_place
-moving_to_the_end
-moving_what_isnt_there
-moving_with_v
-names_with_v_are_as_given
-nothing_else_is_left_behind
-nothing_to_delete
-number_that_is_only_partly_one
-replaced_member_keeps_its_place
-replaced_member_moves_with_a_place
-second_name_of_an_archive_sees_the_change
-stored_paths_are_compared_whole
-
-# WP-21 — `s` and `ranlib`
-archive_is_written_only_if_something_is_done
-index_comes_with_a_change
-index_follows_every_change
-index_left_out_with_S
-index_that_is_wrong_is_made_anew
-ranlib_adds_an_index
-ranlib_gives_the_date_of_now
-ranlib_refuses_what_is_no_archive
-ranlib_stops_at_an_error
-ranlib_takes_several_archives
-stored_paths_need_P_again
-
 # WP-24 — Writing thin archives
 archive_in_a_thin_archive_is_opened
 letters_that_builds_use
@@ -88,9 +27,6 @@ thin_names_start_at_the_archive
 thin_neighbours_share_a_name
 
 # WP-25 — The BSDs and macOS
-changing_an_archive_of_macos
-changing_an_archive_of_the_bsds
-changing_names_of_the_bsds
 format_bsd
 format_bsd_without_objects
 format_darwin
@@ -101,14 +37,12 @@ objects_of_macos_get_their_own_kind
 other_kinds_without_symbols
 
 # WP-26 — Windows
-changing_an_archive_of_windows
 format_coff
 format_coff_has_a_name_once
 
 # WP-27 — `L`, `l` and what's left
 adding_the_members_of_an_archive
 dependencies_of_a_library
-names_cut_to_15_bytes_with_f
 
 # WP-28 — Scripts
 script_adds_a_library

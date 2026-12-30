@@ -12,7 +12,7 @@ pub enum:Does = {
     OpReplace; OpAppend; OpDelete; OpMove; OpList; OpPrint; OpExtract; OpIndex; OpScript; OpCheck;
     PlaceBehind; PlaceBefore; Quiet; NoData; RealData; CutNames; LibDeps; OpenArchives; ByNumber; KeepDates;
     ShowPlaces; WholePaths; MakeIndex; NoIndex; Thin; OnlyNewer; Verbose; Version; Help;
-    OutDir; Kind; JsonList; JsonMessages; Ignored;
+    OutDir; Kind; JsonList; JsonMessages; Touch; Ignored;
 };
 
 #[derive(Copy)]
@@ -94,7 +94,7 @@ pub func:print_version = NIL(Out->:o) never fails {
     pass NIL;
 };
 
-func:print_row = NIL(Out->:o, Option->:r) never fails {
+pub func:print_row = NIL(Out->:o, Option->:r) never fails {
     int64:from = o.mem.used;
     drop put(o, "  ");
     if (r.letter != 0u8) { drop put_byte(o, r.letter); }

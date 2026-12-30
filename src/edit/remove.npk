@@ -1,0 +1,22 @@
+// Members that go: d (plan doc 02 §3.3, WP-20).
+
+mod:remove;
+
+use "../contracts/session.npk".*;
+use "../io/names.npk".*;
+use "../io/text.npk".*;
+use "./plan.npk".*;
+use "./select.npk".*;
+
+// Takes the members that the command names out of the plan. One that isn't there is no error, and only v speaks of it.
+pub func:remove_members = NIL(Session->:s, Plan->:p, Out->:o) never fails {
+    for (int64:k in 0i64...s.opts.words.count) {
+        int64:i = raw pick_member(s, @p.picker, s.opts.words[k]);
+        if (i >= 0i64) { drop plan_remove(s, p, i); }
+        if (!s.opts.verbose) { continue; }
+        drop put(o, is (i >= 0i64) : "d - " : "No member named `");
+        drop put(o, raw name_text(s, s.opts.words[k]));
+        drop put(o, is (i >= 0i64) : "\n" : "'\n");
+    }
+    pass NIL;
+};

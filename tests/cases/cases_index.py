@@ -1,4 +1,6 @@
 """The index of symbols, and what gets into it: doc 01 §3 and doc 03."""
+import os
+import shutil
 import struct
 
 import ar_audit
@@ -167,12 +169,40 @@ def ranlib_takes_several_archives(t):
 
 
 @case()
+def folder_that_is_called_ranlib(t):
+    """Only the last part of the program's own name says that it's ranlib."""
+    t.file("a", "x")
+    (t.path / "ranlib-tools").mkdir()
+    (t.path / "ranlib-tools/ar").symlink_to(shutil.which(t.archiver[0]))
+    same(t.command(["ranlib-tools/ar", "rc", "x.a", "a"]).code, 0, "the exit code")
+    t.names("x.a", "a")
+
+
+@case()
 def ranlib_refuses_what_is_no_archive(t):
     """A missing file, an object, and no name at all are errors."""
     t.file("o.o", objects.elf("foo"))
     t.refused("missing.a", ranlib=True, about="missing.a")
     t.refused("o.o", ranlib=True, about="o.o")
     t.refused(ranlib=True)
+
+
+@case(differs={"llvm": "stops at the first that it can't read"})
+def ranlib_goes_on_without_some(t):
+    """An archive that isn't there, a directory and an empty file are errors, but don't keep the others from their index. A file that's no archive does."""
+    member = Member("o.o", objects.elf("foo"), ["foo"])
+    t.file("o.o", member.data)
+    t.file("empty.a", "")
+    (t.path / "folder").mkdir()
+    for wrong in ("missing.a", "empty.a", "folder"):
+        t.good("rcS", "x.a", "o.o")
+        ran = t.ranlib(wrong, "x.a")
+        true(ran.code > 0, f"this should fail:\n{ran}")
+        t.is_archive("x.a", model.gnu([member]))
+        os.remove(t.path / "x.a")
+    t.good("rcS", "x.a", "o.o")
+    t.refused("o.o", "x.a", ranlib=True, about="o.o")
+    t.is_archive("x.a", model.gnu([Member("o.o", member.data)]))
 
 
 @case(differs={"gnu": "has no such variable", "llvm": "fills the index to an even length only"})
