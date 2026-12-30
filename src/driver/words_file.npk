@@ -2,8 +2,8 @@
 //
 // In such a file, white space parts words. '...' holds a word together as it stands. In "..." a
 // backslash in front of a quote or a backslash is taken away, and else it stays. Outside of both it takes the
-// meaning from any character, and a newline goes with it. A quote that isn't closed ends with the file. All of this is
-// as GNU ar does it.
+// meaning from any character, and a newline goes with it. A quote that isn't closed ends with the file, and a backslash
+// that's the last character there goes. All of this is as GNU ar does it.
 
 mod:words_file;
 
@@ -19,7 +19,7 @@ use "./messages.npk".*;
 fixed int64:MOST_FILES = 2000i64;
 fixed int64:MOST_TEXT  = 17179869184i64;
 
-func:is_space = bool(uint8:c) never fails { pass c == 32u8 || (c >= 9u8 && c <= 13u8); };
+pub func:is_space = bool(uint8:c) never fails { pass c == 32u8 || (c >= 9u8 && c <= 13u8); };
 
 // Reads all of a file. False if that can't be done.
 func:read_file_of = bool(string:path, Region->:into) never fails {
@@ -56,6 +56,7 @@ func:split = NIL(Session->:s, uint8[]:text, List<NameId>->:out) never fails {
             uint8:next = is (i < until) : text[i] : 0u8;
             if (c == quote && quote != 0u8) { quote = 0u8; continue; }
             if (quote == 0u8 && (c == 39u8 || c == 34u8)) { quote = c; continue; }
+            if (c == 92u8 && i == until && quote != 39u8) { continue; }
             if (c == 92u8 && i < until && (quote == 0u8 || (quote == 34u8 && (next == 34u8 || next == 92u8)))) {
                 c = next;
                 i = i + 1i64;

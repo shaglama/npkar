@@ -67,6 +67,9 @@ func:refused = Answer(int64:fault) pure never fails { pass Answer{ value: 0i64 -
 fixed int64:NR_READ       = 0i64;
 fixed int64:NR_WRITE      = 1i64;
 fixed int64:NR_CLOSE      = 3i64;
+fixed int64:NR_FCNTL      = 72i64;
+fixed int64:NR_FTRUNCATE  = 77i64;
+fixed int64:F_SETFL       = 4i64;
 fixed int64:NR_PREAD64    = 17i64;
 fixed int64:NR_SENDFILE   = 40i64;
 fixed int64:NR_RENAME     = 82i64;
@@ -110,10 +113,17 @@ pub func:open_to_read = Answer(string:path) never fails { pass raw open_at(path,
 // The same, but a named pipe is opened at once and not when somebody writes to it.
 pub func:open_without_waiting = Answer(string:path) never fails { pass raw open_at(path, raw closing(O_RDONLY | O_NONBLOCK), 0i64); };
 
-// Opens a file and empties it, or makes it. The umask takes from `mode`.
+// Opens a file and empties it, or makes it. The umask takes from `mode`. A named pipe that nobody reads is ENXIO, and not
+// something to wait for.
 pub func:open_to_fill = Answer(string:path, int64:mode) never fails {
-    pass raw open_at(path, raw closing((O_WRONLY | O_CREAT) | O_TRUNC), mode);
+    Answer:a = raw open_at(path, raw closing(((O_WRONLY | O_CREAT) | O_TRUNC) | O_NONBLOCK), mode);
+    // From here on whoever writes waits, as usual, until there's room
+    if (a.fault == 0i64) { discard(raw answer(sys(NR_FCNTL, a.value, F_SETFL, (O_WRONLY => int32) => int64))); }
+    pass a;
 };
+
+// Cuts an open file to a length.
+pub func:cut_file = Answer(int64:file, int64:len) never fails { pass raw answer(sys(NR_FTRUNCATE, file, len)); };
 
 // Makes a file that wasn't there. It can be read too.
 pub func:open_new = Answer(string:path, int64:mode) never fails {

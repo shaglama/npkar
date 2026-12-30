@@ -6,6 +6,7 @@
 //   dir PATH            its directory
 //   last PATH           its last part
 //   in DIR NAME         the path of NAME in DIR
+//   beside FILE NAME    the path of NAME beside FILE
 //   number HEX SIZE     the first SIZE bytes as a number, lowest byte first and highest byte first
 //   write N WIDTH       N in base 10 in so many places, and if it isn't negative in 16 and 8
 //   words N             what the error N is called
@@ -84,6 +85,7 @@ func:do_job = int64(Session->:s, Out->:o, cstring[]:argv, int64:at) never fails 
         pass 2i64;
     }
     if (raw same_text(job, "in")) { drop put(o, raw path_in(a, b)); pass 3i64; }
+    if (raw same_text(job, "beside")) { drop put(o, raw path_beside(a, b)); pass 3i64; }
     if (raw same_text(job, "number")) {
         uint8[8]:n = [];
         for (int64:i in 0i64...(a.len / 2i64)) { n[i] = (((raw hex_digit(a.ptr[2i64 * i])) << 4i64) | (raw hex_digit(a.ptr[(2i64 * i) + 1i64]))) =>! uint8; }

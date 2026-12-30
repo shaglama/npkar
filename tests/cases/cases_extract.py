@@ -83,6 +83,8 @@ def extracting_to_a_directory(t):
     t.good("x", "--output=in", "x.a", "a")
     same(sorted(os.listdir(t.path / "in")), ["a", "b"], "the files")
     t.says("xv", "--output=in", "x.a", "b", out="x - in/b\n")
+    for directory, path in ((".", "./b"), ("in/", "in/b"), ("./in", "./in/b"), ("in//", "in//b")):
+        t.says("xv", "--output", directory, "x.a", "b", out=f"x - {path}\n")
     t.refused("x", "--output=missing", "x.a", about="missing")
 
 
@@ -125,6 +127,36 @@ def half_a_file_is_removed(t):
     same(sorted(os.listdir(t.path)), ["a", "x.a"], "the files")
 
 
+@case(differs={"gnu": "leaves the half in the file that the link leads to", "llvm": "leaves it too"})
+def half_a_file_behind_a_link(t):
+    """If the file is a link, what it leads to is written, and emptied if that fails. The link stays."""
+    t.file("x.a", model.gnu([Member("b", bytes(100_000))]))
+    t.file("other", "something")
+    os.symlink("other", t.path / "b")
+    ran = t.command(["bash", "-c", "trap '' XFSZ; ulimit -f 20; exec \"$@\"", "bash", *t.archiver, "x", "x.a"])
+    same((ran.code > 0, os.readlink(t.path / "b"), t.bytes("other")), (True, "other", b""), "whether it fails, where the link leads, and what's there")
+
+
+@case()
+def extracting_to_a_device(t):
+    """A name that leads to a device or a pipe is written there. Contents of more than one piece come out in order."""
+    data = b"".join(b"%06d\n" % i for i in range(30_000))
+    t.file("x.a", model.gnu([Member("a", b"1"), Member("out", data)]))
+    os.symlink("/dev/stdout", t.path / "out")
+    os.symlink("/dev/null", t.path / "a")
+    ran = t.command(["sh", "-c", '"$@" | cat', "sh", *t.archiver, "x", "x.a"])
+    same(ran.out, data, "what comes out")
+    true(os.path.islink(t.path / "out"), "the link should stay")
+
+
+@case(differs={"gnu": "waits for somebody to read the pipe", "llvm": "waits for that as well"})
+def extracting_into_a_pipe(t):
+    """A named pipe that nobody reads is an error, and nobody waits."""
+    t.file("x.a", model.gnu([Member("a", b"1")]))
+    os.mkfifo(t.path / "a")
+    t.refused("x", "x.a", about="a", code="FILE-002")
+
+
 @case()
 def names_with_nothing_left(t):
     """A name without a last part, or whose last part is a dot or two, is an error, and nothing is written."""
@@ -135,14 +167,15 @@ def names_with_nothing_left(t):
         same(sorted(os.listdir(t.path)), ["in", "x.a"], f"the files after {name!r}")
 
 
-@case()
+@case(differs={"llvm": "does the same without a word"})
 def names_that_lead_out_of_the_directory(t):
     """No member is written above the directory or to a path from the root. Of such a name only the last part counts."""
     for i, name in enumerate(("../outside_of_here.txt", "in/../../outside_of_here.txt", f"{t.path}/outside_of_here.txt")):
         t.file("x.a", model.gnu([Member(name, b"evil")]))
         (t.path / f"at{i}/in").mkdir(parents=True)
-        t.ar("x", "../x.a", folder=f"at{i}")
+        ran = t.ar("x", "../x.a", folder=f"at{i}")
         true(not t.there("outside_of_here.txt"), f"{name} was written outside")
+        same((ran.code, t.bytes(f"at{i}/outside_of_here.txt"), b"outside_of_here.txt" in ran.err), (0, b"evil", True), f"how {name} ends, the file, and whether it's named")
 
 
 @case(differs={"llvm": "takes the last part of the name"})

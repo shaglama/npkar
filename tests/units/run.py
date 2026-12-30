@@ -113,8 +113,10 @@ def paths(folder, dice):
         table.append((("dir", path), directory))
     for path in ("a", "a/b", "/a", "a/", "a/b c", "/", "x" * 300 + "/" + "y" * 300):
         table.append((("last", path), path.rsplit("/", 1)[-1]))
-    for directory, name, want in ((".", "a", "a"), ("", "a", "a"), ("d", "a", "d/a"), ("d/", "a", "d/a"), ("/", "a", "/a"), ("d", "/a", "/a"), ("../d", "a/b", "../d/a/b")):
+    for directory, name, want in ((".", "a", "./a"), ("", "a", "a"), ("d", "a", "d/a"), ("d/", "a", "d/a"), ("/", "a", "/a"), ("../d", "a/b", "../d/a/b")):
         table.append((("in", directory, name), want))
+    for other, name, want in (("x.a", "a", "a"), ("./x.a", "a", "./a"), ("d/x.a", "a", "d/a"), ("d//x.a", "e/a", "d//e/a"), ("/x.a", "a", "/a"), ("d/x.a", "/a", "/a"), ("d/", "a", "d/a")):
+        table.append((("beside", other, name), want))
     return table
 
 

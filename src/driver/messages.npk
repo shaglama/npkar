@@ -119,6 +119,11 @@ func:put_report = NIL(Session->:s, Out->:o, string:version) never fails {
 
 // Writes the report to the file that --json-diag names.
 func:report_to_file = NIL(Session->:s, string:version) never fails {
+    Facts:there = raw facts_of(raw name_text(s, s.opts.json_file));
+    Facts:archive = raw facts_of(raw name_text(s, s.opts.archive));
+    if (there.fault == 0i64 && archive.fault == 0i64 && there.device == archive.device && there.inode == archive.inode) {
+        pass raw say(s, FILE_WRITE, s.opts.json_file, "it's the archive itself");
+    }
     Answer:a = raw open_to_fill(raw name_text(s, s.opts.json_file), 438i64); // 666, less the umask
     if (a.fault == 0i64) {
         Out:o = raw out_new(a.value);

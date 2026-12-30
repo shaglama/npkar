@@ -6,7 +6,7 @@
 
 - **The answer comes from somewhere else.** From a reference tool, from a second program that shares no code with `npkar`, or from thinking, written down before the program runs. What `npkar` printed once is never an expected result.
 - **Tests come before code.** The cases were there first. A package begins by making its tests fail and ends when they pass.
-- **Every fault that's found stays found.** A repair comes with a case that fails without it (doc 05 §3.3). Random tests are numbered, so a number that failed becomes a case.
+- **Every fault that's found stays found.** A repair comes with a case that fails without it (doc 05 §5.3). Random tests are numbered, so a number that failed becomes a case.
 - **Each test is tested.** A gate counts only after it has been red for a planted fault (§8).
 - **Missing isn't passed.** Without its tool a gate fails; one that's left out is named in the last line.
 - **Pinned.** `tests/tools.toml` names every tool with its version. Another version is refused, not tried.
@@ -31,7 +31,7 @@ A Python program that reads any kind of archive by doc 01 and writes an `Archive
 | `Contents` | those of the files that went in, byte for byte |
 | `Kind` | alignment and padding by the rules of the kind |
 
-It looks at every archive that a case, a random test or a rung makes. It's tested itself: it passes archives of both reference tools in all kinds, and finds each of 40 planted faults with the check that's named for it.
+It looks at every archive that a case, a random test or a rung makes. It's tested itself: it passes archives of both reference tools in all kinds, and finds each planted fault with the check that's named for it.
 
 ## 4. Random jobs (`tests/diff_ar.py`, `AT-16`)
 
@@ -77,7 +77,7 @@ What doc 02 §9 lists isn't generated, but for one job in ten, where `npkar`'s w
 
 **Planted faults** (`tests/planted.py`, `AT-09`). A list of small changes to the source, each with the gate that finds it. Every package adds at least five for what it wrote. All are tried before a checkpoint, on one's own machine.
 
-**In CI** each gate is red once when it's added: a branch with a planted fault for each, as a draft that's closed afterwards (doc 05 §3.4).
+**In CI** each gate is red once when it's added: a branch with a planted fault for each, as a draft that's closed afterwards (doc 05 §5.4).
 
 ## 9. The ladder (`AT-22`)
 

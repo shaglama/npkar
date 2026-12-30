@@ -19,7 +19,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 
 | | After | What there is then | State |
 | :---: | :--- | :--- | :---: |
-| **CP-0** | `WP-00` | the plan, CI, 235 cases that hold for both reference tools | `done` |
+| **CP-0** | `WP-00` | the plan, CI, 251 cases that hold for both reference tools | `done` |
 | **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `done` |
 | **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `done` |
 | **CP-3** | `WP-16` | the symbols of every kind of object | `open` |
@@ -89,7 +89,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `AT-08` | `proofs` | `WP-04` | Z3 decides the contracts of doc 04 §8, and each changed one fails | Z3 |
 | `AT-09` | `planted` | `WP-04` | a gate finds each planted fault. The gate takes some twenty of them, `tests/planted.py` alone all | the list |
 | `AT-10` | `cases`, `cases-O0` | `WP-03` | the cases hold for `npkar`, but those of `pending.txt`, which must fail | doc 04 §2 |
-| `AT-11` | `audit` | `WP-10` | doc 04 §3, with 40 planted faults | doc 01 |
+| `AT-11` | `audit` | `WP-10` | doc 04 §3, with 67 planted faults | doc 01 |
 | `AT-12` | `malformed` | `WP-10` | doc 04 §5 | the rules there |
 | `AT-13` | `zones` | `WP-08` | doc 04 §7 | GNU `ar` |
 | `AT-14` | `symbols` | `WP-16` | doc 04 §7 | `nm`, `llvm-nm` |
@@ -97,7 +97,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `AT-16` | `diff` | `WP-23` | doc 04 §4 | GNU `ar`, `llvm-ar` |
 | `AT-17` | `repeat` | `WP-23` | doc 04 §7 | itself |
 | `AT-18` | `links` | `WP-31` | doc 04 §7 | the programs' output |
-| `AT-19` | `reports` | `WP-29` | the JSON fits the schema and says what `tests/ar_audit.py` says; `--check` finds the 40 planted faults | the audit |
+| `AT-19` | `reports` | `WP-29` | the JSON fits the schema and says what `tests/ar_audit.py` says; `--check` finds the planted faults of the audit | the audit |
 | `AT-20` | `speed` | `WP-30` | doc 04 §7. Alone, so that nothing disturbs the clock | the limits there |
 | `AT-21` | `real` | `WP-31` | doc 04 §7 | GNU `ar` |
 | `AT-22` | `rung1` to `rung6` | `WP-33` | doc 04 §9. Rungs 1, 3 and 5 in CI | the programs' own tests |

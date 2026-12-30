@@ -124,6 +124,15 @@ def dates(dice, changes, odd=()):
     return [t for t in near + [dice.randint(EARLY, LATE) for _ in range(40)] if EARLY <= t <= LATE]
 
 
+def in_another_folder(folder):
+    """Nothing if $TZDIR says where the files of time zones are."""
+    (pathlib.Path(folder) / "ours").mkdir()
+    (pathlib.Path(folder) / "ours/Place").write_bytes((FOLDER / "Asia/Kolkata").read_bytes())
+    r = subprocess.run([*harness.tools("npkar")[0], "tv", pathlib.Path(folder) / "some.a"], capture_output=True, text=True,
+                       env={"TZ": "Place", "TZDIR": f"{folder}/ours"}, timeout=60)
+    return "" if " 05:30 1970 " in r.stdout else f"with TZDIR: {r.stdout[:60]}"
+
+
 def same(folder, number, zone, for_gnu, times):
     """Nothing if npkar and GNU ar say the same, or what they say."""
     archive = pathlib.Path(folder) / f"{number}.a"
@@ -188,6 +197,7 @@ def main():
         with concurrent.futures.ThreadPoolExecutor(a.j) as pool:
             found = list(pool.map(lambda job: same(folder, job[0], *job[1]), enumerate(jobs)))
             found += list(pool.map(lambda job: broken(folder, *job), enumerate(damaged)))
+        found.append(in_another_folder(folder))
     wrong = [line for line in found if line]
     print("\n".join(wrong[:20]))
     print(f"{len(names)} time zones, {len(jobs) - len(names)} rules and other files, {sum(len(job[2]) for job in jobs)} dates: {len(wrong)} differ from GNU ar's")

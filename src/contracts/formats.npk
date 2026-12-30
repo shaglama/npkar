@@ -15,6 +15,7 @@ pub fixed string:HEADER_END = "`\n";
 // Names that no member has (doc 01 §7).
 pub fixed string:NAME_INDEX        = "/";
 pub fixed string:NAME_TABLE        = "//";
+pub fixed string:NAME_TABLE_OLD    = "ARFILENAMES/";  // what GNU ar called that once
 pub fixed string:NAME_INDEX_WIDE   = "/SYM64/";
 pub fixed string:NAME_EC_SYMBOLS   = "/<ECSYMBOLS>/";
 pub fixed string:NAME_HYBRID_MAP   = "/<HYBRIDMAP>/";

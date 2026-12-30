@@ -85,6 +85,9 @@ def quotes_in_a_file_of_words(t):
     t.file("words", "\t".join(word for word, _ in words))
     t.good("rc", "x.a", "@words")
     t.names("x.a", *[name for _, name in words])
+    # All white space parts words, and a backslash at the very end is nothing
+    t.file("words", "p\vx.a\f'a b'\r\"j\\k\"\nuv\\")
+    t.says("@words", out="xxx")
 
 
 @case()
@@ -127,6 +130,59 @@ def option_of_aix(t):
     t.is_archive("x.a", model.gnu([Member("a", b"a\n")]))
 
 
+@case(differs={"llvm": "knows only one form"})
+def dashes_around_the_letters(t):
+    """In front of the operation `--` does nothing. A dash among letters that have none in front is `--`, and what's behind it are words."""
+    t.file("x.a", model.gnu([Member("a", b"1")]))
+    for words in (("--", "t", "x.a"), ("--", "-t", "x.a"), ("-c", "--", "t", "x.a"), ("t-", "x.a"), ("t", "--", "x.a"), ("t", "x.a", "--", "a")):
+        t.says(*words, out="a\n")
+    t.file("-v", model.gnu([Member("b", b"2")]))
+    t.says("t-v", out="b\n")
+    t.refused("-t-", "x.a", code="CLI-003")
+
+
+@case(differs={"gnu": "takes the word as it stands"})
+def words_from_a_pipe(t):
+    """@FILE may be a pipe, as the shell makes it for <(...)."""
+    t.file("x.a", model.gnu([Member("a", b"1")]))
+    ran = t.command(["bash", "-c", '"$@" @<(echo x.a a)', "bash", *t.archiver, "t"])
+    same((ran.code, ran.out, ran.err), (0, b"a\n", b""), "how it ends")
+
+
+@case(differs={"gnu": "knows only the formats that it was built with", "llvm": "has no --target"})
+def target_of_another_machine(t):
+    """--target has no effect, whatever format it names: npkar reads objects of all machines anyhow."""
+    t.file("x.a", model.gnu([Member("a", b"1")]))
+    for name in ("elf64-x86-64", "elf64-littleaarch64", "elf32-tradbigmips"):
+        t.says("t", f"--target={name}", "x.a", out="a\n")
+
+
+@case(differs={"gnu": "has no --json-diag", "llvm": "has no --json-diag"})
+def report_with_all_parts(t):
+    """A message in the report has the member or the place that it's about, and control characters are written as JSON wants them. What's wrong with a
+    file of words gets into it too."""
+    t.file("x.a", model.gnu([Member("a", b"1")]))
+    ran = t.ar("--json-diag", "t", "x.a", "b\1\n")
+    same(json.loads(ran.err)["diagnostics"], [{"code": "NPKAR-ARC-005", "severity": "Warning", "message": "no member of this name", "file": "x.a", "member": "b\1\n"}], "one about a member")
+    t.file("y.a", model.gnu([Member("a", b"1")]) + b"x")
+    ran = t.ar("--json-diag", "t", "y.a")
+    same([d["offset"] for d in json.loads(ran.err)["diagnostics"]], [70], "the place of one about a header")
+    (t.path / "dir").mkdir()
+    ran = t.ar("--json-diag", "t", "x.a", "@dir")
+    same([d["code"] for d in json.loads(ran.err)["diagnostics"]], ["NPKAR-CLI-009"], "one about a file of words")
+
+
+@case(differs={"gnu": "has no --json-diag", "llvm": "has no --json-diag"})
+def report_that_has_no_place(t):
+    """A report that can't be written is an error of its own, and none is written over the archive."""
+    whole = model.gnu([Member("a", b"1")])
+    t.file("x.a", whole)
+    t.says("--json-diag=report", "t", "x.a", out="a\n")
+    t.refused("--json-diag=missing/report", "t", "x.a", about="missing/report", code="FILE-002")
+    t.refused("--json-diag=./x.a", "t", "x.a", about="x.a", code="FILE-002")
+    same(t.bytes("x.a"), whole, "the archive")
+
+
 @case(differs={"gnu": "has no --json-diag", "llvm": "has no --json-diag"})
 def messages_as_json(t):
     """--json-diag writes one report to standard error, and --json-diag=FILE to a file beside the text."""
@@ -147,6 +203,9 @@ def file_of_words_that_names_another(t):
     t.file("two", "b")
     t.good("rc", "x.a", "@one")
     t.names("x.a", "a", "b")
+    for i in range(20):
+        t.file(f"file{i}", f"@file{i + 1}" if i < 19 else "x.a b")
+    t.says("t", "@file0", out="b\n")
 
 
 @case()
@@ -185,6 +244,8 @@ def version_and_help(t):
     for words in (["--version"], ["V"], ["--help"], ["-h"]):
         ran = t.ar(*words)
         same((ran.code, ran.err, bool(ran.out)), (0, b"", True), f"how {words[0]} ends")
+    if t.which != "llvm":  # configure scripts look for this word
+        true(b"GNU ar" in t.ar("--version").out, "--version should have the words GNU ar in it")
 
 
 @case(differs={"gnu": "waits for a script, for ever"})

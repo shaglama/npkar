@@ -56,7 +56,7 @@ pub struct:GnuName = {
     int64:inside;        // PLACE of /ROW:PLACE: where the header is in the archive with this name, or 0
 };
 
-// The name that a field stands for. `field` is without the spaces at its end.
+// The name that a field stands for. `field` is without the spaces at its end. A name in it ends at a 0, if there's one.
 pub func:gnu_name = GnuName(Session->:s, NameId:field, Table:table) never fails {
     GnuName:x = GnuName{ name: field, in_table: false, slash: false, inside: 0i64 };
     string:t = raw name_text(s, field);
@@ -78,7 +78,10 @@ pub func:gnu_name = GnuName(Session->:s, NameId:field, Table:table) never fails 
         }
     }
     // A path from the root begins with a slash as well, but it has one behind it too.
-    if (ends) { x.name = raw name_part(s, field, 0i64, n - 1i64); }
+    int64:zero = 0i64;
+    while (zero < n && t.ptr[zero] != 0u8) decreases n - zero { zero = zero + 1i64; }
+    if (zero < n) { x.name = raw name_part(s, field, 0i64, zero); }
+    else if (ends) { x.name = raw name_part(s, field, 0i64, n - 1i64); }
     else if (t.ptr[0i64] == 47u8) { x.name = NO_NAME; }
     x.slash = ends;
     pass x;

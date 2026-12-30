@@ -1,4 +1,6 @@
 """Looking into an archive: t and p. Doc 02 §4."""
+import os
+
 import model
 from harness import OLD, case, same, true
 from model import Member
@@ -133,6 +135,25 @@ def archive_that_isnt_there(t):
     for operation in "tpx":
         t.refused(operation, "missing.a", about="missing.a", code="FILE-005")
     true(not t.there("missing.a"), "it shouldn't be made")
+
+
+@case()
+def archive_that_cant_be_read(t):
+    """An archive that may not be read is another error than one that isn't there."""
+    t.file("x.a", model.gnu([Member("a", b"1")]), mode=0)
+    if os.getuid():
+        t.refused("t", "x.a", about="x.a", code="FILE-001")
+
+
+@case()
+def limited_address_space(t):
+    """`ulimit -v` is no trouble as long as there's enough for the program itself."""
+    t.file("x.a", model.gnu([Member("a", b"1")]))
+    for kilobytes in (20_000, 40_000, 100_000, 150_000, 300_000, 1_060_000, 9_000_000):
+        ran = t.command(["bash", "-c", f'ulimit -v {kilobytes}; exec "$@"', "bash", *t.archiver, "t", "x.a"])
+        if ran.code != 0 and t.which == "llvm":
+            continue  # it takes more for itself
+        same((ran.code, ran.out), (0, b"a\n"), f"how it ends with {kilobytes} KB")
 
 
 @case()
