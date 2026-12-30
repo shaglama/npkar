@@ -31,6 +31,7 @@ LLVM_AR = os.path.join(os.environ.get("LLVM_BIN", "/usr/lib/llvm-20/bin"), "llvm
 AT_ONCE = 25  # jobs for one task of a worker
 NAMES = ["a", "b", "c", "d.o", "e.o", "exactly15bytes_", "exactly16bytes__", "a_name_with_more_than_15_bytes.o", "a_name_with_more_than_15_too", "x" * 200, "ü", "-dash"]
 FOLDERS = ["", "", "", "dir/", "other_folder/"]
+NOW = 1_750_000_000  # what's dated later was written by the archivers under test
 DATES = [1_000_000_000, 1_000_000_000, 1_100_000_000, 1, 1_700_000_000]
 
 
@@ -196,7 +197,7 @@ class Job:
 
 
 def seen(folder):
-    """All files, without the date that an index has of now."""
+    """All files, without the dates of now that some and their indexes have."""
     found = {}
     for path in sorted(folder.rglob("*")):
         if path.is_file() and not re.fullmatch(r"st\w{6}", path.name):  # which a script of GNU ar leaves behind
@@ -204,9 +205,9 @@ def seen(folder):
             path.chmod(0o600)
             data = path.read_bytes()
             path.chmod(stat.st_mode)
-            if path.name == "x.a" and data[8:24].rstrip() in (b"/", b"/SYM64/") and data[24:36].strip() != b"0":
+            if data[:8] in (b"!<arch>\n", b"!<thin>\n") and data[8:24].rstrip() in (b"/", b"/SYM64/") and data[24:36].strip() != b"0":
                 data = data[:24] + b"(now)       " + data[36:]
-            found[str(path.relative_to(folder))] = (stat.st_mode, int(stat.st_mtime) if path.parent.name != "out" and path.name != "x.a" else None, data)
+            found[str(path.relative_to(folder))] = (stat.st_mode, int(stat.st_mtime) if stat.st_mtime < NOW else None, data)
     return found
 
 
