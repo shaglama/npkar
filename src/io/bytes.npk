@@ -1,0 +1,68 @@
+// Numbers and texts among bytes that come from a file (PORT-03, plan doc 00 §5, WP-02).
+//
+// Each function checks its range once and stops with OutOfBounds. Whoever reads a file checks
+// before that the range is there, since a damaged file is no reason to stop.
+//
+// Numbers of up to 32 bits are never negative. One of 64 bits that's 2^63 or more comes out
+// negative, so a test for the lowest number that makes sense finds it too.
+
+mod:bytes;
+
+func:in_range = NIL(int64:len, int64:at, int64:n) never fails {
+    if (at < 0i64 || n > len || at > len - n) { !!! OutOfBounds; }
+    pass NIL;
+};
+
+pub func:u8_at = int64(uint8[]:b, int64:at) never fails { pass b[at] => int64; };
+
+pub func:u16_at = int64(uint8[]:b, int64:at, bool:big) never fails {
+    drop in_range(b.len, at, 2i64);
+    int64:first = b[at] => int64;
+    int64:second = b[at + 1i64] => int64;
+    pass is (big) : (first << 8i64) | second : (second << 8i64) | first;
+};
+
+pub func:u32_at = int64(uint8[]:b, int64:at, bool:big) never fails {
+    drop in_range(b.len, at, 4i64);
+    wild uint32->:p = (@b[at]) =>! wild uint32->;   // x86-64 reads from any address
+    int64:n = (<-p) => int64;
+    if (!big) { pass n; }
+    pass ((n & 0FFhexi64) << 24i64) | ((n & 0FF00hexi64) << 8i64) | ((n >> 8i64) & 0FF00hexi64) | (n >> 24i64);
+};
+
+pub func:u64_at = int64(uint8[]:b, int64:at, bool:big) never fails {
+    drop in_range(b.len, at, 8i64);
+    int64:first = raw u32_at(b, at, big);
+    int64:second = raw u32_at(b, at + 4i64, big);
+    uint64:high = (is (big) : first : second) =>! uint64;
+    uint64:low = (is (big) : second : first) =>! uint64;
+    pass ((high << 32u64) | low) =>! int64;
+};
+
+// Where the first 0 is from `at` on, before `until`; or `until` if there's none.
+pub func:zero_from = int64(uint8[]:b, int64:at, int64:until) never fails {
+    drop in_range(b.len, at, until - at);
+    int64:i = at;
+    while (i < until) decreases until - i {
+        if (b[i] == 0u8) { pass i; }
+        i = i + 1i64;
+    }
+    pass until;
+};
+
+// Whether the text stands at `at`. If there isn't enough behind that, it doesn't.
+pub func:has_text = bool(uint8[]:b, int64:at, string:text) never fails {
+    if (at < 0i64 || text.len > b.len || at > b.len - text.len) { pass false; }
+    for (int64:i in 0i64...text.len) {
+        if (b[at + i] != text.ptr[i]) { pass false; }
+    }
+    pass true;
+};
+
+pub func:same_text = bool(string:a, string:b) never fails {
+    if (a.len != b.len) { pass false; }
+    for (int64:i in 0i64...a.len) {
+        if (a.ptr[i] != b.ptr[i]) { pass false; }
+    }
+    pass true;
+};

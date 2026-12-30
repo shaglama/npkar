@@ -1,0 +1,187 @@
+// Tries src/io (gate AT-06, plan doc 05 §4). The words on the command line are jobs, and each gives a
+// line. tests/units/run.py makes up the jobs and knows the answers.
+//
+//   real PATH           where it really leads, or `error N`
+//   way DIR FILE        the way from one to the other, with links followed in both
+//   dir PATH            its directory
+//   last PATH           its last part
+//   in DIR NAME         the path of NAME in DIR
+//   number HEX SIZE     the first SIZE bytes as a number, lowest byte first and highest byte first
+//   write N WIDTH       N in base 10 in so many places, and if it isn't negative in 16 and 8
+//   words N             what the error N is called
+//   facts PATH          mode, links, owner, group, size, date and nanoseconds
+//   load PATH AT LEN    the bytes there, or `error N`
+//   both PATH AT LEN AT LEN   loads the one and then the other from a file that stays open
+//   twice PATH AT LEN   loads, waits for a byte on standard input, and loads the last byte and asks
+//                       whether the file is still the same
+//   again PATH          opens and closes, waits for a byte, and opens again
+
+mod:try_io;
+
+use "../../src/contracts/handles.npk".*;
+use "../../src/contracts/rows.npk".*;
+use "../../src/contracts/session.npk".*;
+use "../../src/io/region.npk".*;
+use "../../src/io/bytes.npk".*;
+use "../../src/io/calls.npk".*;
+use "../../src/io/names.npk".*;
+use "../../src/io/source.npk".*;
+use "../../src/io/text.npk".*;
+use "../../src/io/paths.npk".*;
+
+func:number_in = int64(string:t) never fails {
+    int64:n = 0i64;
+    bool:minus = t.len > 0i64 && t.ptr[0i64] == 45u8;
+    for (int64:i in (is (minus) : 1i64 : 0i64)...t.len) { n = (n * 10i64) - ((t.ptr[i] - 48u8) => int64); }
+    pass is (minus) : n : 0i64 - n;
+};
+
+func:hex_digit = int64(uint8:c) never fails { pass is (c <= 57u8) : (c - 48u8) => int64 : (c - 87u8) => int64; };
+
+func:say_error = NIL(Out->:o, int64:fault) never fails {
+    drop put(o, "error ");
+    drop put_number(o, fault, 0i64);
+    pass NIL;
+};
+
+func:say_loaded = NIL(Session->:s, Out->:o, Loaded:l, int64:len) never fails {
+    if (l.fault != 0i64) { pass raw say_error(o, l.fault); }
+    uint8[]:b = raw src_window(s);
+    for (int64:i in 0i64...len) {
+        if (b[l.at + i] < 16u8) { drop put(o, "0"); }
+        drop put_hex(o, b[l.at + i] => int64);
+    }
+    pass NIL;
+};
+
+func:wait = NIL(Out->:o) never fails {
+    drop put(o, "ready\n");
+    drop out_flush(o);
+    uint8[1]:one = [0u8];
+    discard(raw read_on(0i64, one[0i64...1i64]));
+    pass NIL;
+};
+
+func:do_job = int64(Session->:s, Out->:o, cstring[]:argv, int64:at) never fails {
+    string:job = string_from_bytes(argv[at].ptr, argv[at].len);
+    string:a = string_from_bytes(argv[at + 1i64].ptr, argv[at + 1i64].len);
+    string:b = is (at + 2i64 < argv.len) : string_from_bytes(argv[at + 2i64].ptr, argv[at + 2i64].len) : "";
+    if (raw same_text(job, "real")) {
+        RealPath:r = raw real_path(a);
+        if (r.fault != 0i64) { drop say_error(o, r.fault); } else { drop put(o, r.path); }
+        pass 2i64;
+    }
+    if (raw same_text(job, "way")) {
+        RealPath:from = raw real_path(a);
+        RealPath:to = raw real_path(b);
+        drop put(o, raw way_from(from.path, to.path));
+        pass 3i64;
+    }
+    if (raw same_text(job, "dir")) { drop put(o, raw dir_of(a)); pass 2i64; }
+    if (raw same_text(job, "last")) {
+        NameId:whole = raw name_add(s, a);
+        drop put(o, raw name_text(s, raw last_part(s, whole)));
+        pass 2i64;
+    }
+    if (raw same_text(job, "in")) { drop put(o, raw path_in(a, b)); pass 3i64; }
+    if (raw same_text(job, "number")) {
+        uint8[8]:n = [];
+        for (int64:i in 0i64...(a.len / 2i64)) { n[i] = (((raw hex_digit(a.ptr[2i64 * i])) << 4i64) | (raw hex_digit(a.ptr[(2i64 * i) + 1i64]))) =>! uint8; }
+        uint8[]:v = n[0i64...8i64];
+        int64:size = raw number_in(b);
+        for (int64:k in 0i64...2i64) {
+            bool:big = k == 1i64;
+            int64:value = raw u8_at(v, 0i64);
+            if (size == 2i64) { value = raw u16_at(v, 0i64, big); }
+            if (size == 4i64) { value = raw u32_at(v, 0i64, big); }
+            if (size == 8i64) { value = raw u64_at(v, 0i64, big); }
+            if (big) { drop put(o, " "); }
+            drop put_number(o, value, 0i64);
+        }
+        pass 3i64;
+    }
+    if (raw same_text(job, "write")) {
+        int64:n = raw number_in(a);
+        drop put_number(o, n, raw number_in(b));
+        if (n >= 0i64) {
+            drop put(o, "|");
+            drop put_hex(o, n);
+            drop put(o, "|");
+            drop put_octal(o, n);
+        }
+        pass 3i64;
+    }
+    if (raw same_text(job, "words")) { drop put(o, raw error_words(raw number_in(a))); pass 2i64; }
+    if (raw same_text(job, "facts")) {
+        Facts:f = raw facts_of(a);
+        if (f.fault != 0i64) { drop say_error(o, f.fault); pass 2i64; }
+        int64[7]:all = [f.mode, f.links, f.owner, f.group, f.size, f.date, f.nanoseconds];
+        for (int64:i in 0i64...7i64) { drop put_number(o, all[i], 0i64); drop put(o, " "); }
+        pass 2i64;
+    }
+
+    SourceId:src = raw src_add(s, raw name_add(s, a));
+    int64:fault = raw src_open(s, src);
+    if (fault != 0i64) { drop say_error(o, fault); pass is (raw same_text(job, "again")) : 2i64 : 4i64; }
+    if (raw same_text(job, "again")) {
+        drop src_close(s, src);
+        drop wait(o);
+        drop say_error(o, raw src_open(s, src));
+        drop src_close(s, src);
+        pass 2i64;
+    }
+    string:c = string_from_bytes(argv[at + 3i64].ptr, argv[at + 3i64].len);
+    int64:len = raw number_in(c);
+    drop say_loaded(s, o, raw src_load(s, src, raw number_in(b), len), len);
+    if (raw same_text(job, "both")) {
+        string:d = string_from_bytes(argv[at + 4i64].ptr, argv[at + 4i64].len);
+        string:e = string_from_bytes(argv[at + 5i64].ptr, argv[at + 5i64].len);
+        len = raw number_in(e);
+        drop put(o, " ");
+        drop say_loaded(s, o, raw src_load(s, src, raw number_in(d), len), len);
+        drop src_close(s, src);
+        pass 6i64;
+    }
+    if (raw same_text(job, "twice")) {
+        drop wait(o);
+        drop say_loaded(s, o, raw src_load(s, src, s.sources[src.i - 1i64].size - 1i64, 1i64), 1i64);
+        drop put(o, " ");
+        drop say_error(o, raw src_unchanged(s, src));
+    }
+    drop src_close(s, src);
+    pass 4i64;
+};
+
+func:main = int32(cstring[]:argv) {
+    Session:s = raw session_init();
+    Out:o = raw out_new(1i64);
+    int64:at = 1i64;
+    while (at < argv.len) decreases argv.len - at {
+        at = at + (raw do_job(@s, @o, argv, at));
+        drop put(@o, "\n");
+    }
+    drop out_flush(@o);
+    exit is (o.fault == 0i64) : 0i32 : 2i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (RequiresViolated)  { exit 91i32; },
+        (EnsuresViolated)   { exit 92i32; },
+        (LimitViolated)     { exit 93i32; },
+        (DecreasesViolated) { exit 94i32; },
+        (IntOverflow)       { exit 95i32; },
+        (OutOfBounds)       { exit 96i32; },
+        (ShiftRange)        { exit 97i32; },
+        (DivByZero)         { exit 97i32; },
+        (DivOverflow)       { exit 97i32; },
+        (HeapOom)           { exit 98i32; },
+        (HeapBadRequest)    { exit 98i32; },
+        (WildLeak)          { exit 98i32; },
+        (Unreachable)       { exit 98i32; },
+        (StackExhausted)    { exit 98i32; },
+        (MachineFault)      { exit 98i32; },
+        (*)                 { exit 99i32; }
+    }
+    exit 99i32;
+};

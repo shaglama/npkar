@@ -1,0 +1,147 @@
+// Memory that grows without moving, and copying within it (plan doc 00 §3, §5, WP-02).
+//
+// A region is address space that's reserved in one piece and gets memory as it's needed. So what
+// stands in it keeps its address, and a view of it holds while more is added. Names, buffers and
+// output live in such regions.
+//
+// Numbers become pointers here and nowhere else. Every function checks its range once and stops
+// with OutOfBounds, the way an index does.
+//
+// Taken from npkld (src/io/region.npk at a801a2d) and cut down to what npkar needs.
+
+mod:region;
+
+use "../../.nitpick/lib/nsys.npk".*;
+
+pub fixed int64:PAGE = 4096i64;
+fixed int64:STEP = 1048576i64;             // a region gets at least so much at a time
+
+#[derive(Copy)]
+pub struct:Region = {
+    int64:base;      // address of byte 0, or 0 if nothing could be reserved
+    int64:cap;       // address space reserved
+    int64:mapped;    // end of the part with memory, a multiple of the page size
+    int64:used;      // end of the part in use
+};
+
+func:page_up = int64(int64:n) pure never fails { pass (n + (PAGE - 1i64)) & (~(PAGE - 1i64)); };
+
+func:map_at = bool(int64:addr, int64:len, prot:pr, mflags:fl, int64->:out) never fails {
+    Result<int64>:r = sys(raw SYS_MMAP(), addr, len, pr => int32, fl => int32, 0i64 - 1i64, 0i64);
+    if (r.is_error) { pass false; }
+    (<-out) = r.value;
+    pass true;
+};
+
+// Reserves address space, at most `cap` bytes. If there's a limit (`ulimit -v`), it's less.
+pub func:region_reserve = Region(int64:cap) never fails requires cap >= PAGE {
+    int64:room = raw page_up(cap);
+    int64:at = 0i64;
+    while (room >= STEP) decreases room {
+        if (raw map_at(0i64, room, PROT_NONE, (MAP_PRIVATE | MAP_ANONYMOUS) | MAP_NORESERVE, @at)) {
+            pass Region{ base: at, cap: room, mapped: 0i64, used: 0i64 };
+        }
+        room = raw page_up(room / 2i64);
+    }
+    !!! HeapOom;
+};
+
+pub func:region_view = uint8[](Region:r) never fails { pass #wild_slice<uint8>(#wild_ptr<uint8>(r.base), r.used); };
+
+// Makes room for `n` more bytes and returns where they begin. They're 0, unless the region was cut
+// back before. If there's no memory, the program ends.
+pub func:region_room = int64(Region->:r, int64:n) never fails requires n >= 0i64 {
+    int64:at = r.used;
+    if (n > r.cap - at) { !!! HeapOom; }
+    if (at + n > r.mapped) {
+        int64:more = raw page_up((at + n) - r.mapped);
+        if (more < STEP) { more = STEP; }
+        if (more < r.mapped / 2i64) { more = raw page_up(r.mapped / 2i64); }
+        if (more > r.cap - r.mapped) { more = r.cap - r.mapped; }
+        int64:got = 0i64;
+        if (!(raw map_at(r.base + r.mapped, more, PROT_READ | PROT_WRITE, (MAP_PRIVATE | MAP_ANONYMOUS) | MAP_FIXED, @got))) {
+            !!! HeapOom;
+        }
+        r.mapped = r.mapped + more;
+    }
+    r.used = at + n;
+    pass at;
+};
+
+// Gives up what's behind `until`. The memory stays, for what comes next.
+pub func:region_cut = NIL(Region->:r, int64:until) never fails requires until >= 0i64 {
+    if (until > r.used) { !!! OutOfBounds; }
+    r.used = until;
+    pass NIL;
+};
+
+// --- copying ---------------------------------------------------------------------------------
+
+func:check_range = NIL(int64:len, int64:at, int64:n) never fails {
+    if (at < 0i64 || n < 0i64 || n > len || at > len - n) { !!! OutOfBounds; }
+    pass NIL;
+};
+
+// The runtime's memcpy moves single bytes. This moves 8 at a time, and four times in a round, since
+// LLVM would turn a plain loop back into a call of memcpy.
+func:copy_words = NIL(wild uint64->:to, wild uint64->:from, int64:words) never fails {
+    int64:k = 0i64;
+    while (k < words) decreases words - k {
+        uint64:a = from[k];
+        uint64:b = from[k + 1i64];
+        uint64:c = from[k + 2i64];
+        uint64:d = from[k + 3i64];
+        to[k] = a;
+        to[k + 1i64] = b;
+        to[k + 2i64] = c;
+        to[k + 3i64] = d;
+        k = k + 4i64;
+    }
+    pass NIL;
+};
+
+func:copy_rest = NIL(wild uint8->:to, wild uint8->:from, int64:at, int64:n) never fails {
+    int64:j = at;
+    while (j < n) decreases n - j {
+        to[j] = from[j];
+        j = j + 1i64;
+    }
+    pass NIL;
+};
+
+func:copy_block = NIL(wild uint8->:to, wild uint8->:from, int64:n) never fails {
+    int64:words = (n / 32i64) * 4i64;
+    drop copy_words(to =>! wild uint64->, from =>! wild uint64->, words);
+    drop copy_rest(to, from, words * 8i64, n);
+    pass NIL;
+};
+
+// Copies `n` bytes of `from` at `from_at` to `to` at `to_at`. They mustn't overlap.
+pub func:bytes_copy = NIL(uint8[]:to, int64:to_at, uint8[]:from, int64:from_at, int64:n) never fails {
+    drop check_range(to.len, to_at, n);
+    drop check_range(from.len, from_at, n);
+    if (n > 0i64) { drop copy_block((@to[to_at]) =>! wild uint8->, (@from[from_at]) =>! wild uint8->, n); }
+    pass NIL;
+};
+
+// The same with all bytes of a text.
+pub func:bytes_put = NIL(uint8[]:to, int64:to_at, string:text) never fails {
+    drop check_range(to.len, to_at, text.len);
+    for (int64:i in 0i64...text.len) { to[to_at + i] = text.ptr[i]; }
+    pass NIL;
+};
+
+// `n` bytes of a region as a text, without a copy. It holds as long as nobody writes over them.
+pub func:region_text = string(Region:r, int64:at, int64:n) never fails {
+    drop check_range(r.used, at, n);
+    if (n == 0i64) { pass ""; }
+    pass string_from_bytes(#wild_ptr<uint8>(r.base + at), n);
+};
+
+// `n` bytes as a text of its own.
+pub func:text_of = string(uint8[]:b, int64:at, int64:n) never fails {
+    drop check_range(b.len, at, n);
+    if (n == 0i64) { pass ""; }
+    wild uint8->:p = (@b[at]) =>! wild uint8->;
+    pass string_concat(string_from_bytes(p, n), "");
+};

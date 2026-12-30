@@ -54,6 +54,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `cases-llvm` | AT-03 | The same for `llvm-ar`. |
 | `self-test` | AT-03 | The cases find six archivers that do something wrong. |
 | `plan` | AT-04 | The plan, the cases, the scripts and all documents agree with each other. |
+| `units` | AT-06 | The parts of npkar that can be called alone do what Python works out: paths through links, numbers of either byte order, files that are cut short or changed while they're read, output that nobody takes. |
 | `contracts` | AT-05 | The arithmetic in `src/contracts` holds at its limits. Its constants are those of the system's `ar.h` and `elf.h`, and its messages those of the plan. |
 
 ## The cases
@@ -104,6 +105,7 @@ Every pull request goes through the gates on one of GitHub's machines, and so do
 ## When something fails
 
 - The table names the gate, and the end of what it printed stands below. A case prints all commands that it ran, with their output.
+- `python3 tests/units/run.py` prints each job that went wrong. `scripts/build.sh tests/units/try_io.npk build/try_io` builds the driver, whose head says which jobs it takes.
 - `python3 tests/cases/run.py --tool gnu --keep NAME` leaves the directory of the case and prints where it is.
 - `NPKAR=PROGRAM python3 tests/cases/run.py` tries any other archiver in npkar's place.
 - If a case fails with a reference tool on another machine only, look at the version first, then at the file system and at who runs it: some cases need a user who isn't root.

@@ -140,7 +140,7 @@ PLANTED = [
 
 
 def self_test():
-    names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "src/contracts", "tests/contracts", "tests/tools.toml", "scripts", RULES, SCHEMA],
+    names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "src", "tests/contracts", "tests/tools.toml", "scripts", RULES, SCHEMA],
                            cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
 
     def one(planted):

@@ -29,6 +29,8 @@ The language: `.nitpick/meta/specs/`, and the [guides](https://github.com/altern
 - Every `while` has `decreases` or `unbounded`; with the latter, a comment says why it ends.
 - Numbers trap when they overflow. Check a length from a file against what's left (`len > end - at`) before you add to it.
 - `failsafe` names every error that can reach it. The compiler lists what's missing.
+- `error`, `end`, `with` and other keywords can't be names, not even of a field: `.nitpick/meta/specs/LEXICAL_REFERENCE.md` has them all. `"\xC7"` is a letter of two bytes, not a byte.
+- A file's module is called like the file. A view into a `List` dies when the list grows; `io/region.npk` doesn't move.
 - `scripts/build.sh` is the only build; `npkg` can't build a project outside Nitpick's own tree.
 
 ## Code and text

@@ -25,6 +25,7 @@ gates=(
     "cases-gnu|python3 tests/cases/run.py --tool gnu|AT-03: what the cases say of GNU ar is so"
     "cases-llvm|python3 tests/cases/run.py --tool llvm|AT-03: what they say of llvm-ar is so"
     "contracts|python3 tests/contracts/check.py --self-test|AT-05: the constants and messages are those of the plan"
+    "units|python3 tests/units/run.py --self-test|AT-06: the parts that can be called alone"
     "seed|tests/at01_seed.sh|AT-01: the compiler makes a program that works"
     "nikos|python3 tests/at02_nikos.py --self-test|AT-02: no number stops the arithmetic of the formats"
     "plan|python3 tests/check_plan.py --self-test|AT-04: plan, cases, scripts and documents agree"

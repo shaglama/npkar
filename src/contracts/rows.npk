@@ -75,7 +75,7 @@ pub struct:Place = {
     int64:contents;
 };
 
-// A name: where its bytes are in Session.name_bytes.
+// A name: where its bytes are in Session.name_bytes, where they never move.
 #[derive(Copy)]
 pub struct:NameRow = {
     int64:at;

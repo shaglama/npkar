@@ -1,0 +1,130 @@
+// Files that are read (PORT-03, plan doc 00 §5, WP-02).
+//
+// A Source is a row of Session.sources. It's opened when something of it is wanted and closed again,
+// so that 100,000 members don't take as many descriptors. What it was when it was opened first stays in its
+// row. If it's another file the next time, or was written to, that's an error, since an index would be about
+// something else than the contents.
+//
+// Bytes are read into a window that all sources share. A file that somebody cuts short gives an error here;
+// if it were mapped into memory, that would end the program with a signal.
+
+mod:source;
+
+use "../contracts/handles.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "./bytes.npk".*;
+use "./calls.npk".*;
+use "./names.npk".*;
+use "./region.npk".*;
+
+// What can go wrong beside the kernel's errors, which are positive.
+pub fixed int64:SRC_CHANGED   = -1i64;     // it's not what it was
+pub fixed int64:SRC_TOO_SHORT = -2i64;     // it ends before the end of what's wanted
+
+fixed int64:AHEAD = 65536i64;              // so much is read at once if there is so much
+
+func:no_stamp = Stamp() never fails {
+    pass Stamp{ device: 0i64, inode: 0i64, size: 0i64, date: 0i64, nanoseconds: 0i64 };
+};
+
+func:stamp_of = Stamp(Facts:f) never fails {
+    pass Stamp{ device: f.device, inode: f.inode, size: f.size, date: f.date, nanoseconds: f.nanoseconds };
+};
+
+func:same_stamp = bool(Stamp:a, Stamp:b) never fails {
+    pass a.device == b.device && a.inode == b.inode && a.size == b.size && a.date == b.date && a.nanoseconds == b.nanoseconds;
+};
+
+// A row for a file, which isn't looked at yet.
+pub func:src_add = SourceId(Session->:s, NameId:path) never fails {
+    drop list_push(@s.sources, Source{
+        path: path, file: 0i64 - 1i64, size: 0i64, date: 0i64, owner: 0i64, group: 0i64, mode: 0i64, stamp: raw no_stamp()
+    });
+    pass SourceId{ i: s.sources.count };
+};
+
+pub func:src_close = NIL(Session->:s, SourceId:id) never fails {
+    int64:file = s.sources[id.i - 1i64].file;
+    if (file < 0i64) { pass NIL; }
+    s.sources[id.i - 1i64].file = 0i64 - 1i64;
+    discard(raw close_file(file)); // nothing was written, so nothing can be lost
+    if (s.window.source.i == id.i) { s.window.source = NO_SOURCE; }
+    pass NIL;
+};
+
+// Opens a source, if it isn't open. 0 if that's done. The first time, its row gets what the kernel
+// knows of it; later that has to be the same.
+pub func:src_open = int64(Session->:s, SourceId:id) never fails {
+    Source:src = s.sources[id.i - 1i64];
+    if (src.file >= 0i64) { pass 0i64; }
+    Answer:a = raw open_to_read(raw name_text(s, src.path));
+    if (a.fault != 0i64) { pass a.fault; }
+    Facts:f = raw facts_of_file(a.value);
+    Stamp:now = raw stamp_of(f);
+    bool:first = src.stamp.inode == 0i64 && src.stamp.device == 0i64;
+    if (f.fault != 0i64 || !(first || raw same_stamp(now, src.stamp))) {
+        discard(raw close_file(a.value));
+        pass is (f.fault != 0i64) : f.fault : SRC_CHANGED;
+    }
+    src.file = a.value;
+    src.size = f.size;
+    src.date = f.date;
+    src.owner = f.owner;
+    src.group = f.group;
+    src.mode = f.mode;
+    src.stamp = now;
+    s.sources[id.i - 1i64] = src;
+    pass 0i64;
+};
+
+// 0 if an open source is still what it was: to be asked behind the last read.
+pub func:src_unchanged = int64(Session->:s, SourceId:id) never fails {
+    Source:src = s.sources[id.i - 1i64];
+    Facts:f = raw facts_of_file(src.file);
+    if (f.fault != 0i64) { pass f.fault; }
+    pass is (raw same_stamp(raw stamp_of(f), src.stamp)) : 0i64 : SRC_CHANGED;
+};
+
+// Whether the `len` bytes at `at` are in the file, as far as its size tells.
+pub func:src_has = bool(Session->:s, SourceId:id, int64:at, int64:len) never fails {
+    int64:size = s.sources[id.i - 1i64].size;
+    pass at >= 0i64 && len >= 0i64 && len <= size && at <= size - len;
+};
+
+#[derive(Copy)]
+pub struct:Loaded = {
+    int64:at;            // where the first byte is in src_window
+    int64:fault;         // 0 if all are there
+};
+
+// What `src_load` has read. The next call of that can change it.
+pub func:src_window = uint8[](Session->:s) never fails { pass raw region_view(s.window.mem); };
+
+// Has the `len` bytes at `at` of an open source in the window.
+pub func:src_load = Loaded(Session->:s, SourceId:id, int64:at, int64:len) never fails {
+    if (!(raw src_has(s, id, at, len))) { pass Loaded{ at: 0i64, fault: SRC_TOO_SHORT }; }
+    int64:have = s.window.mem.used;
+    if (s.window.source.i == id.i && at >= s.window.from && len <= have && at - s.window.from <= have - len) {
+        pass Loaded{ at: at - s.window.from, fault: 0i64 };
+    }
+    Source:src = s.sources[id.i - 1i64];
+    int64:want = is (len > AHEAD) : len : AHEAD;
+    if (want > src.size - at) { want = src.size - at; }
+    s.window.source = NO_SOURCE;
+    drop region_cut(@s.window.mem, 0i64);
+    discard(raw region_room(@s.window.mem, want));
+    uint8[]:room = raw region_view(s.window.mem);
+    int64:got = 0i64;
+    while (got < want) decreases want - got {
+        Answer:a = raw read_at(src.file, room[got...want], at + got);
+        if (a.fault != 0i64) { pass Loaded{ at: 0i64, fault: a.fault }; }
+        if (a.value <= 0i64) { break; }
+        got = got + a.value;
+    }
+    if (got < len) { pass Loaded{ at: 0i64, fault: SRC_TOO_SHORT }; }
+    drop region_cut(@s.window.mem, got);
+    s.window.source = id;
+    s.window.from = at;
+    pass Loaded{ at: 0i64, fault: 0i64 };
+};

@@ -1,0 +1,76 @@
+// All names of a run: of files, members and symbols (plan doc 00 §3, WP-02).
+//
+// A name is any row of bytes. Its text is a view into Session.name_bytes, whose bytes never move,
+// so it holds until the end. Two equal names may have two numbers: nothing here looks for that.
+
+mod:names;
+
+use "../contracts/handles.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "./region.npk".*;
+use "./bytes.npk".*;
+
+func:new_row = NameId(Session->:s, int64:at, int64:len) never fails {
+    drop list_push(@s.names, NameRow{ at: at, len: len });
+    pass NameId{ i: s.names.count };
+};
+
+pub func:name_add = NameId(Session->:s, string:text) never fails {
+    int64:at = raw region_room(@s.name_bytes, text.len);
+    drop bytes_put(raw region_view(s.name_bytes), at, text);
+    pass raw new_row(s, at, text.len);
+};
+
+// A name whose bytes stand among others, as in a file's window.
+pub func:name_add_bytes = NameId(Session->:s, uint8[]:b, int64:at, int64:len) never fails {
+    int64:to = raw region_room(@s.name_bytes, len);
+    drop bytes_copy(raw region_view(s.name_bytes), to, b, at, len);
+    pass raw new_row(s, to, len);
+};
+
+// The text of a name. NO_NAME is empty.
+pub func:name_text = string(Session->:s, NameId:id) never fails {
+    if (id.i == 0i64) { pass ""; }
+    NameRow:r = s.names[id.i - 1i64];
+    pass raw region_text(s.name_bytes, r.at, r.len);
+};
+
+pub func:name_len = int64(Session->:s, NameId:id) never fails {
+    if (id.i == 0i64) { pass 0i64; }
+    pass s.names[id.i - 1i64].len;
+};
+
+// A part of a name as one of its own, without a copy.
+pub func:name_part = NameId(Session->:s, NameId:id, int64:from, int64:len) never fails {
+    NameRow:r = s.names[id.i - 1i64];
+    if (from < 0i64 || len < 0i64 || len > r.len || from > r.len - len) { !!! OutOfBounds; }
+    pass raw new_row(s, r.at + from, len);
+};
+
+pub func:same_name = bool(Session->:s, NameId:a, NameId:b) never fails {
+    pass a.i == b.i || raw same_text(raw name_text(s, a), raw name_text(s, b));
+};
+
+// Where the last part of a path begins: behind its last slash.
+pub func:last_part_at = int64(string:path) never fails {
+    int64:i = path.len;
+    while (i > 0i64) decreases i {
+        if (path.ptr[i - 1i64] == 47u8) { pass i; }
+        i = i - 1i64;
+    }
+    pass 0i64;
+};
+
+// A path's last part. If there's no slash, that's the name itself.
+pub func:last_part = NameId(Session->:s, NameId:id) never fails {
+    int64:at = raw last_part_at(raw name_text(s, id));
+    if (at == 0i64) { pass id; }
+    pass raw name_part(s, id, at, (raw name_len(s, id)) - at);
+};
+
+// The first 15 bytes, for f.
+pub func:cut_name = NameId(Session->:s, NameId:id, int64:most) never fails {
+    if ((raw name_len(s, id)) <= most) { pass id; }
+    pass raw name_part(s, id, 0i64, most);
+};

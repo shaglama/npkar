@@ -1,0 +1,112 @@
+// Paths: their parts, where they really lead, and the way from one place to another (plan doc 01 §5,
+// doc 02 §6, WP-02).
+
+mod:paths;
+
+use "../../.nitpick/lib/nsys.npk".*;
+use "./bytes.npk".*;
+use "./calls.npk".*;
+use "./names.npk".*;
+use "./region.npk".*;
+
+fixed int64:MOST_LINKS = 40i64;    // as many as the kernel follows
+fixed int64:PATH_ROOM  = 4096i64;  // a link can't lead to more than that
+
+func:part = string(string:t, int64:from, int64:to) never fails { pass string_slice(t, from, to) ?| ""; };
+
+// The directory of a path, without a slash at its end: "." if there's none, "/" for the root.
+pub func:dir_of = string(string:path) never fails {
+    int64:until = raw last_part_at(path);
+    if (until == 0i64) { pass "."; }
+    while (until > 1i64 && path.ptr[until - 1i64] == 47u8) decreases until { until = until - 1i64; }
+    pass raw part(path, 0i64, until);
+};
+
+// The path of `name` in a directory. What's in "." needs none, and a path from the root stays.
+pub func:path_in = string(string:dir, string:name) never fails {
+    if (name.len > 0i64 && name.ptr[0i64] == 47u8) { pass string_concat(name, ""); }
+    if (dir.len == 0i64 || raw same_text(dir, ".")) { pass string_concat(name, ""); }
+    if (dir.ptr[dir.len - 1i64] == 47u8) { pass string_concat(dir, name); }
+    pass string_concat(dir, string_concat("/", name));
+};
+
+#[derive(Copy)]
+struct:Part = { int64:from; int64:to; };
+
+// The part of a path that begins at `at` or behind it. If there's none, it's empty.
+func:next_part = Part(string:path, int64:at) never fails {
+    int64:from = at;
+    while (from < path.len && path.ptr[from] == 47u8) decreases path.len - from { from = from + 1i64; }
+    int64:to = from;
+    while (to < path.len && path.ptr[to] != 47u8) decreases path.len - to { to = to + 1i64; }
+    pass Part{ from: from, to: to };
+};
+
+pub struct:RealPath = {
+    int64:fault;         // 0, or why there's none
+    string:path;
+};
+
+// Where a path really leads: from the root, with every symbolic link followed, and without "." and
+// "..". What isn't there stays as it is. ELOOP if there are too many links.
+pub func:real_path = RealPath(string:path) never fails {
+    string:left = string_concat(path, "");
+    if (path.len == 0i64 || path.ptr[0i64] != 47u8) {
+        Result<string>:here = sys_cwd();
+        if (here.is_error) { pass RealPath{ fault: ENOENT, path: "" }; }
+        left = string_concat(here.value, string_concat("/", path));
+    }
+    string:done = "";          // what's settled: "" is the root, and else there's no slash at the end
+    int64:links = 0i64;
+    uint8[4096]:room = [];
+    int64:at = 0i64;
+    // every trip takes a part of `left` away, and a link can put parts in 40 times at most
+    while (true) unbounded {
+        Part:p = raw next_part(left, at);
+        if (p.from == p.to) { break; }
+        at = p.to;
+        string:name = raw part(left, p.from, p.to);
+        if (raw same_text(name, ".")) { continue; }
+        if (raw same_text(name, "..")) {
+            int64:up = raw last_part_at(done);
+            done = is (up == 0i64) : "" : raw part(done, 0i64, up - 1i64);
+            continue;
+        }
+        string:here = string_concat(done, string_concat("/", name));
+        Answer:a = raw read_link(here, room[0i64...PATH_ROOM]);
+        if (a.fault != 0i64) { done = move(here); continue; }
+        links = links + 1i64;
+        if (links > MOST_LINKS) { pass RealPath{ fault: ELOOP, path: "" }; }
+        string:to = raw text_of(room[0i64...PATH_ROOM], 0i64, a.value);
+        if (to.len > 0i64 && to.ptr[0i64] == 47u8) { done = ""; }
+        left = string_concat(to, raw part(left, at, left.len));
+        at = 0i64;
+    }
+    pass RealPath{ fault: 0i64, path: is (done.len == 0i64) : "/" : move(done) };
+};
+
+// The way from a directory to a file, both as real_path gives them: a ".." for each directory of the first
+// that the second isn't in, and then what's left of the second.
+pub func:way_from = string(string:dir, string:file) never fails {
+    int64:a = 0i64;
+    int64:b = 0i64;
+    while (true) unbounded { // each trip goes on by a part in both
+        Part:p = raw next_part(dir, a);
+        Part:q = raw next_part(file, b);
+        if (p.from == p.to || q.from == q.to) { break; }
+        if (!(raw same_text(raw part(dir, p.from, p.to), raw part(file, q.from, q.to)))) { break; }
+        a = p.to;
+        b = q.to;
+    }
+    string:way = "";
+    while (true) unbounded { // the same
+        Part:p = raw next_part(dir, a);
+        if (p.from == p.to) { break; }
+        way = string_concat(way, is (way.len == 0i64) : ".." : "/..");
+        a = p.to;
+    }
+    Part:q = raw next_part(file, b);
+    if (q.from == q.to) { pass is (way.len == 0i64) : "." : move(way); }
+    string:rest = raw part(file, q.from, file.len);
+    pass is (way.len == 0i64) : move(rest) : string_concat(way, string_concat("/", rest));
+};
