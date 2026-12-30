@@ -22,8 +22,8 @@ trap 'rm -rf "$folder"' EXIT
 names=() files=()
 while IFS=: read -r name want; do
     file=$folder/${name}_${LLVM_PACKAGE_VERSION}_amd64.deb
-    for from in $UBUNTU_MIRRORS; do
-        if curl -fsSL --retry 3 --connect-timeout 15 -o "$file" "$from/$LLVM_FOLDER/${file##*/}"; then break; fi
+    for from in $UBUNTU_MIRRORS; do # a mirror that stalls is as bad as one that isn't there
+        if curl -fsSL --retry 3 --connect-timeout 15 --speed-limit 20000 --speed-time 20 -o "$file" "$from/$LLVM_FOLDER/${file##*/}"; then break; fi
     done
     [ -f "$file" ] || die "no mirror has ${file##*/}"
     got=$(sha256_of "$file")
