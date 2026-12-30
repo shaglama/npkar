@@ -127,6 +127,7 @@ func:add_opened = bool(Session->:s, Plan->:p, Ways->:w, Out->:o, NameId:path) ne
         else { drop plan_add(s, p, e, inner.called[i], thin); }
         drop tell(s, o, "a - ", inner.called[i]);
     }
+    drop find_place(s, p); // which may be one of these
     pass inner.good;
 };
 

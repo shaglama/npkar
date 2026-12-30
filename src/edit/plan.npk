@@ -45,7 +45,7 @@ func:entry_of_member = Entry(Session->:s, int64:i, NameId:called) never fails {
 };
 
 // PLACE is always the first one of its name, whatever has happened to the list.
-func:find_place = NIL(Session->:s, Plan->:p) never fails {
+pub func:find_place = NIL(Session->:s, Plan->:p) never fails {
     p.place = NOWHERE;
     if (s.opts.position == Where.AtEnd) { pass NIL; }
     int64:i = p.first;
@@ -106,7 +106,7 @@ func:new_item = int64(Session->:s, Plan->:p, Entry:e, NameId:called, bool:gives_
     pass p.items.count - 1i64;
 };
 
-// Adds an entry right behind item `last`.
+// Adds an entry right behind item `last`. After the last of these, find_place has to look for PLACE again.
 pub func:plan_add_behind = NIL(Session->:s, Plan->:p, int64:last, Entry:e, NameId:called, bool:gives_way) never fails {
     int64:i = raw new_item(s, p, e, called, gives_way);
     pass raw link_before(p, i, p.items[last].next);

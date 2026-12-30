@@ -204,7 +204,7 @@ FAULTS = [
     ("cases", "edit/kinds.npk", "drop say(s, ARC_THIN, s.opts.archive, \"\");\n    pass false;", "pass true;"),
     ("cases", "edit/add.npk", "e.ends_in_slash = !s.opts.cut_names && (raw", "e.ends_in_slash = (raw"),
     ("cases", "npkar.npk", "if (s.opts.thin && raw is_empty(@p)) { s.kind = was; }", ""),
-    ("diff", "edit/plan.npk", "if ((k == i || !p.picker.taken[k]) &&", "if ((k == i) &&"),
+    ("cases", "edit/plan.npk", "if ((k == i || !p.picker.taken[k]) &&", "if ((k == i) &&"),
     # WP-25, WP-26
     ("cases", "edit/kinds.npk", "if (!thin && s.opts.kind_given) { s.kind = s.opts.kind; }", ""),
     ("cases", "edit/kinds.npk", "if (thin && s.opts.kind_given && s.opts.kind != ArchiveKind.Gnu) {", "if (false) {"),
