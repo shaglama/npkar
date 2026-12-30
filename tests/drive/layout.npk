@@ -1,6 +1,7 @@
 // Lays out and writes archives of every kind from lists of members, for tests/units/run.py (plan doc 01, WP-17).
 //
 //   layout LIST...
+//   layout --at ARCHIVE LIST    puts the archive in the place of ARCHIVE, or where there's none
 //
 // Each LIST is a file. Its first line is `KIND WITH_INDEX DATE`. Each other line is a member: NAME PATH LEN DATE OWNER GROUP
 // MODE INSIDE OBJECT SYMBOL..., with names and symbols in base 16 behind a dot, OBJECT 1 or 0, and numbers in base 10. The
@@ -14,6 +15,8 @@ use "../../src/contracts/ar_spec.npk".*;
 use "../../src/contracts/diag_catalog.npk".*;
 use "../../src/contracts/rows.npk".*;
 use "../../src/contracts/session.npk".*;
+use "../../src/driver/messages.npk".*;
+use "../../src/emit/commit.npk".*;
 use "../../src/emit/writer.npk".*;
 use "../../src/io/bytes.npk".*;
 use "../../src/io/calls.npk".*;
@@ -74,7 +77,8 @@ func:add_member = NIL(Session->:s, string:line) never fails {
     pass NIL;
 };
 
-func:do_list = NIL(Session->:s, Out->:o, string:path) never fails {
+// Reads a list into s.entries, and gives the date for the index.
+func:read_list = int64(Session->:s, string:path, bool->:only_places) never fails {
     s.entries = raw list_init::<Entry>(16i64);
     s.symbols = raw list_init::<NameId>(16i64);
     s.places = raw list_init::<Place>(16i64);
@@ -86,7 +90,6 @@ func:do_list = NIL(Session->:s, Out->:o, string:path) never fails {
     string:text = raw text_of(raw src_window(s), l.at, size);
     drop src_close(s, src);
     int64:date = 0i64;
-    bool:only_places = false;
     int64:from = 0i64;
     for (int64:i in 0i64...size) {
         if (text.ptr[i] != 10u8) { continue; }
@@ -98,10 +101,16 @@ func:do_list = NIL(Session->:s, Out->:o, string:path) never fails {
             date = raw number_of(w[2i64]);
         } else {
             drop add_member(s, line);
-            only_places = s.entries[s.entries.count - 1i64].source.i == 0i64;
+            (<-only_places) = s.entries[s.entries.count - 1i64].source.i == 0i64;
         }
         from = i + 1i64;
     }
+    pass date;
+};
+
+func:do_list = NIL(Session->:s, Out->:o, string:path) never fails {
+    bool:only_places = false;
+    int64:date = raw read_list(s, path, @only_places);
     Laid:laid = raw lay_out(s);
     if (!laid.good) { drop put(o, raw diag_code_text(s.diags[0i64].code)); pass raw put(o, "\n"); }
     if (only_places) {
@@ -120,8 +129,29 @@ func:do_list = NIL(Session->:s, Out->:o, string:path) never fails {
     pass raw put(o, "not written\n");
 };
 
+// Commits a list, and prints the messages. The exit code is npkar's.
+func:put_at = int32(Session->:s, Out->:o, string:archive, string:list) never fails {
+    s.opts.archive = raw name_add(s, archive);
+    SourceId:there = NO_SOURCE;
+    if ((raw facts_of(archive)).fault == 0i64) {
+        there = raw src_add(s, s.opts.archive);
+        if ((raw src_open(s, there)) != 0i64) { !!! OutOfBounds; }
+    }
+    bool:only_places = false;
+    int64:date = raw read_list(s, list, @only_places);
+    Laid:laid = raw lay_out(s);
+    bool:good = laid.good && raw commit_archive(s, @laid.layout, date, there);
+    drop put(o, is (good) : "done\n" : "not done\n");
+    drop print_messages(s, o, "test");
+    pass s.exit_code;
+};
+
 func:main = int32(cstring[]:argv) {
     Session:s = raw session_init();
+    if (argv.len == 4i64 && raw same_text(string_from_bytes(argv[1i64].ptr, argv[1i64].len), "--at")) {
+        Out:all = raw out_new(1i64);
+        exit raw put_at(@s, @all, string_from_bytes(argv[2i64].ptr, argv[2i64].len), string_from_bytes(argv[3i64].ptr, argv[3i64].len));
+    }
     s.opts.archive = raw name_add(@s, "it");
     Out:o = raw out_new(1i64);
     for (int64:i in 1i64...argv.len) { drop do_list(@s, @o, string_from_bytes(argv[i].ptr, argv[i].len)); }

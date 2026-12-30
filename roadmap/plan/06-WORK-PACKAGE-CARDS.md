@@ -287,6 +287,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** a unit test that replaces an archive by a given list of members shows each step: a link, a second name, an extended attribute, a file mounted by itself, no `O_TMPFILE`, a directory and an archive that may not be written; and `strace` shows that the old archive isn't opened for writing where it's replaced. The cases for these need `d` and pass with `WP-20`.
 
+**As built.** `commit.npk` writes to a file without a name; with no `/proc`, by which such a file gets one, or no `O_TMPFILE`, it has a name from the beginning. If the archive was changed since it was read, nothing is written (`NPKAR-FILE-004`). `tests/drive/layout.npk --at` commits a list of members, and the units try eighteen situations with it, the mounted file and the missing `/proc` in a user's namespace. What takes a small file system, a second owner or a stop at a certain call comes with `WP-22`. Members of more than 64 KiB are copied by the kernel, smaller ones gathered with the headers.
+
 ### WP-19 — Adding: `r` and `q`
 
 **Read.** Doc 02 §2, §3.1, §3.2.

@@ -37,7 +37,7 @@ func:make_archive = NIL(Session->:s) never fails {
     }
     if (!(raw add_files(s))) { pass NIL; }
     Laid:l = raw lay_out(s);
-    if (l.good && (raw commit_archive(s, @l.layout)) && !s.opts.quiet) { drop say(s, FILE_CREATING, s.opts.archive, ""); }
+    if (l.good && (raw commit_archive(s, @l.layout, 0i64, NO_SOURCE)) && !s.opts.quiet) { drop say(s, FILE_CREATING, s.opts.archive, ""); }
     pass NIL;
 };
 

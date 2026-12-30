@@ -21,9 +21,12 @@ folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
 names=() files=()
 fetch() { # fetch NAME VERSION FOLDER SHA256
-    local file=$folder/$1_$2_amd64.deb from got
-    for from in $UBUNTU_MIRRORS; do # a mirror that stalls is as bad as one that isn't there
-        if curl -fsSL --retry 3 --connect-timeout 15 --speed-limit 20000 --speed-time 20 -o "$file" "$from/$3/${file##*/}"; then break; fi
+    local file=$folder/$1_$2_amd64.deb least from got
+    for least in 1000000 20000; do # bytes a second: a mirror that trickles is as bad as one that isn't there, as long as there's another
+        for from in $UBUNTU_MIRRORS; do
+            if curl -fsSL --retry 1 --connect-timeout 15 --speed-limit $least --speed-time 15 -o "$file" "$from/$3/${file##*/}"; then break 2; fi
+            rm -f "$file"
+        done
     done
     [ -f "$file" ] || die "no mirror has ${file##*/}"
     got=$(sha256_of "$file")
@@ -38,10 +41,19 @@ fetch nasm "$NASM_PACKAGE_VERSION" "$NASM_FOLDER" "$NASM_SHA256"
 names+=("nasm=$NASM_PACKAGE_VERSION")
 echo "${#files[@]} packages fetched, and they're the pinned ones"
 if [ "${NPKAR_CI_SKIP_APT:-0}" != 1 ]; then
-    sudo apt-get update -qq
+    apt() { # apt WORDS...: with an end to a mirror that stalls
+        local try
+        for try in 1 2 3; do
+            if sudo timeout -k 10 180 env DEBIAN_FRONTEND=noninteractive \
+                apt-get -y -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=20 "$@" >/dev/null; then return; fi
+            echo "apt-get $1 failed or stalled ($try)" >&2
+            sudo dpkg --configure -a
+        done
+        die "apt-get $1 doesn't get to its end"
+    }
+    apt update
     # shellcheck disable=SC2086 # a list of words
-    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --allow-downgrades \
-        "${names[@]}" $OTHER_PACKAGES >/dev/null
+    apt install --no-install-recommends --allow-downgrades "${names[@]}" $OTHER_PACKAGES
     # What these depend on is there now. The files themselves replace what the runner prefers.
     sudo dpkg --install "${files[@]}" >/dev/null
 fi
@@ -71,6 +83,13 @@ done
 for plugin in liblto_plugin.so LLVMgold-20.so; do
     [ -e "/usr/lib/bfd-plugins/$plugin" ] || die "GNU ar has no plugin /usr/lib/bfd-plugins/$plugin"
 done
+
+# Ubuntu lets no program make a namespace of its own any more, unless it's told to. The units mount a file in one. From npkcee's
+# setup-tools.sh (commit 9bf6199).
+if ! unshare -Urm mount -t tmpfs none /mnt 2>/dev/null && [ "${NPKAR_CI_SKIP_APT:-0}" != 1 ]; then
+    sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+fi
+unshare -Urm mount -t tmpfs none /mnt || die "there's no mounting in a user's namespace"
 
 # 3. The Nitpick compiler
 commit=$(pin nitpick commit)

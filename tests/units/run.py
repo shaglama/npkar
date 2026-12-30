@@ -719,9 +719,73 @@ def try_layout(program):
         return wrong[:8], count
 
 
+def try_commit(program):
+    """The new archive takes the place of the old one in one step, where that's possible without a loss."""
+    wrong, count = [], 0
+    old = model.gnu([Member("old", b"what was there\n" * 9)])
+    members = [Member("a", b"1\n"), Member("o.o", objects.elf("foo"), ["foo"]), Member("large", bytes(range(256)) * 1000)]
+    new = model.gnu(members)
+
+    def job(what, prepare, *, before=None, shell="", want=new, code=0, same_file=False, says="", mode=None, at="x.a"):
+        """Lays `new` over what `prepare` has made of x.a. `shell` stands in front of the driver's call."""
+        nonlocal count
+        count += 1
+        with tempfile.TemporaryDirectory(prefix="npkar-units-") as name:
+            folder = pathlib.Path(name) / "in"
+            folder.mkdir()
+            lists = pathlib.Path(name) / "lists"
+            lists.mkdir()
+            spec = spec_of(lists, 0, "Gnu", members)
+            (lists / spec).write_text((lists / spec).read_text().replace(" m0-", f" {lists}/m0-"))
+            if before is not None:
+                (folder / "x.a").write_bytes(before)
+                (folder / "x.a").chmod(0o644)
+            prepare(folder)
+            inode = (folder / "x.a").stat().st_ino if (folder / "x.a").exists() else 0
+            files = set(os.listdir(folder))
+            r = subprocess.run(["bash", "-c", f'umask 022; {shell} "$@"', "bash", program, "--at", at, lists / spec], cwd=folder, capture_output=True, text=True, timeout=60)
+            folder.chmod(0o755)
+            got = (folder / "x.a").read_bytes() if (folder / "x.a").exists() else None
+            faults = [f"it ends with {r.returncode}, and not {code}: {r.stdout[-200:]}{r.stderr[-200:]}"] if r.returncode != code else []
+            faults += ["the archive isn't what it should be"] if got != want else []
+            faults += [f"it doesn't say {says!r}: {r.stdout[-300:]}"] if says not in r.stdout else []
+            more = {name for name in set(os.listdir(folder)) - files - {"x.a"} if (folder / name).stat().st_size}  # the shell makes empty ones
+            faults += [f"these files are there too: {more}"] if more else []
+            if inode and got is not None:
+                faults += [f"the file is {'another' if same_file else 'the same'} one"] if ((folder / "x.a").stat().st_ino == inode) != same_file else []
+            if mode is not None:
+                faults += [f"its mode is {(folder / 'x.a').stat().st_mode & 0o7777:o}"] if (folder / "x.a").stat().st_mode & 0o7777 != mode else []
+            wrong.extend(f"{what}: {fault}" for fault in faults)
+
+    nothing = lambda folder: None
+    hide = "unshare -rm bash -c 'mount -t tmpfs none /proc && exec \"$@\"' bash"       # then a file without a name can't get one
+    bind = "unshare -rm bash -c 'mount --bind x.a x.a && exec \"$@\"' bash"            # nothing can be moved over a file that's mounted
+    job("a new archive", nothing, mode=0o644)
+    job("a new archive without /proc", nothing, shell=hide, mode=0o644)
+    job("another one", nothing, before=old, mode=0o644)
+    job("another one without /proc", nothing, before=old, shell=hide)
+    job("its mode", lambda folder: (folder / "x.a").chmod(0o2751), before=old, mode=0o2751)
+    job("through a link", lambda folder: os.symlink("x.a", folder / "link"), before=old, at="link")
+    job("through a link to nothing yet", lambda folder: os.symlink("x.a", folder / "link"), at="link")
+    job("a second name", lambda folder: os.link(folder / "x.a", folder / "same.a"), before=old, same_file=True)
+    job("attributes", lambda folder: os.setxattr(folder / "x.a", "user.of_mine", b"1"), before=old, same_file=True)
+    job("a file that's mounted", nothing, before=old, shell=bind, same_file=True)
+    job("a longer one before", lambda folder: os.link(folder / "x.a", folder / "same.a"), before=old + bytes(10 ** 6), same_file=True)
+    if os.getuid():
+        job("no right to write", lambda folder: (folder / "x.a").chmod(0o444), before=old, want=old, code=2, same_file=True, says="NPKAR-FILE-002")
+        job("no right in the directory", lambda folder: folder.chmod(0o555), before=old, want=old, code=2, same_file=True, says="NPKAR-FILE-002")
+    job("no directory", nothing, want=None, code=2, at="missing/x.a", says="NPKAR-FILE-002")
+    limit = "trap '' XFSZ; ulimit -f 100; exec"  # writing fails in the middle, as with a full disk
+    job("no room for a new one", nothing, want=None, code=2, shell=limit, says="NPKAR-FILE-002")
+    job("no room for another one", nothing, before=old, want=old, code=2, shell=limit, same_file=True, says="NPKAR-FILE-002")
+    job("no room, and a name from the start", nothing, before=old, want=old, code=2, shell="trap '' XFSZ; ulimit -f 100; exec " + hide, same_file=True, says="NPKAR-FILE-002")
+    job("spare names that are taken", nothing, before=old, shell="for i in 0 1 2; do touch .npkar-$$-$i; done; exec")
+    return wrong[:8], count
+
+
 # --- running them ------------------------------------------------------------------------------------
 
-DRIVERS = {"units/try_io": try_io, "units/try_read": try_read, "drive/symbols": try_symbols, "drive/layout": try_layout}
+DRIVERS = {"units/try_io": try_io, "units/try_read": try_read, "drive/symbols": try_symbols, "drive/layout": lambda program: tuple(a + b for a, b in zip(try_layout(program), try_commit(program)))}
 DRIVER_OF = {"src/io": "units/try_io", "src/read": "units/try_read", "src/objects": "drive/symbols", "src/layout": "drive/layout", "src/emit": "drive/layout"}
 
 # file, what's there, what's put in its place
@@ -785,6 +849,16 @@ PLANTED = [
     ("src/layout/traits.npk", "t.names_in_front = true; t.fill = 8i64;", "t.names_in_front = true; t.fill = 2i64;"),
     ("src/emit/writer.npk", "if (y.names.row[i] < at) { continue; }", "if (y.names.row[i] < 0i64) { continue; }"),
     ("src/emit/writer.npk", "is (e.inside > 0i64) :", "is (false) :"),
+    ("src/emit/commit.npk", "if (was.links > 1i64 || raw has_attributes(old_file)) { pass false; }", "if (raw has_attributes(old_file)) { pass false; }"),
+    ("src/emit/commit.npk", "if (was.links > 1i64 || raw has_attributes(old_file)) { pass false; }", "if (was.links > 1i64) { pass false; }"),
+    ("src/emit/commit.npk", "if (refused != 0i64) { pass raw cant_write(s, refused); }", ""),
+    ("src/emit/commit.npk", "is (there.i == 0i64) : NEW_MODE : OWN_MODE", "OWN_MODE"),
+    ("src/emit/commit.npk", "pass (raw set_mode(d.file, was.mode & MODE_BITS)).fault == 0i64;", "pass true;"),
+    ("src/emit/commit.npk", "if (d.name.len > 0i64) { discard(raw remove_file(d.name)); }", ""),
+    ("src/emit/commit.npk", "if (fault == 0i64) { fault = (raw cut_file(opened.value, size)).fault; }", ""),
+    ("src/emit/commit.npk", "if (replace && (raw rename_file(d.name, to)).fault == 0i64) {", "if ((raw rename_file(d.name, to)).fault == 0i64) {"),
+    ("src/emit/commit.npk", "while (n < TRIES && fault == EEXIST) decreases TRIES - n {\n        string:name = raw spare_name(dir, n);\n        fault", "while (n < 1i64 && fault == EEXIST) decreases TRIES - n {\n        string:name = raw spare_name(dir, n);\n        fault"),
+    ("src/emit/writer.npk", "o.fault = c.write_fault;", ""),
     ("src/emit/header.npk", "DATE_WIDTH - (1i64 + (raw", "DATE_WIDTH - (0i64 + (raw"),
     ("src/objects/bit_stream.npk", "|| words > (s.until - s.at) / 32i64) {", ") {"),
     ("src/objects/bit_stream.npk", "int64:n = number - 4i64;", "int64:n = number - 5i64;"),

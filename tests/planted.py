@@ -49,7 +49,7 @@ FAULTS = [
     ("cases", "emit/writer.npk", "while (fill > 0i64) decreases fill { drop put_byte(o, 10u8); fill = fill - 1i64; }", ""),
     ("cases", "emit/writer.npk", "if (len > at) { drop put_byte(o, 10u8); }", "if (len > at) { drop put_byte(o, 0u8); }"),
     ("cases", "emit/header.npk", "drop put_field(o, group, GROUP_WIDTH);\n    drop put_octal(o, mode);", "drop put_field(o, group, GROUP_WIDTH);\n    drop put_number(o, mode, 0i64);"),
-    ("cases", "emit/commit.npk", "fixed int64:NEW_MODE = 438i64;", "fixed int64:NEW_MODE = 420i64;"),
+    ("cases", "emit/commit.npk", "fixed int64:NEW_MODE  = 438i64;", "fixed int64:NEW_MODE  = 420i64;"),
     ("cases", "npkar.npk", "if (o.fault != 0i64 && o.fault != EPIPE)", "if (o.fault != 0i64)"),
     ("cases", "npkar.npk", "drop say(@s, FILE_WRITE, raw name_add(@s, \"standard output\"), raw error_words(o.fault));", ""),
     # WP-05
