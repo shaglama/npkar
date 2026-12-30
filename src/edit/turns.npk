@@ -1,0 +1,61 @@
+// Several npkars at one archive, as when `make -j` adds objects to a library one by one (plan doc 02 §6).
+//
+// Each one locks the archive before it reads it, and holds it until the new one is in its place. Whoever waited looks again then: what it has
+// locked isn't the archive any more. GNU ar does nothing of this kind, and members get lost.
+
+mod:turns;
+
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../driver/messages.npk".*;
+
+fixed int64:PAUSE       = 2000000i64;  // 2 ms
+fixed int64:MOST_PAUSES = 15000i64;    // half a minute. Then it goes on without: somebody may hold a lock for ever
+fixed int64:MOST_TRIES  = 1000i64;
+
+// Waits for the archive, if it's there. Gives the file that has the lock, which the end of the program opens again too, or -1.
+pub func:take_turn = int64(Session->:s) never fails {
+    string:path = raw name_text(s, s.opts.archive);
+    int64:pauses = 0i64;
+    while (pauses < MOST_PAUSES) decreases MOST_PAUSES - pauses {
+        Answer:a = raw open_to_lock(path);
+        if (a.fault != 0i64) { pass 0i64 - 1i64; } // it's not there, or can't be written, and that's said later
+        int64:fault = (raw lock_file(a.value)).fault;
+        if (fault == 0i64) {
+            Facts:locked = raw facts_of_file(a.value);
+            Facts:there = raw facts_of(path);
+            if (there.fault == 0i64 && locked.fault == 0i64 && there.inode == locked.inode && there.device == locked.device) { pass a.value; }
+        } else if (fault != EAGAIN && fault != EACCES) { pass raw give_up(a.value); } // the file system has no locks
+        else { drop sleep_for(PAUSE); }
+        discard(raw close_file(a.value));
+        pauses = pauses + 1i64;
+    }
+    pass 0i64 - 1i64;
+};
+
+func:give_up = int64(int64:file) never fails {
+    discard(raw close_file(file));
+    pass 0i64 - 1i64;
+};
+
+pub func:end_turn = NIL(int64:file) never fails {
+    if (file >= 0i64) { discard(raw close_file(file)); }
+    pass NIL;
+};
+
+// Forgets what was read and planned, but for the messages up to `diags`, to begin again. False if that has been done often enough.
+pub func:again = bool(Session->:s, int64:diags, int64:tries) never fails {
+    if (!s.came_late) { pass false; }
+    s.came_late = false;
+    if (tries >= MOST_TRIES) { drop say(s, FILE_CHANGED, s.opts.archive, ""); pass false; }
+    while (s.diags.count > diags) decreases s.diags.count - diags { discard(raw list_pop(@s.diags)); }
+    s.members = raw list_init::<Member>(16i64);
+    s.entries = raw list_init::<Entry>(16i64);
+    s.kind = ArchiveKind.Gnu;
+    s.opts.verbose = false; // it has said all already
+    pass true;
+};

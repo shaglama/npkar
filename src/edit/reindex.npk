@@ -16,6 +16,7 @@ use "../read/found.npk".*;
 use "./change.npk".*;
 use "./kinds.npk".*;
 use "./plan.npk".*;
+use "./turns.npk".*;
 
 // Only the file's date, for ranlib -t. Some programs compared it with the date in the index once.
 func:touch_archive = NIL(Session->:s, Found->:a) never fails {
@@ -27,15 +28,17 @@ func:touch_archive = NIL(Session->:s, Found->:a) never fails {
 
 // Makes the index of the archive s.opts.archive. The file is written also if it's right already: whoever compares dates counts on that.
 pub func:index_archive = NIL(Session->:s) never fails {
+    int64:turn = raw take_turn(s);
     Found:a = raw open_archive(s);
-    if (a.source.i == 0i64) { pass NIL; }
+    if (a.source.i == 0i64) { pass raw end_turn(turn); }
     if (s.opts.touch) { drop touch_archive(s, @a); }
     else if (raw check_kind(s)) {
         if (s.opts.thin) { s.kind = ArchiveKind.GnuThin; } // which matters if there's no member
         Plan:p = raw plan_for(s, @a);
         discard(raw make_archive(s, @a, @p));
     }
-    pass raw src_close(s, a.source);
+    drop src_close(s, a.source);
+    pass raw end_turn(turn);
 };
 
 // Whether there's a file with something in it.

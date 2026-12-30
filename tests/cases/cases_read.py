@@ -150,6 +150,16 @@ def long_name_with_a_newline(t):
     t.says("t", "x.a", out="".join(name + "\n" for name in names))
 
 
+@case(differs={"gnu": "shows a slash for it, and doesn't find the member by its name"})
+def long_name_with_a_backslash(t):
+    """A backslash is a part of a long name like any other letter."""
+    name = "a_long_name_with\\one.o"
+    t.file(name, "x")
+    t.good("rc", "x.a", name)
+    t.names("x.a", name)
+    t.says("p", "x.a", name, out="x")
+
+
 @case(differs={"llvm": "finds no member in this one, and reads real ones"})
 def archive_of_aix(t):
     """An archive of AIX is refused, and by name."""

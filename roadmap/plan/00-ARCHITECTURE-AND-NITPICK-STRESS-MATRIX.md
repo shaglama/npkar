@@ -92,8 +92,8 @@ The rows that travel between them:
 
 - A member's file is opened when its symbols are read, closed, and opened again when it's copied. So 100,000 members need three descriptors at a time. If its stamp has changed in between, that's an error (`NPKAR-FILE-004`), and not an archive whose index is about another file.
 - Files are read with `pread` into buffers that are used again, not mapped. A mapped file that somebody cuts short kills the reader with a signal; a short read is an error with a name.
-- Of an object, the header, the table of sections, the symbols and their names are read. If all is within 256 KiB, one read gets it.
-- Contents are copied with `copy_file_range`, then `sendfile`, then `pread` and `write`, whichever works first for these two files. Each may copy less than was asked for, and each may give 0 at an unexpected end, which is an error.
+- Of an object, the header, the table of sections, the symbols and their names are read. 64 KiB are read at once, so one read gets most of them whole.
+- Contents of more than 64 KiB are copied with `copy_file_range`, and if that doesn't work for these two files, like small ones, with `pread` and `write`. `p` sends them with `sendfile`. Each of these may copy less than was asked for, and each may give 0 at an unexpected end, which is an error.
 
 ## 6. What this asks of Nitpick
 

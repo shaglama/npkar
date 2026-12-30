@@ -81,6 +81,17 @@ def thin_names_look_through_links(t):
     t.is_archive("z.a", model.gnu([Member("real/deep/obj/a", b"1\n")], thin=True))
 
 
+@case(differs={"llvm": "names it from where the archive is"})
+def thin_archive_that_is_a_link(t):
+    """If the archive itself is a link, the names begin where the link is: by that name it's read."""
+    t.file("b", "2\n")
+    (t.path / "sub").mkdir()
+    os.symlink("sub/x.a", t.path / "x.a")
+    t.good("rcT", "x.a", "b")
+    t.is_archive("sub/x.a", model.gnu([Member("b", b"2\n")], thin=True))
+    t.says("p", "x.a", out="2\n")
+
+
 @case()
 def thin_list_leads_from_here(t):
     """t shows how a member is reached from the current directory."""
@@ -190,6 +201,14 @@ def opened_archive_whose_file_is_gone(t):
     t.good("rcT", "in.a", "a", "b")
     os.remove(t.path / "a")
     t.refused("rcT", "x.a", "in.a", about="a")
+    same(t.there("x.a"), False, "whether there's an archive")
+
+
+@case(differs={"gnu": "stores its name, and succeeds"})
+def opened_archive_that_is_damaged(t):
+    """An archive that can't be read can't be opened either, and that's an error."""
+    t.file("in.a", b"!<arch>\nnot really")
+    t.refused("rcT", "x.a", "in.a")
     same(t.there("x.a"), False, "whether there's an archive")
 
 

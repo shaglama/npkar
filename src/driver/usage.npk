@@ -73,7 +73,7 @@ pub func:option_table = List<Option>() never fails {
     drop list_push(@t, Option{ letter: 108u8, name: "record-libdeps", does: Does.LibDeps, takes: Takes.Value, value: "TEXT", help: "store what the library needs, as a linker's options" });
     drop long(@t, "thin", Does.Thin, Takes.NoValue, "", "an archive that only names its members");
     drop long(@t, "output", Does.OutDir, Takes.Value, "DIR", "with x: write the files there");
-    drop long(@t, "format", Does.Kind, Takes.Value, "KIND", "a new archive is of this kind: default, gnu, bsd, darwin or coff");
+    drop long(@t, "format", Does.Kind, Takes.Value, "KIND", "the kind that the archive gets: default, gnu, bsd, darwin or coff");
     drop long(@t, "json", Does.JsonList, Takes.NoValue, "", "with t: list members and index as JSON");
     drop long(@t, "json-diag", Does.JsonMessages, Takes.MaybeValue, "FILE", "write messages as JSON, to standard error or to a file");
     drop long(@t, "plugin", Does.Ignored, Takes.Value, "NAME", "taken without effect, as no plugin is needed");
@@ -94,10 +94,11 @@ pub func:print_version = NIL(Out->:o) never fails {
     pass NIL;
 };
 
-pub func:print_row = NIL(Out->:o, Option->:r) never fails {
+// One line of the help. `before` and `behind` stand around the letter.
+pub func:print_row = NIL(Out->:o, Option->:r, string:before, string:behind) never fails {
     int64:from = o.mem.used;
     drop put(o, "  ");
-    if (r.letter != 0u8) { drop put_byte(o, r.letter); }
+    if (r.letter != 0u8) { drop put(o, before); drop put_byte(o, r.letter); drop put(o, behind); }
     if (r.letter != 0u8 && r.name.len > 0i64) { drop put(o, ", "); }
     if (r.name.len > 0i64) { drop put(o, "--"); drop put(o, r.name); }
     if (r.takes == Takes.Value) { drop put(o, " "); drop put(o, r.value); }
@@ -118,8 +119,10 @@ pub func:print_help = NIL(Out->:o) never fails {
     List<Option>:t = raw option_table();
     for (int64:i in 0i64...t.count) {
         if (i == OPERATIONS) { drop put(o, "\nModifiers and options:\n"); }
-        if (t[i].help.len > 0i64) { drop print_row(o, @t[i]); }
+        // Meson finds out by `[D]`, `[T]` and `@<` here what an archiver can do
+        if (t[i].help.len > 0i64) { drop print_row(o, @t[i], is (i < OPERATIONS) : "" : "[", is (i < OPERATIONS) : "" : "]"); }
     }
-    drop put(o, "\n@FILE stands for the words in FILE. A program with \"ranlib\" in its name makes indexes.\n");
+    drop put(o, "  @<FILE>                   take the words in FILE\n");
+    drop put(o, "\nA program with \"ranlib\" in its name makes indexes.\n");
     pass NIL;
 };

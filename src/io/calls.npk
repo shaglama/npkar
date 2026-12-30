@@ -18,6 +18,7 @@ pub struct:Answer = {
 pub fixed int64:ENOENT  = 2i64;
 pub fixed int64:EINTR   = 4i64;
 pub fixed int64:EIO     = 5i64;
+pub fixed int64:EAGAIN  = 11i64;
 pub fixed int64:EACCES  = 13i64;
 pub fixed int64:EBUSY   = 16i64;
 pub fixed int64:EPERM   = 1i64;
@@ -71,7 +72,9 @@ fixed int64:NR_CLOSE      = 3i64;
 fixed int64:NR_FCNTL      = 72i64;
 fixed int64:NR_FTRUNCATE  = 77i64;
 fixed int64:F_SETFL       = 4i64;
+fixed int64:F_OFD_SETLK   = 37i64;
 fixed int64:NR_PREAD64    = 17i64;
+fixed int64:NR_NANOSLEEP  = 35i64;
 fixed int64:NR_SENDFILE   = 40i64;
 fixed int64:NR_LINK       = 86i64;
 fixed int64:NR_RENAME     = 82i64;
@@ -81,7 +84,10 @@ fixed int64:NR_FCHMOD     = 91i64;
 fixed int64:NR_FCHOWN     = 93i64;
 fixed int64:NR_GETEUID    = 107i64;
 fixed int64:NR_GETEGID    = 108i64;
+fixed int64:NR_FSETXATTR  = 190i64;
+fixed int64:NR_FGETXATTR  = 193i64;
 fixed int64:NR_FLISTXATTR = 196i64;
+fixed int64:NR_FREMOVEXATTR = 199i64;
 fixed int64:NR_CLOCK_GETTIME = 228i64;
 fixed int64:NR_LINKAT     = 265i64;
 fixed int64:NR_FACCESSAT  = 269i64;
@@ -128,6 +134,22 @@ pub func:open_to_fill = Answer(string:path, int64:mode) never fails {
 
 // Opens a file that's there to write over it from its beginning.
 pub func:open_to_change = Answer(string:path) never fails { pass raw open_at(path, raw closing(O_WRONLY | O_NONBLOCK), 0i64); };
+
+// The same for reading and writing, with all that's in it.
+pub func:open_to_lock = Answer(string:path) never fails { pass raw open_at(path, raw closing(O_RDWR | O_NONBLOCK), 0i64); };
+
+// Locks an open file for this process, until it's closed. EAGAIN or EACCES if another one has it. Only those who ask for a lock of this kind
+// notice, and `flock` isn't one of them: a build may well hold such a lock while it runs npkar.
+pub func:lock_file = Answer(int64:file) never fails {
+    int64[4]:all_of_it = [1i64, 0i64, 0i64, 0i64]; // F_WRLCK, from the first byte to the last
+    pass raw answer(sys(NR_FCNTL, file, F_OFD_SETLK, @all_of_it));
+};
+
+pub func:sleep_for = NIL(int64:nanoseconds) never fails requires nanoseconds >= 0i64 && nanoseconds < 1000000000i64 {
+    int64[2]:time = [0i64, nanoseconds];
+    discard(raw answer(sys(NR_NANOSLEEP, @time, 0i64)));
+    pass NIL;
+};
 
 // Cuts an open file to a length.
 pub func:cut_file = Answer(int64:file, int64:len) never fails { pass raw answer(sys(NR_FTRUNCATE, file, len)); };
@@ -269,11 +291,28 @@ pub func:may_write = int64(string:path) never fails {
     pass a.fault;
 };
 
-// Whether a file has something beside its contents that a new file wouldn't have: an access list,
-// or any other extended attribute.
-pub func:has_attributes = bool(int64:file) never fails {
-    Answer:a = raw answer(sys(NR_FLISTXATTR, file, 0i64, 0i64));
-    pass a.fault == 0i64 && a.value > 0i64;
+// The names of a file's extended attributes, an access list among them, each with a 0 behind it.
+pub func:names_of_attributes = Answer(int64:file, uint8[]:to) never fails {
+    wild uint8->:p = (@to[0i64]) =>! wild uint8->;
+    pass raw answer(sys(NR_FLISTXATTR, file, p, to.len));
+};
+
+// One of them, whose name begins at `name` of `names`.
+pub func:value_of_attribute = Answer(int64:file, uint8[]:names, int64:name, uint8[]:to) never fails {
+    wild uint8->:p = (@names[name]) =>! wild uint8->;
+    wild uint8->:q = (@to[0i64]) =>! wild uint8->;
+    pass raw answer(sys(NR_FGETXATTR, file, p, q, to.len));
+};
+
+pub func:set_attribute = Answer(int64:file, uint8[]:names, int64:name, uint8[]:value) never fails {
+    wild uint8->:p = (@names[name]) =>! wild uint8->;
+    wild uint8->:q = (@value[0i64]) =>! wild uint8->;
+    pass raw answer(sys(NR_FSETXATTR, file, p, q, value.len - 1i64, 0i64)); // what's given is one longer, so that it's never nothing
+};
+
+pub func:remove_attribute = Answer(int64:file, uint8[]:names, int64:name) never fails {
+    wild uint8->:p = (@names[name]) =>! wild uint8->;
+    pass raw answer(sys(NR_FREMOVEXATTR, file, p));
 };
 
 // --- changing what a file is ---------------------------------------------------------------------

@@ -49,8 +49,9 @@ What doc 02 §9 lists isn't generated: the cases have it. In CI 3,000 jobs run, 
 
 ## 6. Stops and full disks (`tests/stopping.py`, `AT-15`)
 
-- **Killed anywhere.** `ptrace` stops `npkar` at each system call of an `r`, `d`, `s` and `x`, before and after, and kills it. The archive must be the old one or the new one, whole. Beside it there may be one `.npkar-PID-N`, and only where doc 02 §6 step 6 says so. Where step 5 fills the old file, that copy must be there and whole from before the old one is emptied.
-- **Every reason to fill the old file**: a second name, an extended attribute, an owner that can't be kept, a file that's mounted by itself.
+- **Killed anywhere.** `ptrace` stops `npkar` at each system call of an `r`, `d`, `s` and `x`, before and after, and kills it. The archive must be the old one or the new one, whole. Beside it there may be one `.npkar-PID-N`, and only where doc 02 §6 step 7 says so. Where step 6 fills the old file, that copy must be there and whole from before the old one is emptied.
+- **Every reason to fill the old file**: a second name, an attribute or an owner that can't be kept, a file that's mounted by itself.
+- **Many at once**: 60 files, added by 12 `npkar`s at a time to one archive. All succeed, and all are in it.
 - **A full disk** at every 4 KiB: a small file system in a user's namespace. The old archive stays, the exit code is 2, nothing is left behind.
 - **Failing calls.** Each call fails once with each error that it can have (`EIO`, `ENOSPC`, `EINTR`, `EACCES`, short reads and writes).
 - **A file that changes** between the two reads of doc 00 §5, or is cut short while it's copied.

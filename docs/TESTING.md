@@ -65,7 +65,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `malformed` | AT-12 | 10,000 damaged inputs do no harm: archives, thin ones too, are listed, printed, extracted and changed without a crash, a hang, or a byte outside the directory. What npkar makes of them, and of damaged objects, is an archive that `ar_audit.py` finds right. `python3 tests/malformed.py 100000` tries more. |
 | `diff` | AT-16 | 3,000 random jobs come out the same as with GNU `ar`: one to twelve commands on one directory, with files of odd sizes, dates and names, objects of all kinds that GNU `ar` can read, and any modifiers that go together. After each command both have the same archive, output and files, and both have succeeded or failed. If not, the gate shows the shortest job that shows it. `python3 tests/diff_ar.py 1 --from N -v` shows what job N does. |
 | `repeat` | AT-17 | The same command makes the same archive in another directory, for another user, with another umask, environment and limit of memory, from files with other dates, modes and owners, and with npkar built without optimization: 300 of the random jobs of `diff`, each done twice. |
-| `stopping` | AT-15 | Whatever stops npkar, the archive is the old one or the new one. `tests/stopping.py` runs it under `ptrace` in eleven scenes, 3,500 times: it kills it at every system call, lets each call fail with four errors or do half its work, and changes the files meanwhile as another program might. Then come 100 disks that are too small. |
+| `stopping` | AT-15 | Whatever stops npkar, the archive is the old one or the new one. `tests/stopping.py` runs it under `ptrace` in twelve scenes, some 4,000 times: it kills it at every system call, lets each call fail with four errors or do half its work, changes the files meanwhile as another program might, and begins another npkar at the same archive. Then 60 files are added by twelve npkars at a time, and at the end come 100 disks that are too small. |
 | `zones` | AT-13 | `tv` shows the dates that GNU `ar` shows: in all time zones of the machine, by as many random rules and made-up files, from 1900 to 2400 and around each change of the clocks. Broken files do no harm. |
 | `thin` | AT-07 | Archives that npkar makes are GNU `ar`'s, and `ld.lld` links a program from one that runs. |
 | `proofs` | AT-08 | What the arithmetic of `src/contracts/ar_spec.npk` and `src/layout/sizes.npk` promises holds for every number there is: Z3 decides it. Then each promise and each step is changed, and the proof has to fail. |
@@ -75,7 +75,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 
 ## The cases
 
-A case is a small job whose result is known: 303 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
+A case is a small job whose result is known: 317 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
 
 Where one of the two tools does something else than the case says, the case names it in `differs`, with a reason. It then **has to** fail with that tool. So a reason can't stay when it no longer holds, and npkar can't be given an expectation that nobody else shares without a word about it.
 

@@ -17,7 +17,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** all gates of Stage 0 are green on GitHub, and each was red for a planted fault.
 
-**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 303 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
+**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 317 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
 
 ---
 
@@ -71,7 +71,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** `ld.lld` links a C program from the archive, and `npkar rc` for the two example archives gives GNU `ar`'s bytes.
 
-**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 303 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
+**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 317 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
 
 ### WP-04 — Proofs and planted faults
 
@@ -281,9 +281,9 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Do.**
 1. `header.npk`: 60 bytes from a row; owners that don't fit.
-2. `copy.npk`: the three ways to copy, in turn; short counts; the end that comes too early; the stamp that has changed.
+2. `copy.npk`: the ways to copy, in turn; short counts; the end that comes too early; the stamp that has changed.
 3. `writer.npk`: magic, tables, headers, contents, padding; small pieces are gathered, so that 10,000 members don't take 30,000 writes.
-4. `commit.npk` (`PORT-08`): the steps 1 to 6 of doc 02 §6. Every way out, `failsafe` but not a kill included, leaves nothing behind.
+4. `commit.npk` (`PORT-08`): the steps of doc 02 §6. Every way out, `failsafe` but not a kill included, leaves nothing behind.
 
 **Done when** a unit test that replaces an archive by a given list of members shows each step: a link, a second name, an extended attribute, a file mounted by itself, no `O_TMPFILE`, a directory and an archive that may not be written; and `strace` shows that the old archive isn't opened for writing where it's replaced. The cases for these need `d` and pass with `WP-20`.
 
@@ -349,6 +349,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 **As built.** `diff_ar.py 1 --from N -v` shows one job, as with `malformed.py`. What GNU `ar` does wrong is left out by looking at the archive before each command, which takes a small reader. Most of what the jobs found is told on the card of `WP-19`; later they found that GNU `ar` counts a name of GCC's own code once as soon as there are two sections of symbols. Changing damaged archives showed that a name such as `#1/5` or `__.SYMDEF` in a header makes an archive that nobody can read, GNU `ar` included. Scripts and thin archives join the jobs with their packages.
 
 **Checkpoint CP-4.** Follow doc 05 §5.5. Try it before: build zlib and Lua with `AR=build/npkar` and compare their archives with GNU `ar`'s.
+
+**What the reader found.** Thirteen differences that doc 02 §9 didn't have, each with the commands that show it. The worst: Meson couldn't build large libraries, since it looks into the help for what an archiver can do; an archive got the access list that its directory gives to new files; two `npkar`s at one archive could lose a member; and an archive was made at paths that don't exist. Nine are repaired, and four are differences with a case and a row now. `diff` had left out other paths to the archive and `c` with operations that don't need it. zlib, Lua, LZ4, xxHash and LibTomMath have the same libraries with both archivers.
 
 ---
 

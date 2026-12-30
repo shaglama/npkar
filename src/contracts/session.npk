@@ -103,6 +103,7 @@ pub struct:Session = {
     List<NameId>:symbols;    // of all entries, one behind the other
     List<Place>:places;      // one for each entry
     List<Diag>:diags;
+    bool:came_late;          // another program made the archive that this one was about to make
 };
 
 // How much address space is set aside. It costs nothing until it's used, and is less if there's a limit.
@@ -130,6 +131,6 @@ pub func:session_init = Session() never fails {
         sources: raw list_init::<Source>(16i64), kind: ArchiveKind.Gnu,
         members: raw list_init::<Member>(16i64), entries: raw list_init::<Entry>(16i64),
         symbols: raw list_init::<NameId>(64i64), places: raw list_init::<Place>(16i64),
-        diags: raw list_init::<Diag>(4i64)
+        diags: raw list_init::<Diag>(4i64), came_late: false
     };
 };

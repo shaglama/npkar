@@ -1,6 +1,7 @@
 // How a thin archive names a file: by the way from the archive's directory to it (plan doc 01 §5, WP-24).
 //
-// Both ends are looked up from the root with all symbolic links followed. GNU ar takes a file that's named from here for one that's
+// Both ends are looked up from the root with all symbolic links followed, but for the archive's own name: if that's a link, the names begin where the
+// link is, since the archive is read by this name. GNU ar takes a file that's named from here for one that's
 // named from the archive if the archive's own path begins at the root, and can't find it again.
 
 mod:thin_names;
@@ -22,8 +23,9 @@ pub struct:Ways = {
 };
 
 pub func:ways_from = Ways(string:archive) never fails {
-    RealPath:own = raw real_path(archive);
-    pass Ways{ from: raw dir_of(own.path), dir: "", real_dir: "", fault: own.fault };
+    RealPath:own = raw real_path(raw dir_of(archive));
+    int64:fault = own.fault;
+    pass Ways{ from: move(own.path), dir: "", real_dir: "", fault: fault };
 };
 
 // The name for a file with this path. A path from the root stays what it is.

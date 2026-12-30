@@ -1,5 +1,6 @@
 """Changing an archive: r, q, m, d and their modifiers. Doc 02 §3."""
 import os
+import struct
 
 import model
 import objects
@@ -18,6 +19,16 @@ def adding_and_replacing_with_v(t):
     t.files("abcd")
     t.says("rcv", "x.a", "a", "b", "c", out="a - a\na - b\na - c\n")
     t.says("rv", "x.a", "b", "d", out="r - b\na - d\n")
+
+
+@case(differs={"gnu": "succeeds", "llvm": "prints nothing"})
+def names_with_v_that_cant_be_written(t):
+    """If what v prints can't be written, that's an error, though the archive has been changed."""
+    made(t, "a")
+    t.file("a", "new\n")
+    ran = t.command(["sh", "-c", 'exec "$@" > /dev/full', "sh", *t.archiver, "rv", "x.a", "a"])
+    true(ran.code > 0, f"this should fail:\n{ran}")
+    t.says("p", "x.a", out="new\n")
 
 
 @case()
@@ -221,6 +232,18 @@ def moving_what_isnt_there(t):
     t.is_archive("x.a", before)
 
 
+@case(differs={"llvm": "moves all the same"})
+def moving_with_c_is_replacing(t):
+    """mc is r: it replaces and adds, and makes an archive that isn't there."""
+    made(t, "ab")
+    t.file("a", "new\n")
+    t.file("c", "c\n")
+    t.good("mc", "x.a", "a", "c")
+    t.says("p", "x.a", out="new\nb\nc\n")
+    t.good("mc", "y.a", "c")
+    t.names("y.a", "c")
+
+
 @case(differs={"llvm": "prints nothing with v"})
 def names_with_v_are_as_given(t):
     """What v prints is the name on the command line, directories included."""
@@ -299,6 +322,31 @@ def new_archive_through_a_link(t):
     t.is_archive("lib/real.a", model.gnu([Member("a", b"a\n")]))
     os.symlink("missing/real.a", t.path / "y.a")
     t.refused("rc", "y.a", "a", about="y.a", code="FILE-002")
+
+
+@case()
+def new_archive_at_a_path_that_isnt_there(t):
+    """An archive isn't made at a path that ends in a slash, or that leads through a directory that isn't there and back."""
+    t.files("a")
+    for path in ("build/", "x.a/", "missing/../x.a", "missing/x.a"):
+        t.refused("rc", path, "a", about=path, code="FILE-002")
+    same(sorted(os.listdir(t.path)), ["a"], "the files")
+
+
+@case()
+def archive_below_a_closed_directory(t):
+    """It does no harm if a directory above the current one may not be looked into."""
+    t.file("above/here/a", "a\n")
+    os.chmod(t.path / "above", 0)
+    try:
+        if os.access(t.path / "above/here", os.F_OK):
+            return  # nothing is closed to root
+    finally:
+        os.chmod(t.path / "above", 0o755)
+    shell = 'cd above/here && chmod 0 .. && "$@"; code=$?; chmod 755 "$OLDPWD/above"; exit $code'
+    for words in (("rc", "x.a", "a"), ("r", "x.a", "a"), ("s", "x.a"), ("rcT", "y.a", "a"), ("t", "y.a")):
+        ran = t.command(["sh", "-c", shell, "sh", *t.archiver, *words])
+        same((ran.code, ran.err), (0, b""), f"how {' '.join(words)} ends")
 
 
 @case(differs={"gnu": "takes both for 1, and deletes the member"})
@@ -424,6 +472,35 @@ def archive_keeps_its_mode(t):
     same(oct(t.stat("x.a").st_mode & 0o7777), oct(0o640), "the mode")
 
 
+@case(differs={"llvm": "takes none of these bits away"})
+def archive_loses_the_bits_that_run_it_for_others(t):
+    """Setuid goes, and setgid if the group may run the file, as with every file that's written to. The sticky bit stays."""
+    made(t, "ab")
+    for mode, then in ((0o6775, 0o775), (0o2664, 0o2664), (0o1644, 0o1644)):
+        os.chmod(t.path / "x.a", mode)
+        t.good("r", "x.a", "a")
+        same(oct(t.stat("x.a").st_mode & 0o7777), oct(then), f"the mode after {mode:o}")
+
+
+@case(differs={"llvm": "drops them"})
+def archive_keeps_its_attributes(t):
+    """Extended attributes stay, and an access list that its directory gives to new files doesn't get onto the archive."""
+    made(t, "ab")
+    entry = lambda tag, perm, who=0xFFFFFFFF: struct.pack("<HHI", tag, perm, who)
+    access = struct.pack("<I", 2) + entry(1, 6) + entry(2, 6, 65534) + entry(4, 6) + entry(0x10, 6) + entry(0x20, 0)  # user:nobody:rw-
+    try:
+        os.setxattr(t.path / "x.a", "user.npkar", b"kept")
+        os.setxattr(t.path, "system.posix_acl_default", access)
+    except OSError:
+        return  # the file system has none
+    t.good("r", "x.a", "a")
+    same({name: os.getxattr(t.path / "x.a", name) for name in os.listxattr(t.path / "x.a")}, {"user.npkar": b"kept"}, "the attributes")
+    os.setxattr(t.path / "x.a", "system.posix_acl_access", access)
+    t.good("d", "x.a", "b")
+    same(os.getxattr(t.path / "x.a", "system.posix_acl_access"), access, "the access list")
+    same(oct(t.stat("x.a").st_mode & 0o777), oct(0o660), "the mode")
+
+
 @case()
 def new_archive_obeys_the_umask(t):
     """A new archive has the mode 666 without what the umask takes away."""
@@ -441,6 +518,11 @@ def link_to_an_archive_stays_a_link(t):
     t.good("d", "link.a", "a")
     true((t.path / "link.a").is_symlink(), "link.a should be a link still")
     t.names("x.a", "b")
+    (t.path / "some").mkdir()
+    os.symlink("../x.a", t.path / "some/link.a")
+    t.file("c", "c\n")
+    t.good("r", "some/link.a", "c")
+    t.names("x.a", "b", "c")
 
 
 @case(differs={"llvm": "breaks the link"})
@@ -627,3 +709,11 @@ def special_files_go_by_their_size(t):
     """A device, and a file that says that it's empty, become empty members."""
     t.good("rc", "x.a", "/dev/null", "/dev/zero", "/proc/version")
     t.is_archive("x.a", model.gnu([Member("null"), Member("zero"), Member("version")]))
+
+
+@case(differs={"gnu": "stores an empty member", "llvm": "reads it to its end"})
+def pipe_on_standard_input_is_no_member(t):
+    """/dev/stdin can't become a member if it's a pipe: nobody knows how long that is."""
+    ran = t.command([*t.archiver, "rc", "x.a", "/dev/stdin"], given=b"some text")
+    true(ran.code > 0, f"this should fail:\n{ran}")
+    same(t.there("x.a"), False, "whether there's an archive")

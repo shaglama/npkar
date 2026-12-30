@@ -40,7 +40,7 @@ pub func:print_ranlib_help = NIL(Out->:o) never fails {
     drop put(o, "Usage: npkar-ranlib [OPTIONS] ARCHIVE...\n\n");
     drop put(o, "Makes the index of each archive anew, as `npkar s ARCHIVE` does.\n\nOptions:\n");
     List<Option>:t = raw ranlib_table();
-    for (int64:i in 0i64...t.count) { drop print_row(o, @t[i]); }
-    drop put(o, "\n@FILE stands for the words in FILE.\n");
+    for (int64:i in 0i64...t.count) { drop print_row(o, @t[i], "-", ""); }
+    drop put(o, "  @<FILE>                   take the words in FILE\n");
     pass NIL;
 };

@@ -3,7 +3,7 @@
 // It's written to a file without a name, so nothing is left of it if npkar ends in between, however that comes. Once it's whole,
 // it gets a name beside the archive and is moved over it. Whoever looks sees the old archive or the new one, and never half.
 //
-// Some archives can't be replaced by another file without a loss: they have a second name, attributes, or an owner that
+// Some archives can't be replaced by another file without a loss: they have a second name, or an owner or attributes that
 // npkar can't give to anything. Those are filled anew from the finished copy, as GNU ar does with all.
 
 mod:commit;
@@ -12,6 +12,7 @@ use "../contracts/handles.npk".*;
 use "../contracts/diag_catalog.npk".*;
 use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
+use "../io/attributes.npk".*;
 use "../io/calls.npk".*;
 use "../io/names.npk".*;
 use "../io/paths.npk".*;
@@ -26,6 +27,9 @@ use "./writer.npk".*;
 fixed int64:NEW_MODE  = 438i64;    // 666 in octal, from which the umask takes
 fixed int64:OWN_MODE  = 384i64;    // 600: a new one for an old archive is nobody else's business until it has that one's mode
 fixed int64:MODE_BITS = 4095i64;   // 7777
+fixed int64:SETUID    = 2048i64;   // 4000
+fixed int64:SETGID    = 1024i64;   // 2000
+fixed int64:GROUP_RUNS = 8i64;     // 10
 fixed int64:TRIES     = 1000i64;
 
 // The new archive while it's written.
@@ -94,12 +98,19 @@ func:put_new = int64(Draft->:d, string:to) never fails {
     pass a.fault;
 };
 
-// Whether another file can stand in the archive's place, and nobody misses anything. Gives it owner, group and mode.
+// The mode for the new file. Who writes to a file takes the bits from it that let others run it as its owner or group, and so does this.
+func:mode_after = int64(int64:mode) never fails {
+    int64:kept = mode & (MODE_BITS - SETUID);
+    pass is ((mode & GROUP_RUNS) != 0i64) : kept & (MODE_BITS - SETGID) : kept;
+};
+
+// Whether another file can stand in the archive's place, and nobody misses anything. Gives it owner, group, attributes and mode.
 func:can_replace = bool(Draft->:d, Facts:was, int64:old_file) never fails {
-    if (was.links > 1i64 || raw has_attributes(old_file)) { pass false; }
+    if (was.links > 1i64) { pass false; }
     Facts:is_now = raw facts_of_file(d.file);
     if ((is_now.owner != was.owner || is_now.group != was.group) && (raw set_owner(d.file, was.owner, was.group)).fault != 0i64) { pass false; }
-    pass (raw set_mode(d.file, was.mode & MODE_BITS)).fault == 0i64;
+    if (!(raw take_attributes(old_file, d.file))) { pass false; }
+    pass (raw set_mode(d.file, raw mode_after(was.mode))).fault == 0i64;
 };
 
 // Fills the archive that's there from the finished copy, which has a name by then and keeps it until all is done.
@@ -149,9 +160,9 @@ func:put_over = bool(Session->:s, Draft->:d, SourceId:there, string:dir, string:
 
 // Writes the archive that `y` lays out, with this date for its index, and puts it in its place. `there` is the source of the
 // one that's there, which is open, or NO_SOURCE. If a link stands there, it stays, and the file that it leads to is meant. False
-// after a message, and then there's what was there before.
+// after a message, and then there's what was there before; or without one if s.came_late, and then it's worth another try.
 pub func:commit_archive = bool(Session->:s, Layout->:y, int64:date, SourceId:there) never fails {
-    RealPath:place = raw real_path(raw name_text(s, s.opts.archive));
+    RealPath:place = raw final_path(raw name_text(s, s.opts.archive));
     if (place.fault != 0i64) { pass raw cant_write(s, place.fault); }
     string:to = move(place.path);
     if (there.i != 0i64) {
@@ -171,6 +182,8 @@ pub func:commit_archive = bool(Session->:s, Layout->:y, int64:date, SourceId:the
     if (there.i != 0i64) { pass raw put_over(s, @d, there, dir, to); }
     int64:fault = raw put_new(@d, to);
     int64:closed = raw drop_draft(@d);
+    s.came_late = fault == EEXIST;
+    if (s.came_late) { pass false; }
     if (fault == 0i64) { fault = closed; }
     pass is (fault == 0i64) : true : raw cant_write(s, fault);
 };
