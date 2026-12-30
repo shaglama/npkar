@@ -42,8 +42,10 @@ gates=(
     "seed|tests/at01_seed.sh|AT-01: the compiler makes a program that works"
     "nikos|python3 tests/at02_nikos.py --self-test|AT-02: no number stops the arithmetic of the formats"
     "plan|python3 tests/check_plan.py --self-test|AT-04: plan, cases, scripts and documents agree"
+    "speed|python3 tests/speed.py|AT-20: 10,000 members take npkar no longer than it may, and no more memory"
 )
-long=(proofs planted diff self-test malformed)
+long=(proofs planted diff self-test malformed speed)
+alone=(speed) # once all others are done, since they'd disturb it
 
 list=0 only=() skip=()
 while [ $# -gt 0 ]; do
@@ -100,6 +102,10 @@ for gate in "${gates[@]}"; do
     if has "$name" ${skip[@]+"${skip[@]}"} || { [ ${#only[@]} -gt 0 ] && ! has "$name" "${only[@]}"; }; then
         left_out+=("$name")
         continue
+    fi
+    if has "$name" "${alone[@]}"; then
+        wait
+        running=0
     fi
     if [ "$running" -ge "$JOBS" ]; then
         wait -n

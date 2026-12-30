@@ -40,7 +40,8 @@ fixed int64:LOOK_AT = 64i64; // so many bytes tell the kind
 
 // The kind that the first bytes of a range speak of.
 pub func:looks_like = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len) never fails {
-    Loaded:l = raw src_load(s, src, at, is (len < LOOK_AT) : len : LOOK_AT);
+    // A small object is wanted as a whole: its tables stand in no order, and to load one after the other would read the same bytes again
+    Loaded:l = raw src_load(s, src, at, is (len <= AHEAD) : len : LOOK_AT);
     if (l.fault != 0i64) { pass ObjectKind.NoObject; }
     uint8[]:b = raw src_window(s);
     if (len >= ELFMAG.len && raw has_text(b, l.at, ELFMAG)) { pass ObjectKind.Elf; }

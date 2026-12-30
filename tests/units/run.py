@@ -892,7 +892,7 @@ PLANTED = [
     ("src/objects/gcc.npk", "if (group == until || until - group <= BEHIND_NAMES) { pass false; }", "if (group == until) { pass false; }"),
     ("src/objects/gcc.npk", "if (to == at || to == until) { pass false; }", "if (to == until) { pass false; }"),
     ("src/objects/elf.npk", "&& (x.flags & SHF_COMPRESSED) == 0i64) { drop list_push(@named, x); }", ") { drop list_push(@named, x); }"),
-    ("src/objects/elf.npk", "if (f.gcc.count > 0i64) { pass true; }", ""),
+    ("src/objects/elf.npk", "        drop offer_gcc_names(s, @g);\n        pass true;\n", "        drop offer_gcc_names(s, @g);\n"),
     ("src/objects/symbols_of.npk", "while (s.symbols.count > before)", "while (false)"),
     ("src/objects/macho.npk", "(type & N_TYPE) != 0i64 || value != 0i64", "(type & N_TYPE) != 0i64"),
     ("src/objects/macho.npk", "(type & N_STAB) != 0i64", "false"),

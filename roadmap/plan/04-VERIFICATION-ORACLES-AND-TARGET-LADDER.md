@@ -70,7 +70,7 @@ What doc 02 §9 lists isn't generated: the cases have it. In CI 3,000 jobs run, 
 
 **The same bytes** (`tests/repeat.py`, `AT-17`). The same command in another directory, with another environment, umask and user, and with files of other dates and modes, gives the same archive. `-O0` and `-O2` give the same too.
 
-**Speed and memory** (`tests/speed.py`, `AT-20`). 10,000 objects of 1 KB: `rc` in at most twice the time of `llvm-ar`, `t` in 50 ms, `r` of one in 0.2 s. At most 48 MiB for these, and at most 16 MiB for one member of 2 GB. 100,000 members take at most 12 times as long as 10,000.
+**Speed and memory** (`tests/speed.py`, `AT-20`). 10,000 objects of 1 KB: `rc`, `r` of all and `x` in at most twice the time of `llvm-ar`; `t` in 50 ms; `r` of one, `d` of one, `s`, `t --json` and `--check` in 0.2 s. At most 48 MiB for these, and at most 16 MiB for one member of 2 GB. 100,000 members take at most 12 times as long as 10,000. What counts is the time of the processor in the program and in the kernel for it, the least of three rounds. On GitHub three times as much is allowed.
 
 ## 8. Proofs and planted faults
 

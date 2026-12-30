@@ -13,7 +13,7 @@ use "./number.npk".*;
 
 // N, or -1 if the field isn't of this kind. A file called `#1` is `#1/`, and `#1/2/` is a path.
 pub func:name_in_front = int64(string:field) never fails {
-    if (field.len <= NAME_IN_FRONT.len || !(raw same_text(raw text_part(field, 0i64, NAME_IN_FRONT.len), NAME_IN_FRONT))) { pass 0i64 - 1i64; }
+    if (field.len <= NAME_IN_FRONT.len || field.ptr[0i64] != 35u8 || !(raw same_text(raw text_part(field, 0i64, NAME_IN_FRONT.len), NAME_IN_FRONT))) { pass 0i64 - 1i64; }
     Number:n = raw number_in(raw text_part(field, NAME_IN_FRONT.len, field.len), 10i64);
     pass is (n.good && n.value >= 0i64) : n.value : 0i64 - 1i64;
 };

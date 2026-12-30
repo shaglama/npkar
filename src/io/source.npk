@@ -22,7 +22,7 @@ use "./region.npk".*;
 pub fixed int64:SRC_CHANGED   = -1i64;     // it's not what it was
 pub fixed int64:SRC_TOO_SHORT = -2i64;     // it ends before the end of what's wanted
 
-fixed int64:AHEAD = 65536i64;              // so much is read at once if there is so much
+pub fixed int64:AHEAD = 65536i64;              // so much is read at once if there is so much
 
 func:no_stamp = Stamp() never fails {
     pass Stamp{ device: 0i64, inode: 0i64, size: 0i64, date: 0i64, nanoseconds: 0i64 };
