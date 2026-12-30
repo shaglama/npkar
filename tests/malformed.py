@@ -128,7 +128,10 @@ REAL = {  # what a compiler makes, beside the objects of tests/objects.py
     "macOS": [CLANG, "-target", "arm64-apple-macos11", "-O1"], "ELF": ["gcc", "-ffunction-sections", "-g"]}
 SOURCE = """int f(int x) { return x; } int common; static int s = 2; int g(void) { return s; } __attribute__((weak)) int w; extern int u; int h(void) { return u; }
 #ifdef __linux__
-asm(".globl one, two\\n one: two = 5\\n .symver one, one@V1");
+asm(".globl one, two\\n one: two = 5\\n .symver one, one@V1; /* x */ .GLOBL c; c: .byte '#', '\\"' # d\\n .ascii \\"; e:\\"\\n.end\\n");
+#endif
+#ifdef __clang__
+struct big { char a; double b; }; __attribute__((vectorcall)) int vector(struct big x, int y, const char *z) { return y; }
 #endif
 """
 
@@ -141,7 +144,12 @@ def real_objects():
         for command in REAL.values():
             subprocess.run([*command, "-w", "-c", "a.c", "-o", "a.o"], cwd=folder, check=True)
             found.append((folder / "a.o").read_bytes())
-        return found
+            (folder / f"{len(found)}.o").write_bytes(found[-1])
+        subprocess.run(["objcopy", "-O", "pe-x86-64", "1.o", "for_windows.o"], cwd=folder, check=True)
+        for parts in (("1.o", "6.o"), ("3.o", "6.o")):  # GCC's code or LLVM's, and the last one, which has none
+            subprocess.run(["ld", "-r", "-z", "muldefs", *parts, "-o", "joined.o"], cwd=folder, check=True)
+            found.append((folder / "joined.o").read_bytes())
+        return [*found, (folder / "for_windows.o").read_bytes(), objects.windows_program(objects.coff("f", "a_name_with_more_than_8"))]
 
 
 def damaged_object(dice, real):
