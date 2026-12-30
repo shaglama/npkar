@@ -99,12 +99,13 @@ pub func:import_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len)
     pass true;
 };
 
-// Whether a symbol is something for others. A weak one without a section and a value only says what to take if
-// nobody else has it: an archive of the kind of Windows lists it, the usual kind doesn't. `how` is what the record behind
-// such a symbol says about it.
-func:is_offered = bool(int64:class, int64:section, int64:value, int64:how, bool:for_windows) never fails {
+// Whether a symbol is something for others. An archive of the kind of Windows goes by the record behind a weak one,
+// `how`, and lists those without a section too, which only say what to take if nobody else has the name. The usual kind goes
+// by section and value, for all.
+func:is_offered = bool(int64:class, int64:section, int64:value, bool:has_record, int64:how, bool:for_windows) never fails {
     if (class != COFF_EXTERNAL && class != COFF_WEAK) { pass false; }
-    pass section != 0i64 || value != 0i64 || (for_windows && class == COFF_WEAK && how != COFF_WEAK_AWAY);
+    if (for_windows && class == COFF_WEAK) { pass !has_record || how == COFF_WEAK_ALIAS; }
+    pass section != 0i64 || value != 0i64;
 };
 
 pub func:coff_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len, bool:for_windows) never fails {
@@ -143,7 +144,7 @@ pub func:coff_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len, b
         i = i + 1i64 + records;
         if (i > h.symbols) { pass false; }
         int64:how = is (records > 0i64) : raw u32_at(b, at + h.row + 4i64, false) : 0i64;
-        if (!(raw is_offered(raw u8_at(b, at + class_at), section, raw u32_at(b, at + 8i64, false), how, for_windows))) { continue; }
+        if (!(raw is_offered(raw u8_at(b, at + class_at), section, raw u32_at(b, at + 8i64, false), records > 0i64, how, for_windows))) { continue; }
         int64:from = at;
         int64:until = at + 8i64;
         if ((raw u32_at(b, at, false)) == 0i64) {

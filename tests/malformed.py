@@ -3,10 +3,11 @@
 
     malformed.py [COUNT] [--from N] [-j N]
 
-Takes COUNT numbered inputs, 10,000 if it isn't said: good archives of every kind, and files of words, damaged by changed,
-missing, doubled and swapped bytes, by fields at their limits, and by lengths and names that somebody chose with care.
-npkar lists, prints and extracts each. It has to end by itself, soon and with little memory; if it fails, it has to say
-why with a code; and nothing outside the directory that it extracts to may change.
+Takes COUNT numbered inputs, 10,000 if it isn't said: good archives of every kind, files of words, and objects of every format,
+damaged by changed, missing, doubled and swapped bytes, by fields at their limits, and by lengths and names that somebody chose with care.
+npkar lists, prints and extracts each archive. It has to end by itself, soon and with little memory; if it fails, it has to say
+why with a code; and nothing outside the directory that it extracts to may change. Objects are put into an archive, eight at
+a time, and tests/ar_audit.py has to find nothing wrong with that.
 
 An input's number makes it the same every time: `malformed.py 1 --from 4711` tries that one again, and says where its
 files are if it goes wrong.
@@ -24,11 +25,14 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tests"))
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "tests/units")]
+import ar_audit  # noqa: E402
 import model  # noqa: E402
 import objects  # noqa: E402
+import run as units  # noqa: E402
 from model import Member  # noqa: E402
 
+CLANG = os.path.join(os.environ.get("LLVM_BIN", "/usr/lib/llvm-20/bin"), "clang")
 NPKAR = os.path.abspath(os.environ.get("NPKAR", ROOT / "build/npkar"))
 WORK_SECONDS, WALL_SECONDS, MOST_KB = 2, 90, 256 * 1024
 AT_ONCE = 100  # inputs for one task of a worker
@@ -118,6 +122,55 @@ def some_words(dice):
     return bytes(dice.choice(b"ab '\"\\@\n\t \0\xff-xw") for _ in range(dice.randrange(60)))
 
 
+REAL = {  # what a compiler makes, beside the objects of tests/objects.py
+    "gcc -flto -ffat-lto-objects": ["gcc", "-flto", "-ffat-lto-objects", "-O1"], "clang -flto": [CLANG, "-flto", "-O1"],
+    "clang in ELF": [CLANG, "-flto", "-ffat-lto-objects", "-O1"], "Windows": [CLANG, "-target", "x86_64-pc-windows-msvc", "-O1"],
+    "macOS": [CLANG, "-target", "arm64-apple-macos11", "-O1"], "ELF": ["gcc", "-ffunction-sections", "-g"]}
+SOURCE = """int f(int x) { return x; } int common; static int s = 2; int g(void) { return s; } __attribute__((weak)) int w; extern int u; int h(void) { return u; }
+#ifdef __linux__
+asm(".globl one, two\\n one: two = 5\\n .symver one, one@V1");
+#endif
+"""
+
+
+def real_objects():
+    with tempfile.TemporaryDirectory(prefix="npkar-malformed-") as name:
+        folder = pathlib.Path(name)
+        (folder / "a.c").write_text(SOURCE)
+        found = []
+        for command in REAL.values():
+            subprocess.run([*command, "-w", "-c", "a.c", "-o", "a.o"], cwd=folder, check=True)
+            found.append((folder / "a.o").read_bytes())
+        return found
+
+
+def damaged_object(dice, real):
+    """An object of any format with a few bytes changed: most often a number, where numbers are, to one at its limits."""
+    if dice.random() < 0.5:
+        data = bytearray(dice.choice(real))
+    else:
+        data = bytearray(dice.choice([units.random_elf, units.random_gcc, units.random_coff, units.random_import, units.random_macho, units.random_bitcode])(dice)[0])
+    for _ in range(dice.choice([0, 1, 1, 2, 3, 8])):
+        if len(data) < 8:
+            break
+        # Headers stand in front, and those of ELF's sections and the tables behind
+        at = dice.choice([dice.randrange(min(len(data), 300)), dice.randrange(len(data)), len(data) - 1 - dice.randrange(min(len(data), 1500))])
+        way = dice.randrange(8)
+        if way <= 4:
+            size = dice.choice([1, 2, 4, 8])
+            at -= at % size
+            limit = 256 ** size
+            number = dice.choice([0, 1, limit - 1, limit // 2, limit // 2 - 1, len(data), len(data) - at, len(data) + 1, dice.randrange(limit), dice.randrange(300)])
+            data[at:at + size] = (number % limit).to_bytes(size, dice.choice(["little", "little", "big"]))
+        elif way == 5:
+            data[at] ^= 1 << dice.randrange(8)
+        elif way == 6:
+            del data[at:at + dice.choice([1, 4, 100])]
+        else:
+            del data[at:]
+    return bytes(data)
+
+
 # --- trying them ----------------------------------------------------------------------------------------
 
 
@@ -160,8 +213,24 @@ def npkar(folder, words):
     return "", p.returncode
 
 
-def one(folder, number):
+def objects_of(folder, number, real):
+    """What's wrong with eight objects."""
+    dice = random.Random(number)
+    files = [(f"o{i}", damaged_object(dice, real)) for i in range(8)]
+    for name, data in files:
+        (folder / "objects" / name).write_bytes(data)
+    (folder / "objects/n.a").unlink(missing_ok=True)
+    said, status = npkar(folder / "objects", ["rc", "n.a", *[name for name, _ in files]])
+    if said or status:
+        return [f"input {number}: rc: {said or status}"]
+    faults = ar_audit.audit(folder / "objects/n.a", files, symbols=False)
+    return [f"input {number}: rc: the new archive isn't right: {faults[:2]}"] if faults else []
+
+
+def one(folder, number, real):
     """What's wrong with one input: a list of lines."""
+    if number % 3 == 2:
+        return objects_of(folder, number, real)
     dice = random.Random(number)
     data = good_archive(dice)
     if dice.random() < 0.97:
@@ -193,17 +262,18 @@ def make_out(folder):
     (folder / "out/sub/deep").mkdir(parents=True)
 
 
-def some(first, count):
+def some(first, count, real):
     """Tries `count` inputs in a directory of their own."""
     folder = pathlib.Path(tempfile.mkdtemp(prefix="npkar-malformed-"))
-    (folder / "sub").mkdir()
+    for name in ("sub", "objects"):
+        (folder / name).mkdir()
     for name in ("one", "two", "sub/three"):
         (folder / name).write_text(name)
     (folder / "in.a").write_bytes(model.gnu([Member("m", b"1\n"), Member("a_name_with_more_than_15_bytes", b"2\n")]))
     make_out(folder)
     wrong = []
     for number in range(first, first + count):
-        wrong += one(folder, number)
+        wrong += one(folder, number, real)
         if wrong and count == 1:
             return wrong + [f"its files are in {folder}"]
     shutil.rmtree(folder)
@@ -216,9 +286,10 @@ def main():
     parser.add_argument("--from", dest="first", type=int, default=0)
     parser.add_argument("-j", type=int, default=max(2, min(8, os.cpu_count() or 2)))
     a = parser.parse_args()
+    real = real_objects()
     firsts = range(a.first, a.first + a.count, AT_ONCE)
     with concurrent.futures.ProcessPoolExecutor(a.j) as pool:
-        found = [line for lines in pool.map(some, firsts, [min(AT_ONCE, a.first + a.count - f) for f in firsts]) for line in lines]
+        found = [line for lines in pool.map(some, firsts, [min(AT_ONCE, a.first + a.count - f) for f in firsts], [real] * len(firsts)) for line in lines]
     print("\n".join(found[:30]))
     print(f"{a.count} damaged inputs: {len(found)} times npkar did what it shouldn't")
     return 1 if found else 0

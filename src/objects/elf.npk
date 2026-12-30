@@ -119,6 +119,12 @@ pub func:open_elf = bool(Session->:s, SourceId:src, int64:base, int64:len, Elf->
     pass raw fits(e.sections, e.count, row, len);
 };
 
+// Whether a symbol is something for others. GNU ar counts a common one whatever its binding, though no compiler makes a local one.
+func:is_offered = bool(int64:binding, int64:section) never fails {
+    if (section == SHN_COMMON) { pass true; }
+    pass section != SHN_UNDEF && (binding == STB_GLOBAL || binding == STB_WEAK || binding == STB_GNU_UNIQUE);
+};
+
 // The names of what's defined in table `t` and isn't local go behind s.symbols, in the order of the table.
 func:read_table = bool(Session->:s, Elf->:e, Section:t) never fails {
     Section:texts = raw section_at(s, e, t.link);
@@ -137,8 +143,7 @@ func:read_table = bool(Session->:s, Elf->:e, Section:t) never fails {
     int64:section = is (e.wide) : 6i64 : 14i64;
     for (int64:k in 0i64...count) {
         int64:at = l.at + (k * row);
-        if (((raw u8_at(b, at + info)) >> 4i64) == STB_LOCAL) { continue; }
-        if ((raw u16_at(b, at + section, e.big)) == SHN_UNDEF) { continue; }
+        if (!(raw is_offered((raw u8_at(b, at + info)) >> 4i64, raw u16_at(b, at + section, e.big)))) { continue; }
         int64:name = raw u32_at(b, at, e.big);
         if (name >= texts.len) { pass false; }
         drop list_push(@wanted, name);

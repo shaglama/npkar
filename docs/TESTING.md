@@ -60,7 +60,8 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `plan` | AT-04 | The plan, the cases, the scripts and all documents agree with each other. |
 | `cases`, `cases-O0` | AT-10 | npkar does what the cases say, but for those in [`tests/cases/pending.txt`](../tests/cases/pending.txt), which it can't do yet and mustn't pass. |
 | `audit` | AT-11 | `tests/ar_audit.py` reads archives of every kind, and was written from the plan's document alone. It passes those of GNU `ar` and `llvm-ar` and finds 67 planted faults. The cases let it look at each archive that npkar writes. |
-| `malformed` | AT-12 | 10,000 damaged archives, thin ones too, are listed, printed and extracted without a crash, a hang, or a byte outside the directory. `python3 tests/malformed.py 100000` tries more. |
+| `symbols` | AT-14 | npkar finds in objects what GNU `ar`, or `llvm-ar` where that can't read them, has in its index, in the same order: some 390 objects that GCC, Clang and NASM make for 20 systems, with and without link-time optimization, and 4,000 random ones. |
+| `malformed` | AT-12 | 10,000 damaged inputs do no harm: archives, thin ones too, are listed, printed and extracted without a crash, a hang, or a byte outside the directory, and objects get into an archive that `ar_audit.py` finds right. `python3 tests/malformed.py 100000` tries more. |
 | `zones` | AT-13 | `tv` shows the dates that GNU `ar` shows: in all time zones of the machine, by as many random rules and made-up files, from 1900 to 2400 and around each change of the clocks. Broken files do no harm. |
 | `thin` | AT-07 | Archives that npkar makes are GNU `ar`'s, and `ld.lld` links a program from one that runs. |
 | `proofs` | AT-08 | What the arithmetic of `src/contracts/ar_spec.npk` promises holds for every number there is: Z3 decides it. Then each promise and each step is changed, and the proof has to fail. |

@@ -251,6 +251,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** 100,000 damaged objects have gone through here.
 
+**As built.** `tests/symbols.py` compares with the index that the reference archiver makes, and not with `nm`, since that's what counts, order included. 390 compiled objects and 4,000 random ones have the same names in the same order. Asking GNU `ar` about each binding and section showed that it counts a common symbol whatever its binding; asking `llvm-ar` about weak symbols of Windows, that the record behind one decides. Damaged bitcode had names with a 0 in them, which shifted all names behind them in the index: such code is a file now.
+
 **Checkpoint CP-3.** Follow doc 05 §5.5.
 
 ---

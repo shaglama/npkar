@@ -35,8 +35,9 @@ IN_C = {
     "EHDR32": "sizeof(Elf32_Ehdr)", "EHDR64": "sizeof(Elf64_Ehdr)", "SHDR32": "sizeof(Elf32_Shdr)",
     "SHDR64": "sizeof(Elf64_Shdr)", "SYM32": "sizeof(Elf32_Sym)", "SYM64": "sizeof(Elf64_Sym)",
     "MAGIC": "ARMAG", "HEADER_END": "ARFMAG", "ELFMAG": "ELFMAG",
-    **{name: name for name in ("EI_CLASS", "EI_DATA", "ELFCLASS32", "ELFCLASS64", "ELFDATA2LSB", "ELFDATA2MSB", "SHT_SYMTAB", "SHT_NOBITS",
-                               "SHF_COMPRESSED", "SHN_UNDEF", "SHN_XINDEX", "STB_LOCAL")},
+    **{name: name for name in ("EI_CLASS", "EI_DATA", "ELFCLASS32", "ELFCLASS64", "ELFDATA2LSB", "ELFDATA2MSB", "EI_VERSION", "EV_CURRENT", "ET_REL", "ET_CORE",
+                               "SHT_PROGBITS", "SHT_SYMTAB", "SHT_STRTAB", "SHT_NOBITS", "SHF_COMPRESSED", "SHN_UNDEF", "SHN_XINDEX", "SHN_COMMON",
+                               "STB_GLOBAL", "STB_WEAK", "STB_GNU_UNIQUE")},
 }
 
 

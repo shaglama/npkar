@@ -22,7 +22,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 | **CP-0** | `WP-00` | the plan, CI, 251 cases that hold for both reference tools | `done` |
 | **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `done` |
 | **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `done` |
-| **CP-3** | `WP-16` | the symbols of every kind of object | `open` |
+| **CP-3** | `WP-16` | the symbols of every kind of object | `done` |
 | **CP-4** | `WP-23` | `npkar` replaces `ar` and `ranlib` in ordinary builds; tag `v0.0.4` | `open` |
 | **CP-5** | `WP-28` | every case passes; tag `v0.0.5` | `open` |
 | **CP-6** | `WP-32` | measured, tried on real archives, and documented | `open` |
@@ -50,7 +50,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-13` | 3 | `done` | `src/objects/macho.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-14` | 3 | `done` | `src/objects/gcc.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-15` | 3 | `done` | `src/objects/bit_stream.npk`, `src/objects/bitcode.npk`, `src/objects/assembly.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
-| `WP-16` | 3 | `open` | `tests/symbols.py` | `PORT-05 -> NONE` | `WP-10`, `WP-12`, `WP-13`, `WP-14`, `WP-15` | `AT-12`, `AT-14` |
+| `WP-16` | 3 | `done` | `tests/symbols.py` | `PORT-05 -> NONE` | `WP-10`, `WP-12`, `WP-13`, `WP-14`, `WP-15` | `AT-12`, `AT-14` |
 | `WP-17` | 4 | `open` | `src/layout/names.npk`, `src/layout/index.npk`, `src/layout/places.npk` | `PORT-01, PORT-04, PORT-05 -> PORT-07` | `WP-10`, `WP-16` | `AT-06`, `AT-08` |
 | `WP-18` | 4 | `open` | `src/emit/header.npk`, `src/emit/writer.npk`, `src/emit/commit.npk` | `PORT-03, PORT-07 -> PORT-08` | `WP-17` | `AT-06`, `AT-10` |
 | `WP-19` | 4 | `open` | `src/edit/plan.npk`, `src/edit/add.npk` | `PORT-04, PORT-07, PORT-08 -> PORT-06` | `WP-18` | `AT-10` |

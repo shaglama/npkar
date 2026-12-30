@@ -114,6 +114,8 @@ func:name_these = bool(Session->:s, Module:m, List<Named>->:list, int64:from, in
         Named:x = (<-list)[i];
         if (x.at < 0i64 || x.len < 0i64 || x.len > table.blob_len || x.at > table.blob_len - x.len) { pass false; }
         int64:at = table.blob + x.at;
+        // In an index a 0 ends a name, so one in the middle would shift all names behind it
+        if ((raw zero_from(b, at, at + x.len)) != at + x.len) { pass false; }
         if (raw has_text(b[at...(at + x.len)], 0i64, "llvm.")) { continue; } // those are for LLVM itself
         if (b[at] == 1u8) { drop list_push(@s.symbols, raw name_add_bytes(s, b, at + 1i64, x.len - 1i64)); continue; }
         if (!m.underscore || (m.for_x86_windows && b[at] == 63u8)) { drop list_push(@s.symbols, raw name_add_bytes(s, b, at, x.len)); continue; }
