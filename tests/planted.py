@@ -220,7 +220,8 @@ FAULTS = [
     ("cases", "driver/cli.npk", "if (s.opts.thin && s.opts.kind_given && s.opts.kind != ArchiveKind.Gnu)", "if (false)"),
     ("diff", "layout/traits.npk", "t.names_in_front = true; t.fill = 8i64;", "t.names_in_front = true; t.fill = 4i64;"),
     ("diff", "layout/traits.npk", "t.share_rows = true;", ""),
-    ("cases", "edit/add.npk", "raw list_all_weak(s.kind)", "false"),
+    ("cases", "edit/add.npk", "raw list_all_weak(s.kind)", "true"),
+    ("cases", "edit/libraries.npk", "raw list_all_weak(into)", "true"),
     # WP-27
     ("cases", "edit/libraries.npk", "if (plain) { e.date = 0i64; e.owner = 0i64; e.group = 0i64; e.mode = PLAIN_MODE; }", ""),
     ("cases", "edit/libraries.npk", "e.contents = c.at;", ""),

@@ -353,8 +353,11 @@ def windows_objects_with_odd_headers(t):
 
 @case(differs={"llvm": "makes an archive of the kind of Windows"})
 def index_of_weak_windows_symbols(t):
-    """A weak external of Windows is in the index if it has a section."""
-    holds(t, [Member("w.obj", objects.coff("a", ("weak_here", 105, 1), ("weak_elsewhere", 105, 0)), ["a", "weak_here"])])
+    """A weak external of Windows is in the index if it has a section. That holds for a member of a library that's added in a script as well."""
+    members = [Member("w.obj", objects.coff("a", ("weak_here", 105, 1), ("weak_elsewhere", 105, 0, 0, 1)), ["a", "weak_here"])]
+    holds(t, members)
+    t.good("-M", given=b"create library.a\naddlib x.a\nsave\n")
+    t.is_archive("library.a", model.gnu(members))
 
 
 @case(differs={"gnu": "takes it for an object, and makes an empty index"})
