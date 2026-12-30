@@ -17,7 +17,7 @@ All of these look at the archive, at standard output and at whether the command 
 | :---: | :--- |
 | **A** | GNU `ar` loses or damages data, or writes an archive that can't be read. |
 | **B** | It doesn't end, crashes, leaves files behind, or calls a failure a success. |
-| **C** | It misreads an archive that others can read. |
+| **C** | It misreads an archive or an object that others can read. |
 | **D** | It can't do something at all, and `npkar` doing it changes nothing that GNU `ar` accepts. |
 
 What GNU `ar` can't do, `llvm-ar` 20.1.8 decides: `--format`, `L`, and the bytes of the other kinds. The words of a message are `npkar`'s own, with a code, and always name the archive or file.
@@ -57,9 +57,9 @@ Two rules shape everything:
 
 | Code | Meaning |
 | :---: | :--- |
-| 0 | Done. As with GNU `ar`, a member that isn't there is worth a message and no more when it's to be listed, printed, extracted or deleted. |
+| 0 | Done. As with GNU `ar`, that also holds if a member to list, print, extract or delete isn't there. |
 | 1 | Something is wrong with an archive, an object or a script, or a member to move isn't there. |
-| 2 | Something is wrong with the command line, or a file can't be read or written. |
+| 2 | Something is wrong with the command line, or a file can't be read or written, standard output included. |
 | 3 | An invariant of `npkar` doesn't hold, or memory is used up (`failsafe`). |
 
 GNU `ar` uses 1, and 9 for some missing files. Callers ask whether it's 0.
@@ -107,7 +107,7 @@ The rows that travel between them:
 | Five formats behind one port | `objects/symbols_of` | `pick` over an enum that has to name each case |
 | Bits that don't end at bytes | `objects/bitcode` | shifts, 64-bit windows over the end of a word |
 | Ownership of names that come from many files | `io/names` | the borrow checker with tables that grow while they're read |
-| System calls that no library wraps: `copy_file_range`, `linkat`, `O_TMPFILE`, `utimensat`, `fchown` | `io/calls` | `sys` with typed errors |
+| System calls that no library wraps: `copy_file_range`, `linkat`, `O_TMPFILE`, `utimensat`, `faccessat2` | `io/calls` | `sys` with typed errors |
 | Files beyond 4 GiB | everything | no narrow number anywhere on the way |
 | A stop at any moment | `emit/commit` | order of effects, `defer` on every way out |
 
@@ -127,6 +127,7 @@ What's learned about the compiler goes to `docs/FINDINGS.md`, as in [npkcee's](h
 | **A thin archive names itself** | A walk without end | Nested archives are opened one level deep; an archive that contains itself is an error (`NPKAR-ARC-009`). |
 | **Paths in a thin archive start at the archive** | They're right only if both are in one directory | Doc 01 §5 has the rule, with links and `..`. |
 | **`ar r lib.a lib.a`** | The output is read while it's written | The new file is another one until all is copied. |
-| **The date of an archive that didn't change** | `make` builds again and again | It's written anew each time, as by GNU `ar`. |
+| **When an archive is written** | One that's written without need makes `make` build again; one that isn't written although a member was replaced by the same bytes does so too | It's written if a member was added, replaced, moved or deleted, and by `s` and `ranlib`, and else left alone (`case:archive_is_written_only_if_something_is_done`). |
+| **Nitpick's runtime catches `SIGPIPE`** | `npkar t lib.a \| head` complains about its output | `EPIPE` on standard output ends the program without a message, with exit code 2 (`case:reader_that_goes_away`). |
 | **The rights of the new file** | An archive for the group becomes private, or public | The new file gets owner, group and mode of the old one before it takes its place; where that isn't possible, the old file is filled anew (doc 02 §6). |
 | **A plugin that isn't there** | GCC's slim objects have only `__gnu_lto_slim` in the index, and the link fails | GCC's and LLVM's own symbol lists are read directly (doc 03 §4, §5). |

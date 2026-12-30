@@ -256,6 +256,10 @@ for name in DOCS:
         if int(said) > 100 and int(said) != number:
             fault(name, f"it says {said} cases, and there are {number}")
 
+    for said in re.findall(r"\b(\d+) places where npkar will differ", text):
+        if int(said) != len(marked):
+            fault(name, f"it says {said} places, and there are {len(marked)}")
+
 # --- the schema -----------------------------------------------------------------------------------
 
 try:

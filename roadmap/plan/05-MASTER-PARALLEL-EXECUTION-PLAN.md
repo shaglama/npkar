@@ -19,7 +19,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 
 | | After | What there is then | State |
 | :---: | :--- | :--- | :---: |
-| **CP-0** | `WP-00` | the plan, CI, 172 cases that hold for both reference tools | `done` |
+| **CP-0** | `WP-00` | the plan, CI, 202 cases that hold for both reference tools | `done` |
 | **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `open` |
 | **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `open` |
 | **CP-3** | `WP-16` | the symbols of every kind of object | `open` |
@@ -55,14 +55,14 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-18` | 4 | `open` | `src/emit/header.npk`, `src/emit/writer.npk`, `src/emit/copy.npk`, `src/emit/commit.npk` | `PORT-03, PORT-07 -> PORT-08` | `WP-17` | `AT-06`, `AT-10` |
 | `WP-19` | 4 | `open` | `src/edit/plan.npk`, `src/edit/add.npk` | `PORT-04, PORT-07, PORT-08 -> PORT-06` | `WP-18` | `AT-10` |
 | `WP-20` | 4 | `open` | `src/edit/remove.npk`, `src/edit/move.npk` | `PORT-06 -> NONE` | `WP-19` | `AT-10` |
-| `WP-21` | 4 | `open` | `src/driver/ranlib.npk` | `PORT-06, PORT-08 -> NONE` | `WP-19` | `AT-10` |
-| `WP-22` | 4 | `open` | `tests/stopping.py` | `PORT-08 -> NONE` | `WP-20`, `WP-21` | `AT-15` |
+| `WP-21` | 4 | `open` | `src/driver/ranlib.npk` | `PORT-06, PORT-08 -> NONE` | `WP-20` | `AT-10` |
+| `WP-22` | 4 | `open` | `tests/stopping.py` | `PORT-08 -> NONE` | `WP-21` | `AT-15` |
 | `WP-23` | 4 | `open` | `tests/diff_ar.py`, `tests/repeat.py` | `PORT-06 -> NONE` | `WP-22` | `AT-16`, `AT-17` |
 | `WP-24` | 5 | `open` | `src/layout/thin_names.npk` | `PORT-06, PORT-07 -> NONE` | `WP-23` | `AT-10`, `AT-16` |
 | `WP-25` | 5 | `open` | `src/layout/bsd_kind.npk` | `PORT-07 -> NONE` | `WP-23` | `AT-10`, `AT-16` |
 | `WP-26` | 5 | `open` | `src/layout/coff_kind.npk` | `PORT-07 -> NONE` | `WP-23` | `AT-10`, `AT-16` |
-| `WP-27` | 5 | `open` | `src/edit/libraries.npk` | `PORT-06 -> NONE` | `WP-24` | `AT-10`, `AT-16` |
-| `WP-28` | 5 | `open` | `src/driver/script.npk` | `PORT-06, PORT-08 -> NONE` | `WP-25`, `WP-26`, `WP-27` | `AT-10`, `AT-12`, `AT-16` |
+| `WP-27` | 5 | `open` | `src/edit/libraries.npk` | `PORT-06 -> NONE` | `WP-24`, `WP-25`, `WP-26` | `AT-10`, `AT-16` |
+| `WP-28` | 5 | `open` | `src/driver/script.npk` | `PORT-06, PORT-08 -> NONE` | `WP-27` | `AT-10`, `AT-12`, `AT-16` |
 | `WP-29` | 6 | `open` | `src/list/listing.npk`, `src/check/check.npk`, `tests/reports.py` | `PORT-04, PORT-05 -> NONE` | `WP-28` | `AT-19` |
 | `WP-30` | 6 | `open` | `tests/speed.py`, `docs/PERFORMANCE.md` | `PORT-08 -> NONE` | `WP-28` | `AT-20` |
 | `WP-31` | 6 | `open` | `tests/real.py`, `tests/links.py` | `PORT-08 -> NONE` | `WP-29` | `AT-18`, `AT-21` |
@@ -71,7 +71,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-34` | 7 | `open` | `tests/trophies/rung4_kernel.py`, `tests/trophies/rung5_other_systems.py`, `tests/trophies/rung6_suite.py` | `NONE -> NONE` | `WP-33` | `AT-22` |
 | `WP-35` | 7 | `open` | `CHANGELOG.md` | `NONE -> NONE` | `WP-34` | all |
 
-**What can go side by side.** After CP-1: Stage 2 (`WP-05`..`WP-10`) and Stage 3 (`WP-11`..`WP-15`) touch no common file. In Stage 3, `WP-12` to `WP-15` are independent of each other. In Stage 5, `WP-24`, `WP-25` and `WP-26` are. All else is a chain. Who works alone goes by the numbers.
+**What can go side by side.** After CP-1: Stage 2 (`WP-05`..`WP-10`) and Stage 3 (`WP-11`..`WP-15`). Both add lines to `src/npkar.npk`, `scripts/verify_all.sh`, `tests/planted.py` and the tables here, and share no other file; who merges second brings these together. In Stage 3, `WP-12` to `WP-15` are independent of each other. In Stage 5, `WP-24`, `WP-25` and `WP-26` are. All else is a chain. Who works alone goes by the numbers.
 
 ## 4. Gates
 
@@ -141,7 +141,7 @@ Then: push, open the pull request, wait for CI. **Merge only when it's green**, 
 In the pull request of its last package, or in one of its own right after it:
 
 1. All of `scripts/verify_all.sh`, and `python3 tests/planted.py` for all faults.
-2. Read README.md, docs/ and this plan as somebody who has never seen the project, and repair what's wrong or old.
+2. Let somebody read who hasn't built it, such as a fresh agent with nothing but this repository and the tools: where do program, cases, README.md, docs/ and plan disagree, and what does GNU `ar` do that none of them says? Try each finding before you believe it, make a case of it, and repair it.
 3. Set the state in §2 to `done`.
 4. After the merge: set the description and topics of the repository to what's true then (§6), and set the tag if §2 names one.
 5. Stop, and tell the owner what there is, what was left out and what comes next. Go on when they say so.
@@ -172,10 +172,9 @@ What nobody has tried or decided yet. Whoever settles one moves it to the specif
 
 | | Question | Settled by | Until then |
 | :---: | :--- | :---: | :--- |
-| 1 | What does GNU `ar` write with `U` for an owner above 999,999? It takes `root` or a wider range of owners to try. | `WP-17` | an error (`NPKAR-ARC-010`) |
-| 2 | What's the largest index of 32 bits that GNU `ar` writes: is the limit the last member in the index, or the last member? | `WP-17` | the last one in the index |
-| 3 | Where's the source of a kernel pinned for rung 4, and is its build short enough for CI? | `WP-34` | not in CI |
-| 4 | Should `npkar` read AIX's `<bigaf>`? | the owner, after 0.1.0 | refused by name |
+| 1 | What's the largest index of 32 bits that GNU `ar` writes: is the limit the last member in the index, or the last member? | `WP-17` | the last one in the index |
+| 2 | Where's the source of a kernel pinned for rung 4, and is its build short enough for CI? | `WP-34` | not in CI |
+| 3 | Should `npkar` read AIX's `<bigaf>`? | the owner, after 0.1.0 | refused by name |
 
 ## 8. For the sisters
 

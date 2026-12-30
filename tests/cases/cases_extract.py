@@ -116,8 +116,11 @@ def names_that_lead_out_of_the_directory(t):
 
 @case(differs={"llvm": "takes the last part of the name"})
 def name_with_directories(t):
-    """A name with directories in it, which P has stored, is written there with P if they exist."""
+    """A name with directories in it, which P has stored, is written there if they exist, with or without P."""
     t.file("x.a", model.gnu([Member("some_dir/deeper/a.txt", b"1")]))
     (t.path / "in/some_dir/deeper").mkdir(parents=True)
-    t.good("xP", "../x.a", folder="in")
-    same(t.bytes("in/some_dir/deeper/a.txt"), b"1", "the file")
+    for words in ("xP", "x"):
+        t.good(words, "../x.a", folder="in")
+        same(t.bytes("in/some_dir/deeper/a.txt"), b"1", "the file")
+        os.remove(t.path / "in/some_dir/deeper/a.txt")
+    t.refused("x", "x.a", about="some_dir")

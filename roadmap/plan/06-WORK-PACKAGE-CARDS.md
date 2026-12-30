@@ -17,7 +17,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** all gates of Stage 0 are green on GitHub, and each was red for a planted fault.
 
-**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 172 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there.
+**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 202 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
 
 ---
 
@@ -44,11 +44,11 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 **Read.** Doc 00 §5. `../npkld/src/io/region.npk`, `cursor.npk`, `paths.npk`, `text_buf.npk`, and `../npkld/src/resolve/intern.npk`; `../npkmake/src/sys/sys_ext.npk` for `statx`. In `.nitpick/lib`: `nsys.npk`, `nio.npk`.
 
 **Do.**
-1. `calls.npk`: a typed wrapper for each system call that isn't in the library: `pread64`, `pwrite64`, `statx`, `copy_file_range`, `sendfile`, `fchown`, `fchmod`, `utimensat`, `linkat`, `rename`, `unlink`, `readlink`, `flistxattr`, `openat` with `O_TMPFILE`. An interrupted call is made again. Each says which of the kernel's errors it met, in words.
+1. `calls.npk`: a typed wrapper for each system call that isn't in the library: `pread64`, `pwrite64`, `statx`, `copy_file_range`, `sendfile`, `fchown`, `fchmod`, `utimensat`, `faccessat2`, `linkat`, `rename`, `unlink`, `readlink`, `flistxattr`, `openat` with `O_TMPFILE`. An interrupted call is made again. Each says which of the kernel's errors it met, in words.
 2. `source.npk` (`PORT-03`): open, size and stamp; `src_read(source, at, length, buffer)`, which gives all or an error; a buffer that's used again.
 3. `bytes.npk`: numbers of 16, 32 and 64 bits in either order from a buffer, with the range checked once; find a 0; compare.
 4. `names.npk`: names of any bytes in one growing buffer, each a `NameId`; the last part of a path; the first 15 bytes. Equal names needn't be one.
-5. `text.npk`: a buffer for output that's written in large pieces, and stops with an error when it can't be.
+5. `text.npk`: a buffer for output that's written in large pieces, and stops with an error when it can't be, or without a word if nobody reads it (`EPIPE`; the runtime catches the signal).
 6. `paths.npk`: the directory of a path, joining, following links to the end, and the way from one directory to another (doc 01 §5).
 7. `tests/units/`: small programs that call these with tables of inputs and answers, and a runner that builds them at both levels. Gate `units`.
 
@@ -64,7 +64,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 3. Write to a file beside the archive and rename it. The rest of doc 02 §6 comes with `WP-18`.
 4. `scripts/verify_all.sh`: build `build/npkar` and `build/npkar-O0` first, side by side, as `../npkld/scripts/verify_all.sh` does.
 5. `tests/thin/`: gate `thin`.
-6. `run.py --pending FILE`: cases in the file have to fail, all others to pass. Write `tests/cases/pending.txt` with all that fail now, one name a line, sorted. Let `self_test.py` check that a passing case on the list is a failure. Gates `cases` and `cases-O0`.
+6. `run.py --pending FILE`: cases in the file have to fail, all others to pass. Write `tests/cases/pending.txt` with all that fail now, one name a line, under a comment (`#`) with the package that will make them pass. Let `self_test.py` check that a passing case on the list is a failure. Gates `cases` and `cases-O0`.
 
 **Done when** `ld.lld` links a C program from the archive, and `npkar rc` for the two example archives gives GNU `ar`'s bytes.
 
@@ -96,7 +96,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 4. `usage.npk`: `--help` from one table that `cli.npk` uses too, so that no option is forgotten in either. `--version`.
 5. `npkar.npk`: the thin path goes through these. What isn't there yet is refused by name.
 
-**Done when** all of `cases_command.py` pass but those that need another package, and those are named in `pending.txt` with the package in a comment.
+**Done when** the cases of `cases_command.py` pass that need no other operation than the thin path has.
 
 ### WP-06 — Reading every kind of archive
 
@@ -110,7 +110,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 5. `thin.npk`: where members of a thin archive are; nested ones, one level deep; an archive in itself.
 6. Every refusal of doc 01 §7, each with its place.
 
-**Done when** the archives that `tests/model.py` can write in all kinds are read by a unit test to the members that went in, and all of `cases_read.py` that only read pass.
+**Done when** the archives that `tests/model.py` can write in all kinds are read by a unit test to the members that went in, with every field, and those of `cases_read.py` that use nothing but `t` pass.
 
 ### WP-07 — Listing and printing
 
@@ -121,7 +121,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 2. `table.npk`: `t`, `tv`, `tO`; the mode; numbers in columns. The date is in UTC for now.
 3. `contents.npk`: `p` and `pv`, copied by the kernel where it can (a pipe takes `sendfile` or `splice`, a terminal `write`).
 
-**Done when** `cases_list.py` passes but for `table_in_local_time`, and `npkar p` of 2 GB takes less than 16 MiB.
+**Done when** `cases_list.py` and what only reads in `cases_read.py` pass, but for `table_in_local_time` and what needs `x` or `r`, and `npkar p` of 2 GB takes less than 16 MiB.
 
 ### WP-08 — Local time
 
@@ -180,6 +180,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Do.** The usual form with its strict test of the header; `/bigobj`; short import objects with the types of names; which symbols count for which kind of archive. `tests/objects.py` gets `/bigobj` and the other types of names, each held against both reference tools in a case.
 
+`tests/tools.toml` and `.github/ci/pins.env` get NASM 3.01, as `../npkasm/.github/ci/pins.env` has it; `WP-13` and `WP-16` need it too.
+
 **Done when** objects of Clang for Windows, of NASM's `win64` and `win32` and all members of an import library of `llvm-dlltool` give what `llvm-nm` shows, and 10,000 random text files aren't taken for COFF.
 
 ### WP-13 — Mach-O
@@ -228,7 +230,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 ### WP-17 — Names, index, places
 
-**Read.** Doc 01 §2, §3, §4; doc 03 §8; doc 04 §8. Open points 1 and 2 of doc 05 §7.
+**Read.** Doc 01 §2, §3, §4; doc 03 §8; doc 04 §8. The open point of doc 05 §7.
 
 **Do.**
 1. `names.npk`: what goes into the header and what into the table, for the usual kind; `f`.
@@ -236,7 +238,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 3. `places.npk` (`PORT-07`): one function that lays out any kind, with what's special to a kind in a small table (padding, names in front, which indexes). `WP-24` to `WP-26` add rows and not branches.
 4. Every number is held against its field before anything is written.
 5. Contracts for these, and proofs for them.
-6. Settle the open points with an archive on a disk that has room; write down what was seen.
+6. Settle the open point with an archive on a disk that has room; write down what was seen.
 
 **Done when** a unit test lays out what `tests/model.py` lays out, for 2,000 random lists of members, and with limits at 2^32 exactly.
 
@@ -245,12 +247,12 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 **Read.** Doc 02 §6; doc 00 §5.
 
 **Do.**
-1. `header.npk`: 60 bytes from a row.
+1. `header.npk`: 60 bytes from a row; owners that don't fit.
 2. `copy.npk`: the three ways to copy, in turn; short counts; the end that comes too early; the stamp that has changed.
 3. `writer.npk`: magic, tables, headers, contents, padding; small pieces are gathered, so that 10,000 members don't take 30,000 writes.
 4. `commit.npk` (`PORT-08`): the steps 1 to 6 of doc 02 §6. Every way out, `failsafe` but not a kill included, leaves nothing behind.
 
-**Done when** the cases on links, second names, modes and umask pass, and `strace` shows that the old archive isn't opened for writing where it's replaced.
+**Done when** a unit test that replaces an archive by a given list of members shows each step: a link, a second name, an extended attribute, a file mounted by itself, no `O_TMPFILE`, a directory and an archive that may not be written; and `strace` shows that the old archive isn't opened for writing where it's replaced. The cases for these need `d` and pass with `WP-20`.
 
 ### WP-19 — Adding: `r` and `q`
 
@@ -261,7 +263,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 2. `add.npk`: `r` with `a`, `b`, `i`, `u`, `v`, `c`, `P`, `D`, `U`; `q`; `qs`.
 3. The archive among its own files.
 
-**Done when** the cases for `r` and `q` pass, and 10,000 files are added in less than half a second.
+**Done when** the cases that use nothing but `r`, `q` and reading pass, and 10,000 files are added in less than half a second.
 
 ### WP-20 — Deleting and moving
 
@@ -333,7 +335,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 ### WP-27 — `L`, `l` and what's left
 
-**Read.** Doc 02 §1.2.
+**Read.** Doc 02 §1.2, §3.
 
 **Do.** `L` for ordinary, thin and nested archives; `l` and `--record-libdeps`; each modifier with each operation once, in a table of cases against GNU `ar`.
 

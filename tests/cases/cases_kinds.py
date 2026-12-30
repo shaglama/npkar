@@ -83,3 +83,18 @@ def index_with_64_bits_of_other_kinds(t):
     for kind in ("bsd", "darwin"):
         t.good("rc", f"--format={kind}", f"{kind}.a", *[m.name for m in OBJECTS], SYM64_THRESHOLD=1)
         t.is_archive(f"{kind}.a", model.bsd(OBJECTS, darwin=kind == "darwin", wide=True))
+
+
+@case(differs=NO_FORMAT)
+def format_coff_has_a_name_once(t):
+    """In Windows's kind, a name that several members define is in both indexes once, for the first of them."""
+    holds(t, "coff", model.coff, [Member("v.obj", objects.coff("same", "b"), ["same", "b"]), Member("w.obj", objects.coff("a", "same"), ["a", "same"])])
+
+
+@case(differs=NO_FORMAT)
+def other_kinds_without_symbols(t):
+    """If there's an object but no symbol, the names in the index of the BSDs and of macOS are three zeros."""
+    members = [Member("o.o", objects.elf(("local", objects.LOCAL)), [])]
+    holds(t, "bsd", model.bsd, members)
+    (t.path / "x.a").unlink()
+    holds(t, "darwin", lambda m: model.bsd(m, darwin=True), members)

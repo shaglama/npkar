@@ -120,7 +120,7 @@ class Dir:
     # commands
 
     def command(self, words, given=b"", folder=".", umask=0o022, **env):
-        settings = {k: v for k, v in os.environ.items() if not k.startswith(("LC_", "LANG", "TZ", "SYM64"))}
+        settings = {k: v for k, v in os.environ.items() if not k.startswith(("LC_", "LANG", "TZ", "SYM64", "SOURCE_DATE"))}
         settings.update({"LC_ALL": "C", "TZ": "UTC"}, **{k: str(v) for k, v in env.items()})
         run, name = list(words), words[0]
         if name == "npkar-ranlib":  # the same program under another name, as its users have it

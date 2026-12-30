@@ -64,10 +64,11 @@ def coff(*symbols, machine=0x8664):
     return head + section + text + table + struct.pack("<I", 4 + len(strings)) + strings
 
 
-def coff_import(name, library="some.dll", data=False, machine=0x8664):
-    """The short form of a member of an import library: `name` of a DLL, as code or as data."""
+def coff_import(name, library="some.dll", data=False, machine=0x8664, kind=1):
+    """The short form of a member of an import library: `name` of a DLL, as code or as data. `kind` says how the
+    DLL calls it: 1 as it stands, 2 without what's in front, 3 without what's behind the @ either."""
     texts = name.encode() + b"\0" + library.encode() + b"\0"
-    return struct.pack("<HHHHIIHH", 0, 0xFFFF, 0, machine, 0, len(texts), 0, (1 if data else 0) | 1 << 2) + texts
+    return struct.pack("<HHHHIIHH", 0, 0xFFFF, 0, machine, 0, len(texts), 0, (1 if data else 0) | kind << 2) + texts
 
 
 def macho(*symbols, bits=64):

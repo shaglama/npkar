@@ -168,3 +168,47 @@ def script_leaves_nothing_behind(t):
     script(t, "create x.a", "addmod missing", "save", "end", code=1)
     t.ar("-M", given=b"create x.a\naddmod a\nend\n")
     same(sorted(os.listdir(t.path)), ["a"], "the files")
+
+
+@case(differs={"gnu": "doesn't know CREATETHIN"})
+def script_makes_a_thin_archive(t):
+    """CREATETHIN begins a thin archive."""
+    t.files("a")
+    script(t, "createthin x.a", "addmod a", "save", "end")
+    t.is_archive("x.a", model.gnu([Member("a", b"a\n")], thin=True))
+
+
+@case(differs={"llvm": "doesn't know these"})
+def script_goes_on_without_a_member(t):
+    """If ADDLIB, DIRECTORY or EXTRACT names a member that isn't there, a message says so, and the script goes on."""
+    t.files("ab")
+    t.good("rc", "one.a", "a")
+    for line in ("addlib one.a (zz)", "directory one.a (zz)", "extract zz"):
+        ran = script(t, "open one.a", line, "addmod b", "save", "end")
+        true(b"zz" in ran.err + ran.out, f"a message should name zz:\n{ran}")
+        true(b"b" in t.good("t", "one.a").out, "b should be there")
+
+
+@case(differs={"llvm": "keeps it open"})
+def script_after_save(t):
+    """SAVE closes the archive. To go on with it takes OPEN."""
+    t.files("ab")
+    script(t, "create x.a", "addmod a", "save", "addmod b", "end", code=1)
+    t.names("x.a", "a")
+
+
+@case()
+def script_with_line_ends_of_windows(t):
+    """A carriage return at the end of a line isn't part of a name."""
+    t.files("a")
+    script(t, "create x.a\r", "addmod a\r", "save\r", "end\r")
+    t.names("x.a", "a")
+
+
+@case(differs={"gnu": "makes an ordinary archive of it, though the members' files may go away with the build", "llvm": "doesn't know OPEN"})
+def script_keeps_a_thin_archive_thin(t):
+    """A thin archive that a script opens and saves is a thin one still."""
+    t.files("ab")
+    t.good("rcT", "x.a", "a")
+    script(t, "open x.a", "addmod b", "save", "end")
+    true(t.bytes("x.a").startswith(model.THIN), "it should be thin")

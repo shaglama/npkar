@@ -152,3 +152,44 @@ def thin_member_whose_file_is_gone(t):
     t.refused("p", "x.a", "a", about="a")
     t.good("d", "x.a", "a")
     t.names("x.a", "b")
+
+
+@case(differs={"llvm": "makes a thin one"})
+def thin_archive_without_members(t):
+    """A new archive without members is an ordinary one, also with T. T makes a thin one of it later."""
+    t.files("a")
+    t.good("rcT", "x.a")
+    t.is_archive("x.a", b"!<arch>\n")
+    t.good("rT", "x.a", "a")
+    t.is_archive("x.a", model.gnu([Member("a", b"a\n")], thin=True))
+
+
+@case()
+def thin_archive_stays_thin(t):
+    """If its last member is deleted, a thin archive is a thin one still."""
+    t.files("a")
+    t.good("rcT", "x.a", "a")
+    t.good("dT", "x.a", "a")
+    t.is_archive("x.a", b"!<thin>\n")
+
+
+@case(differs={"llvm": "compares whole paths in any case"})
+def thin_members_without_P(t):
+    """Without P, t and p find a member by the last part of its path, and d doesn't find it at all."""
+    t.file("one/a", "1\n")
+    t.good("rcT", "x.a", "one/a")
+    t.says("t", "x.a", "a", out="one/a\n")
+    t.says("p", "x.a", "one/a", out="1\n")
+    t.good("dT", "x.a", "a")
+    t.good("dT", "x.a", "one/a")
+    t.names("x.a", "one/a")
+
+
+@case(differs={"llvm": "looks at every file again"})
+def thin_member_keeps_the_size_it_had(t):
+    """The size in a thin archive is that of the file when it was added."""
+    t.files("ab")
+    t.good("rcT", "x.a", "a", "b")
+    t.file("a", "longer than before\n")
+    t.good("rT", "x.a", "b")
+    t.is_archive("x.a", model.gnu([Member("a", b"a\n"), Member("b", b"b\n")], thin=True))

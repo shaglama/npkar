@@ -2,6 +2,7 @@
 import os
 
 import model
+import objects
 from harness import OLD, case, same, true
 from model import Member
 
@@ -320,17 +321,19 @@ def second_name_of_an_archive_sees_the_change(t):
     t.names("same.a", "b")
 
 
-@case()
+@case(differs={"llvm": "puts another file in its place"})
 def archive_that_cant_be_written(t):
-    """If the archive may not be written, that's an error, and it stays as it was."""
+    """If the archive may not be written, that's an error, and it stays as it was, though its directory may be written.
+    The same if the archive may be written, and its directory not."""
     made(t, "ab")
     before = t.bytes("x.a")
-    os.chmod(t.path / "x.a", 0o444)
-    os.chmod(t.path, 0o555)
-    ran = t.ar("d", "x.a", "a")
-    os.chmod(t.path, 0o755)
-    true(ran.code > 0 and ran.err, f"this should fail:\n{ran}")
-    t.is_archive("x.a", before)
+    for archive, directory in ((0o444, 0o755), (0o644, 0o555)):
+        os.chmod(t.path / "x.a", archive)
+        os.chmod(t.path, directory)
+        ran = t.ar("d", "x.a", "a")
+        os.chmod(t.path, 0o755)
+        true(ran.code > 0 and ran.err, f"this should fail:\n{ran}")
+        t.is_archive("x.a", before)
 
 
 @case()
@@ -351,3 +354,103 @@ def dependencies_of_a_library(t):
     want = model.gnu([Member("a", b"a\n"), Member("__.LIBDEP", b"-L/lib -lfoo\0")])
     t.is_archive("x.a", want)
     t.is_archive("y.a", want)
+
+
+def written(t, *words):
+    """Whether a command that works writes the archive x.a."""
+    os.utime(t.path / "x.a", (OLD, OLD))
+    ran = t.ar(*words)
+    same(ran.code, 0, f"the exit code of {' '.join(words)}")
+    return int(t.stat("x.a").st_mtime) != OLD
+
+
+@case(differs={"llvm": "writes it in any case"})
+def archive_is_written_only_if_something_is_done(t):
+    """If no member is added, replaced, moved or deleted, the archive isn't touched, and keeps its date."""
+    made(t, "abc")
+    for words in (["r", "x.a"], ["q", "x.a"], ["d", "x.a"], ["m", "x.a"], ["d", "x.a", "zz"], ["rs", "x.a"], ["dS", "x.a", "zz"], ["t", "x.a"]):
+        true(not written(t, *words), f"{' '.join(words)} shouldn't write the archive")
+    for words in (["r", "x.a", "a"], ["m", "x.a", "c"], ["s", "x.a"], ["d", "x.a", "b"]):
+        true(written(t, *words), f"{' '.join(words)} should write the archive")
+
+
+@case(differs={"llvm": "makes it with r already"})
+def index_comes_with_a_change(t):
+    """r without files makes no index, even with s. t with s does, and lists nothing then."""
+    o = Member("o.o", objects.elf("foo"), ["foo"])
+    t.file("x.a", model.gnu([o], index=False))
+    t.good("rs", "x.a")
+    t.is_archive("x.a", model.gnu([o], index=False))
+    t.says("ts", "x.a", out="")
+    t.is_archive("x.a", model.gnu([o]))
+
+
+@case(differs={"llvm": "prints nothing with v"})
+def each_name_takes_the_next_member(t):
+    """If a name is there twice, on the command line and in the archive, the first takes the first and the second the second."""
+    for i in "12":
+        t.file(f"{i}/a", i)
+    t.says("rcv", "x.a", "1/a", "2/a", out="a - 1/a\na - 2/a\n")
+    t.says("rv", "x.a", "2/a", "1/a", out="r - 2/a\nr - 1/a\n")
+    t.says("p", "x.a", out="21")
+    t.says("p", "x.a", "a", "a", out="21")
+    t.says("t", "x.a", "a", "a", out="a\na\n")
+    t.good("d", "x.a", "a")
+    t.says("rv", "x.a", "1/a", "2/a", out="r - 1/a\na - 2/a\n")
+    t.good("d", "x.a", "a", "a")
+    t.is_archive("x.a", b"!<arch>\n")
+
+
+@case(differs={"llvm": "stores no paths"})
+def stored_paths_need_P_again(t):
+    """If an archive with paths is changed without P, a path in the table of names is cut to its last part. One in a header stays."""
+    long, short = "dir/deeper/longer_name.txt", "dir/a"
+    for name in (long, short):
+        t.file(name, "x")
+    t.good("rcP", "x.a", long, short)
+    t.good("sP", "x.a")
+    t.is_archive("x.a", model.gnu([Member(long, b"x"), Member(short, b"x")]))
+    t.good("s", "x.a")
+    t.is_archive("x.a", model.gnu([Member("longer_name.txt", b"x"), Member(short, b"x")]))
+
+
+@case(differs={"llvm": "stores no paths"})
+def stored_paths_are_compared_whole(t):
+    """Without P, the name on the command line is cut to its last part, and a member's isn't, so a path is found with P only.
+    r cuts both."""
+    long = "dir/deeper/longer_name.txt"
+    t.file(long, "x")
+    t.file("longer_name.txt", "new")
+    t.good("rcP", "x.a", long)
+    for name in (long, "longer_name.txt"):
+        same(t.ar("t", "x.a", name).out, b"", f"what t finds for {name}")
+    t.says("tP", "x.a", long, out=long + "\n")
+    t.good("d", "x.a", long)
+    t.says("rv", "x.a", "longer_name.txt", out="r - longer_name.txt\n")
+
+
+@case()
+def place_is_compared_whole(t):
+    """PLACE is taken as it stands, with its directories."""
+    made(t, "ab")
+    t.files("x")
+    if t.which != "llvm":  # which refuses a place that isn't there
+        t.good("ra", "some/a", "x.a", "x")
+        t.names("x.a", "a", "b", "x")
+
+
+@case(differs={"llvm": "doesn't know the variable"})
+def dates_from_the_environment(t):
+    """With U, SOURCE_DATE_EPOCH is the date of all new members."""
+    t.files("a")
+    t.good("rcU", "x.a", "a", SOURCE_DATE_EPOCH=12345)
+    same(t.bytes("x.a")[24:36], b"12345       ", "the date")
+    t.good("rc", "y.a", "a", SOURCE_DATE_EPOCH=12345)
+    t.is_archive("y.a", model.gnu([Member("a", b"a\n")]))
+
+
+@case()
+def special_files_go_by_their_size(t):
+    """A device, and a file that says that it's empty, become empty members."""
+    t.good("rc", "x.a", "/dev/null", "/dev/zero", "/proc/version")
+    t.is_archive("x.a", model.gnu([Member("null"), Member("zero"), Member("version")]))

@@ -79,7 +79,7 @@ def gnu(members, index=True, thin=False, date=0, wide=False):
 def bsd(members, index=True, darwin=False, date=0, wide=False):
     """The kind of the BSDs, and that of macOS, which aligns the members to 8 bytes as well."""
     symbols = names_of(members)
-    texts = b"".join(name.encode() + b"\0" for name, _ in symbols)
+    texts = b"".join(name.encode() + b"\0" for name, _ in symbols) or (b"\0" * 3 if has_index(members) else b"")
     size, form = (8, "<Q") if wide else (4, "<I")
     front = 0
     usual = wide and not darwin  # llvm-ar gives the BSDs the usual index when it needs 64 bits
@@ -120,7 +120,10 @@ def coff(members):
         fields.append(name + b"/" if len(name) < 16 else b"/%d" % len(table))
         table += b"" if len(name) < 16 else name + b"\0"
     long = header("//", len(padded(table)), None, None, None, None) + padded(table) if table else b""
-    symbols = names_of(members)
+    first_of = {}
+    for name, i in names_of(members):
+        first_of.setdefault(name, i)  # a name is in these indexes once
+    symbols = list(first_of.items())
     even = lambda n: n + n % 2
     texts = b"".join(name.encode() + b"\0" for name, _ in symbols)
     first = even(4 + 4 * len(symbols) + len(texts))

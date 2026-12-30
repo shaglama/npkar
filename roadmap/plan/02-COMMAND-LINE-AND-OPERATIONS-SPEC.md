@@ -10,8 +10,8 @@ npkar -M [< SCRIPT]
 npkar-ranlib [OPTIONS] ARCHIVE...
 ```
 
-1. **`@FILE`** is replaced by the words in the file, before anything else is looked at. Spaces and newlines part them; `'…'`, `"…"` and `\` hold them together; an empty pair of quotes is an empty word. The words may name another file; more than 1,000 replacements are an error, so a file that names itself is found. If the file can't be read, the word stands for itself (`case:words_from_a_file`, `case:file_of_words_that_names_another`, `case:file_of_words_that_isnt_there`).
-2. **Letters.** The first word is the operation and its modifiers in any order, with or without a dash (`case:letters_with_or_without_a_dash`). Further words that begin with a dash are options too, wherever they stand (`case:options_behind_the_archive`), up to a `--`. `-` alone is an error (`case:dash_alone`).
+1. **`@FILE`** is replaced by the words in the file, before anything else is looked at. Spaces and newlines part them; `'…'`, `"…"` and `\` hold them together; an empty pair of quotes is an empty word. The words may name another file; 2,000 replacements are an error, so a file that names itself is found, and so is a directory in a file's place. If there's no such file, the word stands for itself (`case:words_from_a_file`, `case:file_of_words_that_names_another`, `case:file_of_words_that_isnt_there`).
+2. **Letters.** The first word that's no option, nor the value of one, is the operation and its modifiers in any order; if it's the first word of all, it may have a dash or not (`case:letters_with_or_without_a_dash`). So `--plugin NAME rcs x.a` and `--thin rc x.a` work (`case:options_before_the_operation`), which is how `gcc-ar` calls `ar`. If the operation came with a dash, as in `-v -t`, there's no such word. All words that begin with a dash are options, wherever they stand (`case:options_behind_the_archive`), up to a `--`. `-` alone is an error (`case:dash_alone`).
 3. **Then**, in this order: PLACE, if `a`, `b` or `i` is given; NUMBER, if `N` is; the archive; the names.
 4. **Which program.** If the last part of the name that it's called by has `ranlib` in it, it's `ranlib` (§8).
 
@@ -43,7 +43,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `N` | the NUMBERth member of a name, from 1 (`case:number_must_be_positive`) | `d`, `x` |
 | `o` | extracted files get the member's date | `x` |
 | `O` | show where contents begin | `t` |
-| `P` | whole paths, stored and compared | all |
+| `P` | whole paths, stored, kept and compared (§2, §3) | all |
 | `s`, `S` | make an index, which is the default, or leave it out and drop one that's there (`case:index_is_dropped_with_S`) | all that write |
 | `T`, `--thin` | a thin archive (doc 01 §5) | `r`, `q`, `m`, `d` |
 | `u` | replace only by newer files | `r` |
@@ -63,23 +63,35 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 
 ## 2. How names are compared
 
-Without `P`, a name on the command line and a member's name are compared by what stands behind the last slash of each (`case:names_are_compared_without_their_directory`). With `P` they're compared whole. With `f`, the first 15 bytes count.
+A member's name is always taken as it's stored. What's compared with it depends on the operation:
 
-**Each name takes one member**: the first of that name, or with `N` the NUMBERth. If one name is on the command line twice, the second finds nothing after the first has been dealt with, for `t`, `p` and `x` as for `d`. The members are dealt with **in the order of the command** (`case:table_of_some_members`), and without names in the order of the archive.
+| | Without `P` | With `P` |
+| :--- | :--- | :--- |
+| `r` | the last part of the file's path with the last part of the member's name | whole with whole |
+| `t`, `p`, `x`, `d`, `m` | the last part of the word with the whole name (`case:names_are_compared_without_their_directory`, `case:stored_paths_are_compared_whole`) | whole with whole |
+| `t`, `p` in a thin archive | last part with last part (`case:thin_members_without_P`) | the word with the path that `t` shows |
+| `d`, `m` in a thin archive | the last part of the word with the whole name, so a path is never found | the word with the path that `t` shows (`case:thin_members_have_their_whole_path_with_P`) |
+| PLACE | whole with whole (`case:place_is_compared_whole`) | the same |
 
-A name that finds nothing gives the warning `NPKAR-ARC-005`, and the exit code stays 0 (`case:table_of_what_isnt_there`, `case:extracting_what_isnt_there`). For `m` it's an error (`case:moving_what_isnt_there`).
+With `f`, the first 15 bytes count.
+
+**Each word takes the first member of that name that this command hasn't dealt with yet** (`case:each_name_takes_the_next_member`): `r 1/a 2/a` replaces the first `a` and then the second, and adds when there's none left. With `N` it takes the NUMBERth. The members are dealt with **in the order of the command** (`case:table_of_some_members`), and without names in the order of the archive.
+
+If a word finds nothing, `t`, `p` and `x` say so with the warning `NPKAR-ARC-005`, and the exit code stays 0 (`case:table_of_what_isnt_there`, `case:extracting_what_isnt_there`). `d` says it with `v` only, on standard output (§3.3). For `m` it's an error (`case:moving_what_isnt_there`).
 
 ## 3. Changing an archive
 
-All of these make a new archive and put it in place of the old one (§6), also if nothing has changed: `make` goes by the date. After each, the index is made anew unless `S` is given (`case:index_follows_every_change`).
+If a member is added, replaced, moved or deleted, a new archive is made and takes the place of the old one (§6), also if a member is replaced by the same bytes. The index is made anew then, unless `S` is given (`case:index_follows_every_change`). **If nothing of this happens, the archive isn't touched** (`case:archive_is_written_only_if_something_is_done`): so `rs x.a` without files makes no index, and `dS` that finds nothing drops none. `s` alone always writes, and so does `ts`, which lists nothing then (`case:index_comes_with_a_change`).
 
-If the archive isn't there, `r`, `q` and `d` make it, with the message `creating ARCHIVE` on standard error unless `c` is given (`case:new_archive_is_announced`, `case:deleting_from_an_archive_that_isnt_there`). For `m` and `s` that's an error. A file that's there and is no archive is never overwritten (`case:file_that_is_no_archive_isnt_overwritten`). An empty file is none.
+**Paths.** When an archive that has paths from `P` is written without `P`, every name in the table of long names is cut to its last part. Those in headers stay as they are, and so do those of a thin archive (`case:stored_paths_need_P_again`). That holds for `s` and `ranlib` too. The manual of GNU `ar` announces it.
 
-If a file can't be read, or is a directory, nothing is changed at all (`case:missing_file_changes_nothing`, `case:directory_is_no_member`). A device such as `/dev/null` is read to its end.
+If the archive isn't there, `r`, `q`, `d` and `m` make it, with the message `creating ARCHIVE` on standard error unless `c` is given (`case:new_archive_is_announced`, `case:deleting_from_an_archive_that_isnt_there`). `m` with a name fails then, and leaves none. For `s` it's an error. A file that's there and is no archive is never overwritten (`case:file_that_is_no_archive_isnt_overwritten`). An empty file is none.
+
+If a file can't be read, or is a directory, nothing is changed at all (`case:missing_file_changes_nothing`, `case:directory_is_no_member`). A file is as long as the system says: a device, or a file of `/proc`, becomes an empty member (`case:special_files_go_by_their_size`).
 
 ### 3.1 `r`
 
-For each file in the order of the command: the first member of its name is replaced and **keeps its place**; if there's none, the file goes to the end (`case:replaced_member_keeps_its_place`, `case:only_the_first_of_equal_names_is_replaced`). A member that this command has added isn't replaced by a later file of the same name.
+For each file in the order of the command: the first member of its name is replaced and **keeps its place**; if there's none, the file goes to the end (`case:replaced_member_keeps_its_place`, `case:only_the_first_of_equal_names_is_replaced`). A member that this command has added isn't replaced by a later file of the same name; the exception is one that came out of an archive that a thin one opens (doc 01 §5).
 
 - **With `a`**, each file goes right behind PLACE, so several stand in the opposite order (`case:adding_behind_a_member`). **With `b` or `i`** each goes right before it, so they stand in order (`case:adding_before_a_member`). A member that's replaced moves there too (`case:replaced_member_moves_with_a_place`). If there's no such PLACE, that's the end (`case:unknown_place_is_the_end`).
 - **With `u`**, a file replaces a member only if its date is later, in whole seconds. That takes `U`; without it, `u` is ignored with a warning (`case:newer_files_only_with_u`, `case:u_without_dates_is_said_to_be_useless`).
@@ -107,13 +119,13 @@ One name a line. With `v`:
 rwxr-xr-x 1000/100      2 Sep  9 01:46 2001 a
 ```
 
-mode without the type, a space, owner `/` group, the size in 7 places at least, a space, month, day in 2 places, hours and minutes, year, the name (`case:table_with_v`). Setuid, setgid and sticky show as `s`, `S`, `t` and `T` (`case:table_shows_special_modes`). With `O`, a space, `0x` and the place of the contents follow, in small hexadecimal digits (`case:table_with_places`). In a thin archive there's no such place, and `O` shows nothing.
+mode without the type, a space, owner `/` group, a space, the size in at least 6 places (`case:table_with_large_sizes`), a space, month, day in 2 places, hours and minutes, year, the name (`case:table_with_v`). Setuid, setgid and sticky show as `s`, `S`, `t` and `T` (`case:table_shows_special_modes`). With `O`, a space, `0x` and the place of the contents follow, in small hexadecimal digits (`case:table_with_places`). In a thin archive there's no such place, and `O` shows nothing.
 
 **Dates are local.** `TZ` counts: a rule such as `EST5EDT,M3.2.0,M11.1.0`, or the name of a file below `/usr/share/zoneinfo`; without it, `/etc/localtime`; if all of that says nothing, UTC (`case:table_in_local_time`). `../npkcee/src/source/clock.npk` has all of this. Months are English whatever the language.
 
 ### 4.2 `p`
 
-The contents, one behind the other. `v` puts an empty line, `<NAME>` and an empty line in front of each (`case:printing_with_v`). If standard output can't take it all, that's an error (`case:standard_output_that_is_full`).
+The contents, one behind the other. `v` puts an empty line, `<NAME>` and an empty line in front of each (`case:printing_with_v`). If standard output can't take it all, that's an error (`case:standard_output_that_is_full`), for `t` as well (`case:table_that_cant_be_written`). If nobody reads it any more, the program ends without a word (`case:reader_that_goes_away`).
 
 ### 4.3 `t --json`
 
@@ -123,7 +135,7 @@ One `ArchiveListingV1` on standard output: the kind, each member with its fields
 
 Each member is written to a file of its name in the current directory, or in that of `--output`.
 
-- **Name.** With `P`, the stored path (`case:name_with_directories`), else what's behind its last slash. A path that begins with a slash or has a `..` in it is cut to its last part, with a warning (`case:names_that_lead_out_of_the_directory`). If nothing is left, or `.` or `..`, that's an error. Directories aren't made.
+- **Name.** The whole stored name, directories included, with `P` or without. The directories have to be there (`case:name_with_directories`). A path that begins with a slash or has a `..` in it is cut to its last part, with a warning (`case:names_that_lead_out_of_the_directory`). If nothing is left, or `.` or `..`, that's an error.
 - **Writing.** An existing file is opened and emptied, and a link is followed, as by GNU `ar`. If that can't be done, the file is left alone (`case:extracting_over_a_protected_file`). If writing fails half way, what was written is removed.
 - **Mode**: the member's 12 lower bits, whatever the umask (`case:extracted_file_has_its_mode`). **Date**: now, or with `o` the member's (`case:extracted_file_has_its_date_with_o`). The owner isn't changed.
 - `v` prints `x - PATH` before each.
@@ -134,14 +146,12 @@ Each member is written to a file of its name in the current directory, or in tha
 
 GNU `ar` empties the archive and then fills it. If the disk is full or somebody presses Ctrl-C meanwhile, the library is gone. `npkar`:
 
-1. **Find the file.** Symbolic links are followed to the end, so a link stays a link (`case:link_to_an_archive_stays_a_link`).
-2. **Make the new one** in the same directory, without a name (`O_TMPFILE`), or where the file system can't do that, as `.npkar-PID-N`. Everything is written and checked before the old one is touched.
+1. **Find the file.** Symbolic links are followed to the end, so a link stays a link (`case:link_to_an_archive_stays_a_link`). If the archive is there, `faccessat2` with `AT_EACCESS` has to allow writing: who takes that right away means the archive, also if the directory would let a new file take its place (`case:archive_that_cant_be_written`).
+2. **Make the new one** in the same directory, without a name (`O_TMPFILE`), or where the file system can't do that, as `.npkar-PID-N`. Everything is written before the old one is touched. If nothing can be made in the directory, that's an error, as for GNU `ar`.
 3. **Give it what the old one had**: owner, group, mode. A new archive has 666 less the umask (`case:archive_keeps_its_mode`, `case:new_archive_obeys_the_umask`).
-4. **Put it in place** with `linkat` and `rename`.
-5. **Where a new file can't take the place of the old one**, the old one is emptied and filled from the finished copy, as GNU `ar` does: if it has a second name (`case:second_name_of_an_archive_sees_the_change`), if owner and group can't be kept, if it has an access list, or if nothing can be made in its directory. Then a crash in the middle can still do harm; the copy stays there until the end, and if filling fails, the message says where it is.
-6. **Whatever happens, nothing else is left behind** (`case:nothing_else_is_left_behind`).
-
-If the archive itself may not be written, that's an error, even if the directory would allow a new file (`case:archive_that_cant_be_written`): who takes away the right to write means the archive.
+4. **Put it in place.** Where there's no archive yet, `linkat` gives the new file its name. Where there's one, `linkat` can't replace it: the new file gets the name `.npkar-PID-N`, and `rename` moves that over the old one, which is one step for everybody who looks.
+5. **Fill the old file instead**, from the finished copy, which has the name `.npkar-PID-N` by then, if the new one can't take its place without a loss: the old one has a second name (`case:second_name_of_an_archive_sees_the_change`), extended attributes or an access list; owner and group can't be kept; or `rename` fails, as with a file that's mounted by itself in a container (`EBUSY`). That's what GNU `ar` always does, and a crash in the middle can still do harm. The copy stays until all is written, and if filling fails, it stays for good and the message says where it is (`NPKAR-FILE-007`).
+6. **Nothing else is left behind** (`case:nothing_else_is_left_behind`), whatever error there is. Only a kill can leave one `.npkar-PID-N`: between the two calls of step 4, during step 5, and anywhere where there's no `O_TMPFILE`. It's a whole archive or the beginning of one, and never under the archive's name. `npkar` doesn't remove those that others have left.
 
 A named pipe or a device as the archive is an error.
 
@@ -151,23 +161,26 @@ The language of the MRI librarian, from standard input. One command a line; comm
 
 | Command | What it does |
 | :--- | :--- |
-| `CREATE FILE` | begin a new archive, which replaces one that's there when it's saved |
-| `CREATETHIN FILE` | the same, thin |
-| `OPEN FILE` | begin with an archive that's there |
+| `CREATE FILE` | begin a new archive, which replaces whatever is there when it's saved |
+| `CREATETHIN FILE` | the same, thin (`case:script_makes_a_thin_archive`) |
+| `OPEN FILE` | begin with an archive that's there. A thin one stays thin (`case:script_keeps_a_thin_archive_thin`) |
 | `ADDMOD FILE, …` | add files **at the front**, in their order (`case:script_makes_an_archive`) |
 | `ADDLIB FILE` | add all members of an archive, **each at the front**, so in the opposite order (`case:script_adds_a_library`) |
 | `ADDLIB FILE (NAME, …)` | add these members at the front, in the order of the list (`case:script_adds_a_part_of_a_library`) |
 | `DELETE NAME, …` | delete members. If one isn't there, that's an error (`case:script_with_names_that_arent_there`) |
 | `REPLACE FILE, …` | replace members, which keep their places; one that isn't there is added at the end, with a warning |
 | `EXTRACT NAME, …` | write members to the current directory (`case:script_extracts`) |
-| `LIST` | `Current open archive is NAME`, then the table of members (`case:script_lists`) |
-| `DIRECTORY FILE [(NAME, …)] [OUTPUT]` | the table of an archive, on standard output or in a file (`case:script_writes_a_directory`) |
-| `VERBOSE` | tables from here on as with `v` |
+| `LIST` | `Current open archive is NAME`, then the members: as with `tv` those that come from an archive, by name only those that are files yet (`case:script_lists`) |
+| `DIRECTORY FILE [(NAME, …)] [OUTPUT]` | the table of an archive, in its order, on standard output or in a file (`case:script_writes_a_directory`) |
+| `VERBOSE` | tables of `DIRECTORY` from here on as with `v` |
 | `CLEAR` | forget what was done since `CREATE` or `OPEN` (`case:script_starts_over`) |
-| `SAVE` | write the archive (`case:script_changes_an_archive`) |
+| `SAVE` | write the archive (`case:script_changes_an_archive`), and close it (`case:script_after_save`) |
 | `END` | the end. What isn't saved is lost |
 
 - An archive that a script makes has an index (`case:script_archive_has_an_index`).
+- Names of members are compared whole, and stored without their directories.
+- A carriage return at the end of a line is no part of it (`case:script_with_line_ends_of_windows`).
+- If `ADDLIB`, `DIRECTORY` or `EXTRACT` names a member that isn't there, a warning says so (`NPKAR-ARC-005`), and the script goes on (`case:script_goes_on_without_a_member`).
 - The first mistake ends the script with an error and the number of its line. What was saved before stays, and nothing else is written or left behind (`case:script_with_a_mistake`, `case:script_without_an_archive`, `case:script_leaves_nothing_behind`).
 - One library may be added twice (`case:script_adds_a_library_and_a_part_of_it`).
 - `LIST` names the archive as `CREATE` or `OPEN` did. GNU `ar` names its temporary file there.
@@ -176,11 +189,11 @@ The language of the MRI librarian, from standard input. One command a line; comm
 
 ### 8.1 Making the index
 
-`npkar s ARCHIVE` and `npkar-ranlib ARCHIVE...` make the index and leave all else as it is (`case:ranlib_adds_an_index`, `case:ranlib_twice_changes_nothing`, `case:ranlib_takes_several_archives`). A missing file, one that's no archive, and no name at all are errors (`case:ranlib_refuses_what_is_no_archive`). Several archives are done one after the other; one with an error doesn't keep the rest from being done.
+`npkar s ARCHIVE` and `npkar-ranlib ARCHIVE...` make the index and leave all else as it is (`case:ranlib_adds_an_index`, `case:ranlib_twice_changes_nothing`, `case:ranlib_takes_several_archives`). A missing file, one that's no archive, and no name at all are errors (`case:ranlib_refuses_what_is_no_archive`). Several archives are done one after the other, up to the first error (`case:ranlib_stops_at_an_error`).
 
 ### 8.2 Options of `ranlib`
 
-`-D` and `-U` as in §1.2, for the date of the index; `-t` sets only that date, and only with `U`; `-v`, `-V` and `--version`; `-h` and `--help`; `--plugin NAME`; `@FILE`.
+`-D` and `-U` as in §1.2, for the date of the index; `-t` gives the archive the date of now and changes nothing in it, and is an error if there's no index (`case:ranlib_gives_the_date_of_now`); `-v`, `-V` and `--version`; `-h` and `--help`; `--plugin NAME`; `@FILE`. Any other is an error (`case:ranlib_with_an_unknown_option`).
 
 ### 8.3 `--check`
 
@@ -197,8 +210,11 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:changing_an_archive_of_the_bsds` | A | makes an archive that it can't read | keeps its kind |
 | `case:changing_an_archive_of_macos` | A | the same | keeps its kind |
 | `case:changing_an_archive_of_windows` | A | drops the second index, which Windows's linker goes by | keeps its kind |
+| `case:script_keeps_a_thin_archive_thin` | A | makes an ordinary one of a thin archive | keeps it thin |
 | `case:dash_alone` | B | waits for a script, for ever | error |
 | `case:script_adds_a_library_and_a_part_of_it` | B | doesn't end | adds both |
+| `case:ranlib_with_an_unknown_option` | B | says that it doesn't know it, goes on and succeeds | error |
+| `case:table_that_cant_be_written` | B | succeeds | error |
 | `case:script_with_a_mistake` | B | goes on, writes the archive and succeeds | stops with an error |
 | `case:script_leaves_nothing_behind` | B | leaves temporary files | leaves none |
 | `case:header_that_is_cut_off` | B | ignores what's left of the archive, and succeeds | error |
@@ -210,10 +226,16 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:names_without_a_slash` | C | ends the name at the first space | cuts the spaces at the end |
 | `case:index_of_the_bsds_is_no_member` | C | lists `__.SYMDEF` | knows it |
 | `case:fields_that_are_full` | C | reads two fields as one number | reads each by its width |
+| `case:fields_with_other_characters` | C | takes the digits in front | 0, with a warning |
 | `case:empty_fields` | C | takes digits of the next field | 0 |
 | `case:damaged_index_leaves_the_members_readable` | C | refuses the archive | reads the members |
 | `case:thin_member_whose_file_is_gone` | C | can't even list the archive | lists it, and can delete the member |
 | `case:index_of_an_import_library` | C | has names of sections in the index | has the names that a program can use |
+| `case:text_that_a_loader_reads_is_a_file` | C | makes an index for S-records and Intel hex, which no linker asks | takes them for files |
+| `case:index_of_windows_objects_for_arm` | D | can't read them | has their symbols |
+| `case:script_makes_a_thin_archive` | D | doesn't know `CREATETHIN` | knows it |
+| `case:format_coff_has_a_name_once` | D | has no `--format` | has it |
+| `case:other_kinds_without_symbols` | D | the same | |
 | `case:script_in_mixed_letters` | D | knows commands in large or in small letters | in any |
 | `case:format_gnu` | D | has no `--format` | has it |
 | `case:format_bsd` | D | the same | |
@@ -226,12 +248,13 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:objects_of_macos_get_their_own_kind` | D | can't read them | makes the kind that macOS reads |
 | `case:adding_the_members_of_an_archive` | D | has no `L` | has it |
 
-Three more that no case can show: an archive is replaced in one step (§6; `AT-15`), messages have other words, and 10,000 members don't take long (`AT-20`).
+Four more that no case can show: an archive is replaced in one step (A, §6; `AT-15`). An owner above 999,999 is stored as 0, and not as the first six of its digits (A, doc 01 §1; a unit test of `WP-18`). Messages have other words. And 10,000 members don't take long (`AT-20`).
 
 ## 10. Messages
 
 ```
-npkar: NPKAR-ARC-004 [Error] libx.a: member at 1234: its size isn't a number
+npkar: NPKAR-ARC-004 [Error] libx.a: member at 1234: damaged header: its size isn't a number
+npkar: NPKAR-FILE-006 [Note] creating libx.a
 ```
 
 The code, the severity, the archive or file, then the place in it if there is one. Warnings and errors go to standard error, after what's on standard output has been written. `--json-diag` writes a `DiagnosticReportV1` there instead of the text; `--json-diag=FILE` writes it to a file as well. Each code is one row of `src/contracts/diag_catalog.npk`:
@@ -247,13 +270,13 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-CLI-007` | Fatal | NUMBER must be a number from 1 |
 | `NPKAR-CLI-008` | Fatal | unknown kind of archive |
 | `NPKAR-CLI-009` | Fatal | too many files of words, or one that names itself |
-| `NPKAR-CLI-010` | Warning | `u` has no effect without `U` |
+| `NPKAR-CLI-010` | Warning | `` `u' has no effect without `U' `` |
 | `NPKAR-FILE-001` | Fatal | can't be read |
 | `NPKAR-FILE-002` | Fatal | can't be written |
 | `NPKAR-FILE-003` | Fatal | is a directory, or nothing that can be a member |
 | `NPKAR-FILE-004` | Fatal | was changed while it was read |
 | `NPKAR-FILE-005` | Fatal | the archive isn't there |
-| `NPKAR-FILE-006` | Note | creating the archive |
+| `NPKAR-FILE-006` | Note | creating ARCHIVE |
 | `NPKAR-FILE-007` | Fatal | couldn't be filled anew; the finished copy is at PATH |
 | `NPKAR-ARC-001` | Error | is no archive |
 | `NPKAR-ARC-002` | Error | is an archive of a kind that isn't supported |
@@ -271,6 +294,7 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-ARC-014` | Warning | the name was cut to its last part |
 | `NPKAR-ARC-015` | Error | nothing is left of the member's name |
 | `NPKAR-ARC-016` | Error | `--check` found a fault |
+| `NPKAR-ARC-017` | Warning | the owner or group doesn't fit into its field and is stored as 0 |
 | `NPKAR-OBJ-001` | Warning | holds assembly whose symbols aren't in the index |
 | `NPKAR-SCR-001` | Error | unknown command |
 | `NPKAR-SCR-002` | Error | a name is missing, or a bracket |

@@ -20,9 +20,9 @@ An archive is 8 bytes of magic, then members. Before each stands a header of 60 
 - Behind contents of odd length stands one byte of padding, a newline, also at the end of the file. The size doesn't count it (`case:odd_member_is_padded`).
 - An archive without members is its 8 bytes (`case:empty_archive`).
 
-**What fits.** The size has 10 digits, so a member has at most 9,999,999,999 bytes. The date has 12 characters, a minus sign included. Owner and group have 6 digits. A number that doesn't fit is an error before anything is written (`NPKAR-ARC-010`); its hint for owners is to leave `U` away.
+**What fits.** The size has 10 digits, so a member has at most 9,999,999,999 bytes. The date has 12 characters, a minus sign included. Owner and group have 6 digits. A size or date that doesn't fit is an error before anything is written (`NPKAR-ARC-010`). An owner or group that doesn't fit is stored as 0, with a warning (`NPKAR-ARC-017`): it's of no use to anybody but `tv`, and who has such a number should be able to use `U`. GNU `ar` stores its first six digits, which are somebody else's.
 
-**Values of the fields.** Without `U`: date, owner and group 0, mode 644 (`case:headers_say_nothing_of_the_machine`). With `U`: what the file has, and the whole mode with the file's type, such as `100755` (`case:headers_with_the_files_own_data`). A member that stays in an archive keeps its fields as numbers, also without `U` (`case:stored_fields_are_kept`).
+**Values of the fields.** Without `U`: date, owner and group 0, mode 644 (`case:headers_say_nothing_of_the_machine`). With `U`: what the file has, and the whole mode with the file's type, such as `100755` (`case:headers_with_the_files_own_data`). If the variable `SOURCE_DATE_EPOCH` is there, its number is the date of all new members then, but not that of the index (`case:dates_from_the_environment`). A member that stays in an archive keeps its fields as numbers, also without `U` (`case:stored_fields_are_kept`).
 
 ## 2. The usual kind (`ArchiveKind.Gnu`)
 
@@ -78,14 +78,16 @@ place[i+1]   = place[i] + 60 + padded_len(stored_len[i])
 
 ## 5. Thin archives (`ArchiveKind.GnuThin`)
 
-Magic `!<thin>\n`. Index and table are as in §2, and then come headers only (`case:thin_archive`). The size in a header is that of the file.
+Magic `!<thin>\n`. Index and table are as in §2, and then come headers only (`case:thin_archive`). The size in a header is the one that the file had when it was added; it isn't looked at again (`case:thin_member_keeps_the_size_it_had`).
+
+- **An archive without members isn't thin.** `rcT` without files writes `!<arch>\n`, as the kernel's build does all the time, and `rT` makes a thin one of that later (`case:thin_archive_without_members`). A thin one whose last member goes stays thin (`case:thin_archive_stays_thin`).
 
 - **Every name is in the table**, however short. Neighbours that were named alike on the command line share a row (`case:thin_neighbours_share_a_name`); two ways of writing one path don't.
 - **Paths start at the archive.** A path from the root is stored as it is. Any other is stored as the way from the archive's directory to the file (`case:thin_names_start_at_the_archive`): both are made absolute with all symbolic links followed, that of the file itself too, what they share at the front goes, and each directory left on the archive's side is a `..` (`case:thin_names_look_through_links`).
 - **Reading** goes back: a relative name is added to the directory of the archive as it was given. `t` shows that path (`case:thin_list_leads_from_here`).
-- **An archive as a member is opened** (`case:archive_in_a_thin_archive_is_opened`). For each member of an ordinary archive there's a header `/ROW:PLACE`: the row has the archive's path, and PLACE is where the member's header begins in it. The members of a thin archive are taken over as if they had been named, with paths from the new archive.
+- **An archive as a member is opened** (`case:archive_in_a_thin_archive_is_opened`). For each member of an ordinary archive there's a header `/ROW:PLACE`: the row has the archive's path, and PLACE is where the member's header begins in it. The members of a thin archive are taken over with paths from the new archive. All of these are added, also by `r`: they replace nothing.
 - **`x` is refused** (`case:thin_members_arent_extracted`).
-- **To make one of the other is refused**, both ways (`case:ordinary_archive_doesnt_become_thin`, `case:thin_archive_needs_T_again`).
+- **To make one of the other is refused**, both ways, if it has members (`case:ordinary_archive_doesnt_become_thin`, `case:thin_archive_needs_T_again`).
 - **A file that's gone** is no reason to refuse the archive: it can be listed, and the member deleted. To print it, or to make the index, is an error that names the file (`case:thin_member_whose_file_is_gone`).
 
 ## 6. The other kinds
@@ -96,7 +98,7 @@ Magic `!<thin>\n`. Index and table are as in §2, and then come headers only (`c
 
 - **Every name is `#1/N`**: the N bytes behind the header are the name and zeros, and the size counts them. There are as many zeros as it takes for the contents to begin at a multiple of 8 (`case:format_bsd`), counted as if there were no index. An index `__.SYMDEF` doesn't change that, since its length is a multiple of 8.
 - **Index**: a member `__.SYMDEF` with three zeros behind its name, date 0 and mode 0. All numbers have 32 bits, lowest byte first: the length of the pairs in bytes; for each symbol a pair of its name's place in the names and its member's header; the length of the names; the names, each with a 0. Zeros fill it so that the next header begins at a multiple of 8. The length of the names doesn't count these, the member's size does.
-- Without an object there's no index (`case:format_bsd_without_objects`).
+- Without an object there's no index (`case:format_bsd_without_objects`). With one that has no symbols, the length of the names is 3, and they're three zeros (`case:other_kinds_without_symbols`). This holds for macOS as well.
 - When a place needs 64 bits, the index is the `/SYM64/` of §3, in front of members with names of this kind (`case:index_with_64_bits_of_other_kinds`). That's what `llvm-ar` writes.
 
 ### 6.2 macOS (`ArchiveKind.Darwin`)
@@ -113,8 +115,8 @@ A new archive whose first member is a Mach-O object is of this kind, without `--
 
 `case:format_coff` has the whole of it. Headers and short names are as in §2.
 
-- **First index**: as in §2, and there in any case.
-- **Second index**, called `/` as well, with numbers from the lowest byte up: the number of members (32 bits), the place of each member's header (32 each), the number of symbols (32), for each symbol the number of its member from 1 (16 each), and the names, each with a 0, **sorted by their bytes**. The numbers are in the order of the names.
+- **First index**: as in §2, and there in any case. A name that several members define is in it once, for the first of them (`case:format_coff_has_a_name_once`).
+- **Second index**, of the same names, called `/` as well, with numbers from the lowest byte up: the number of members (32 bits), the place of each member's header (32 each), the number of symbols (32), for each symbol the number of its member from 1 (16 each), and the names, each with a 0, **sorted by their bytes**. The numbers are in the order of the names.
 - **Table of long names**: each row ends in a 0, not in `/` and a newline. The padding is a newline.
 - More than 65,535 members don't fit into 16 bits and are an error (`NPKAR-ARC-011`).
 
@@ -136,7 +138,7 @@ The kind is found by looking, in this order: the magic; then the first special m
 | no padding behind the last member | takes it (`case:last_member_without_its_padding`) |
 | newlines behind the last member | ignores them (`case:newlines_behind_the_last_member`) |
 | an empty field for date, owner, group or mode | 0 (`case:empty_fields`) |
-| such a field with something else than a number | 0, and a warning when the field is shown or used (`NPKAR-ARC-008`) |
+| such a field with something else than a number | 0, and a warning when the field is shown or used (`NPKAR-ARC-008`, `case:fields_with_other_characters`) |
 | an index that makes no sense | ignores it; whatever changes the archive makes a new one (`case:damaged_index_leaves_the_members_readable`, `case:index_that_is_wrong_is_made_anew`) |
 | a header that's cut off, or whose end isn't `` ` `` and a newline | error (`case:header_that_is_cut_off`, `case:header_without_its_end`) |
 | a size that's no number, or beyond the end of the file | error (`case:size_that_is_no_number`, `case:member_longer_than_the_file`) |

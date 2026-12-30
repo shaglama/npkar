@@ -4,7 +4,7 @@
 
 For a range of bytes, `PORT-05` answers: is this an object, and which names does it offer to a linker, in which order? Everything else in it is of no interest. It has to answer for any bytes, also damaged ones:
 
-- **What isn't an object of a known kind** is a file. That's no error (`case:no_index_without_objects`).
+- **What isn't an object of a known kind** is a file. That's no error (`case:no_index_without_objects`). S-records and Intel hex are files (`case:text_that_a_loader_reads_is_a_file`).
 - **What begins like an object but can't be read** is a file too (`case:broken_object_is_just_a_file`). Every place and length is checked against the range before it's used, also sums. One that's wrong ends the reading, and the names found so far are dropped.
 - **An object without symbols** is an object, so the archive gets an index (`case:index_of_a_stripped_object`).
 - **An archive** isn't opened (`case:archive_in_an_ordinary_archive_is_a_member`), but for thin ones and `L`.
@@ -18,7 +18,7 @@ The order is that of the object's own table. Nothing is sorted but the second in
 | `FE ED FA CE`, `FE ED FA CF` and both turned round | Mach-O | 6 |
 | `00 00 FF FF` with version 0 | short import object | 7 |
 | `00 00 FF FF` with version 2 or more and the class ID of `/bigobj` | COFF with many sections | 7 |
-| two bytes with a known processor, and a table of sections that fits | COFF | 7 |
+| two bytes with a processor of the list in §7, and a table of sections that fits | COFF | 7 |
 
 COFF has no magic, so it comes last, and its header has to make sense: the table of symbols and the sections lie within the range, and the optional header is empty.
 
@@ -28,7 +28,7 @@ COFF has no magic, so it comes last, and its header has to make sense: the table
 
 - The table is the first section of type `SHT_SYMTAB`; its names are in the section that `sh_link` says. `.dynsym` isn't looked at.
 - `e_shnum` 0 means that the number of sections is in `sh_size` of section 0. The section's number of a symbol isn't needed beyond the special ones, so `SHT_SYMTAB_SHNDX` isn't read.
-- **In the index**: every symbol whose binding isn't `STB_LOCAL` and whose section isn't `SHN_UNDEF`. So weak, unique, common and absolute ones, whatever their type and visibility (`case:index_of_every_kind_of_symbol`). A name with a version, `g2@@V1`, stays as it is. An empty name is left out.
+- **In the index**: every symbol whose binding isn't `STB_LOCAL` and whose section isn't `SHN_UNDEF`. So weak, unique, common and absolute ones, whatever their type and visibility (`case:index_of_every_kind_of_symbol`). A name with a version, `g2@@V1`, stays as it is. An empty name is a name.
 - If the object has GCC's own code, or LLVM's in a section `.llvm.lto`, §4 or §5 decides instead.
 
 ## 3. What decides when there's more than one table
@@ -67,10 +67,11 @@ A file for several processors (`CA FE BA BE`) isn't an object; `llvm-ar` gives i
 ## 7. COFF
 
 - **The usual form**: header of 20 bytes, table of symbols with 18 bytes each and the names behind it, whose first four bytes are their length. `/bigobj` has a header of 56 bytes and symbols of 20. Auxiliary records are skipped, by the number in the symbol before them.
-- **In the index of the usual kind of archive**: storage class external (2), with a section that isn't 0, or with a value, when it's common (`case:index_of_windows_objects`). Weak externals (105) aren't in it, as with GNU `ar`.
-- **In the index of the kind of Windows**: these and the weak externals, as with `llvm-ar`.
-- **A short import object** has `__imp_NAME`, and for code NAME as well (`case:index_of_an_import_library`). How NAME comes from what's stored depends on the name's type in bits 2 to 4: as it stands, without a prefix, or also cut at the `@`.
+- **Processors** (`IMAGE_FILE_MACHINE_*`): `014C` (i386), `8664` (x86-64), `01C0`, `01C2` and `01C4` (ARM), `AA64`, `A641` and `A64E` (ARM64 and its forms). GNU `ar` for Linux reads the first two only (`case:index_of_windows_objects_for_arm`).
+- **In the index of the usual kind of archive**: storage class external (2) or weak external (105), with a section that isn't 0; and external ones without a section but with a value, which are common (`case:index_of_windows_objects`, `case:index_of_weak_windows_symbols`).
+- **In the index of the kind of Windows**: these, and weak externals without a section, as with `llvm-ar`.
+- **A short import object** has `__imp_NAME`, and unless it's for data, NAME as well. NAME is the stored name as it stands, whatever its type (`case:index_of_an_import_library`).
 
 ## 8. How the index is made
 
-`layout/index` takes the symbols of all entries that are objects, in order. Names aren't made unique: they're written as often as they come. The sizes follow from the number of symbols and the length of their names, before any place is known (doc 01 §3, §4). A member of an old archive is read like a new file: an index that's there is never believed.
+`layout/index` takes the symbols of all entries that are objects, in order. Names are written as often as they come, but for the kind of Windows (doc 01 §6.3). The sizes follow from the number of symbols and the length of their names, before any place is known (doc 01 §3, §4). A member of an old archive is read like a new file: an index that's there is never believed.

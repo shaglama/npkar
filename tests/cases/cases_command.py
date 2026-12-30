@@ -15,6 +15,14 @@ def letters_with_or_without_a_dash(t):
 
 
 @case()
+def options_before_the_operation(t):
+    """Options may come first, and then the letters need no dash. gcc-ar calls ar so."""
+    t.files("a")
+    t.good("--thin", "rc", "x.a", "a")
+    t.is_archive("x.a", model.gnu([Member("a", b"a\n")], thin=True))
+
+
+@case()
 def letters_that_builds_use(t):
     """What libtool, CMake, Meson, Cargo and the kernel's build pass is taken."""
     t.files("a")

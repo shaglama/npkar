@@ -114,3 +114,35 @@ def file_that_is_no_archive_isnt_overwritten(t):
     t.file("text", "this is no archive at all\n")
     t.refused("r", "text", "a", about="text")
     same(t.bytes("text"), b"this is no archive at all\n", "the file")
+
+
+@case()
+def table_with_large_sizes(t):
+    """The size has at least six places behind a space."""
+    t.file("x.a", model.gnu([Member("a", bytes(123456), uid=1000, gid=1000), Member("b", bytes(1234567), uid=1000, gid=1000)]))
+    t.says("tv", "x.a", out="rw-r--r-- 1000/1000 123456 Jan  1 00:00 1970 a\nrw-r--r-- 1000/1000 1234567 Jan  1 00:00 1970 b\n")
+
+
+@case(differs={"gnu": "takes the digits in front", "llvm": "refuses it"})
+def fields_with_other_characters(t):
+    """A date, owner or mode that's no number counts as 0, and a message says so."""
+    t.file("x.a", model.MAGIC + model.header("a/", 2, date=5, uid=1, gid=2).replace(b"5  ", b"5x ").replace(b"1     2     ", b"1y    2     ") + b"1\n")
+    ran = t.ar("tv", "x.a")
+    same((ran.code, ran.out), (0, b"rw-r--r-- 0/2      2 Jan  1 00:00 1970 a\n"), "how it ends")
+    true(b"x.a" in ran.err, f"a message should name the archive:\n{ran}")
+
+
+@case(differs={"gnu": "succeeds"})
+def table_that_cant_be_written(t):
+    """If the list can't be written, that's an error too."""
+    t.file("x.a", model.gnu([Member("a", b"1")]))
+    ran = t.command(["sh", "-c", 'exec "$@" > /dev/full', "sh", *t.archiver, "t", "x.a"])
+    true(ran.code > 0, f"this should fail:\n{ran}")
+
+
+@case()
+def reader_that_goes_away(t):
+    """If nobody reads the output any more, as with `| head`, the command ends without a word."""
+    t.file("x.a", model.gnu([Member("a", bytes(1000000))]))
+    ran = t.command(["bash", "-c", '"$@" | true; exit ${PIPESTATUS[0]}', "bash", *t.archiver, "p", "x.a"])
+    same((ran.code > 0, ran.err), (True, b""), "whether it fails, and what it says")
