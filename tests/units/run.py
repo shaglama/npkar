@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Gate `units` (AT-06, plan doc 05 §4): the parts of npkar that can be called alone.
 
-    run.py [--self-test]
+    run.py [--self-test [WORD...]]
 
 Builds each driver of this directory at -O0 and at -O2, gives it jobs, and compares what it says with
 what Python works out. The random jobs are the same in every run.
 
-With --self-test it then plants faults in a copy of the source, and has to find each.
+With --self-test it then plants faults in a copy of the source, and has to find each. With words, it does only
+that, and only for files that have one in their name.
 """
 import functools
 import os
 import pathlib
 import random
-import shutil
 import struct
 import subprocess
 import sys
@@ -521,6 +521,7 @@ def random_objects():
     lists = [objects.gcc_list("one", "two")]
     for wrong in (lists[0][3][:-1], lists[0][3] + b"x", lists[0][3].replace(b"two", b"\0wo"), lists[0][3].replace(b"two\0\0\0", b"two\0\0\5"), b"no list"):
         lists.append((*lists[0][:3], wrong))
+    lists.append(objects.gcc_list("one", ("", 0, "group")))
     broken = [objects.elf("foo", more=[lists[0], wrong]) for wrong in lists[1:]]
     for i, data in enumerate([*broken, many, b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
         made[f"file{i}"] = (data, "file", [])
@@ -565,7 +566,13 @@ def try_symbols(program):
             for section in (None, 2, 3):
                 (folder / "z.a").write_bytes(model.gnu([Member("a", elsewhere(one, section, 60 + len(one) + len(one) % 2)), Member("b", one)]))
                 compare_all(["@", "z.a"], [said_of("z.a(8)", "file", []), said_of(f"z.a({68 + len(one) + len(one) % 2})", "ELF", ["foo", "bar"])])
-        return wrong, 2 * len(made) + len(halves) + 6
+        for kind, one in (("Mach-O", objects.macho("foo", "bar")), ("COFF", objects.coff("foo", "bar"))):
+            for at in (8,) if kind == "COFF" else (one.index(struct.pack("<II", 2, 24)) + 8, one.index(struct.pack("<II", 2, 24)) + 16):
+                moved = bytearray(one)
+                struct.pack_into("<I", moved, at, struct.unpack_from("<I", one, at)[0] + 60 + len(one) + len(one) % 2)
+                (folder / "z.a").write_bytes(model.gnu([Member("a", bytes(moved)), Member("b", one)]))
+                compare_all(["@", "z.a"], [said_of("z.a(8)", "file", []), said_of(f"z.a({68 + len(one) + len(one) % 2})", kind, ["foo", "bar"])])
+        return wrong, 2 * len(made) + len(halves) + 9
 
 
 # --- running them ------------------------------------------------------------------------------------
@@ -657,31 +664,40 @@ def one(root, name, level):
         return [f"{level} {line}" for line in wrong], count
 
 
-def self_test():
+def self_test(words):
     names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "src", "tests/units", "tests/drive", "tests/tools.toml", "scripts"],
                            cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+    # As it is now, whatever happens to it in the next minutes
+    contents = {name: ((ROOT / name).read_bytes(), (ROOT / name).stat().st_mode & 0o777) for name in names if (ROOT / name).exists()}
 
     def planted(row):
         name, there, instead = row
         with tempfile.TemporaryDirectory(prefix="npkar-units-") as folder:
             copy = pathlib.Path(folder)
-            for file in names:
-                if (ROOT / file).exists():
-                    (copy / file).parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy(ROOT / file, copy / file)
+            for file, (data, mode) in contents.items():
+                (copy / file).parent.mkdir(parents=True, exist_ok=True)
+                (copy / file).write_bytes(data)
+                (copy / file).chmod(mode)
             os.symlink(ROOT / ".nitpick", copy / ".nitpick")
             text = (copy / name).read_text()
+            if text.count(there) != 1:
+                return f"{name} has this {text.count(there)} times: {there!r}"
             (copy / name).write_text(text.replace(there, instead))
             wrong = one(copy, DRIVER_OF[name.rsplit("/", 1)[0]], "-O0")[0]
-            if text.count(there) != 1 or not wrong or "can't be built" in wrong[0]:
-                return f"planted in {name}, and not found: {instead!r} (there {text.count(there)} times) {wrong[:1]}"
+            if not wrong or "can't be built" in wrong[0]:
+                return f"planted in {name}, and not found: {instead!r} {wrong[:1]}"
         return ""
 
+    chosen = [row for row in PLANTED if not words or any(word in row[0] for word in words)]
     with ThreadPoolExecutor(max(2, min(8, (os.cpu_count() or 2)))) as pool:
-        return [missed for missed in pool.map(planted, PLANTED) if missed]
+        missed = [line for line in pool.map(planted, chosen) if line]
+    print("\n".join(missed) or f"each of {len(chosen)} planted faults is found")
+    return 1 if missed else 0
 
 
 def main():
+    if sys.argv[1:2] == ["--self-test"] and sys.argv[2:]:
+        return self_test(sys.argv[2:])
     jobs = [(name, level) for name in DRIVERS for level in LEVELS]
     with ThreadPoolExecutor(len(jobs)) as pool:
         results = list(pool.map(lambda job: one(ROOT, *job), jobs))
@@ -691,9 +707,7 @@ def main():
         return 1
     print(f"{sum(count for _, count in results)} jobs for {len(DRIVERS)} drivers, each built at -O0 and -O2, as they should be")
     if "--self-test" in sys.argv:
-        missed = self_test()
-        print("\n".join(missed) or f"each of {len(PLANTED)} planted faults is found")
-        return 1 if missed else 0
+        return self_test([])
     return 0
 
 

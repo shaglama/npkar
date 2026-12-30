@@ -36,7 +36,7 @@ FAULTS = [
     ("cases", "driver/messages.npk", "if (!behind && d.file.i != 0i64) { drop put(o, raw name_text(s, d.file)); drop put(o, \": \"); }", ""),
     ("cases", "objects/elf.npk", "== STB_LOCAL) { continue; }", "== STB_LOCAL) { }"),
     ("cases", "objects/elf.npk", "if ((raw u16_at(b, at + section, e.big)) == SHN_UNDEF) { continue; }", ""),
-    ("cases", "objects/elf.npk", "pass true; // an object without symbols", "pass false;"),
+    ("cases", "objects/elf.npk", "if (f.gcc.count > 0i64 || f.table.type == 0i64) { pass true; }", "if (f.gcc.count > 0i64) { pass true; }\n    if (f.table.type == 0i64) { pass false; }"),
     ("cases", "edit/add.npk", "if (type == TYPE_DIRECTORY || type == TYPE_PIPE)", "if (type == TYPE_PIPE)"),
     ("cases", "edit/add.npk", "name: raw last_part(s, path),", "name: path,"),
     ("cases", "edit/add.npk", "if (!(raw add_file(s, s.opts.words[i]))) { good = false; }", "discard(raw add_file(s, s.opts.words[i]));"),
@@ -162,12 +162,17 @@ def main():
     if not chosen:
         parser.error("no fault is chosen by that")
     names, missed = files(), 0
+    for i, (_, path, there, _) in enumerate(FAULTS):  # the chosen ones find this out too, but only after a while
+        times = (ROOT / "src" / path).read_text().count(there)
+        if times != 1 and i not in chosen:
+            missed += 1
+            print(f"{i}, {path} has this {times} times: {there!r}")
     with concurrent.futures.ThreadPoolExecutor(a.j) as pool:
         for i, wrong in zip(chosen, pool.map(lambda i: plant(i, names), chosen)):
             if wrong:
                 missed += 1
                 print(f"{i}, {FAULTS[i][1]}, {FAULTS[i][2][:70]!r}: {wrong}")
-    print(f"{len(chosen) - missed} of {len(chosen)} planted faults are found" + (f" ({len(FAULTS)} in all)" if len(chosen) < len(FAULTS) else ""))
+    print(f"{max(0, len(chosen) - missed)} of {len(chosen)} planted faults are found" + (f" ({len(FAULTS)} in all)" if len(chosen) < len(FAULTS) else ""))
     return 1 if missed else 0
 
 
