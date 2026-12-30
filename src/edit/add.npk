@@ -13,10 +13,11 @@ use "../io/names.npk".*;
 use "../io/source.npk".*;
 use "../io/text.npk".*;
 use "../driver/messages.npk".*;
+use "../layout/thin_names.npk".*;
 use "../objects/symbols_of.npk".*;
 use "../read/thin.npk".*;
+use "./opened.npk".*;
 use "./plan.npk".*;
-use "./select.npk".*;
 
 fixed int64:PLAIN_MODE = 420i64; // 644 in octal: what every member gets that doesn't show its own
 
@@ -62,18 +63,22 @@ func:dates_by_environment = Dates() never fails {
     pass Dates{ fixed_one: v.there, date: is (v.there) : raw number_in_front(v.value) : 0i64 };
 };
 
+// What an ordinary archive calls it, but for f.
+func:plain_name = NameId(Session->:s, NameId:path) never fails { pass is (s.opts.whole_paths) : path : raw last_part(s, path); };
+
 // What the member is called in the archive.
-func:name_to_store = NameId(Session->:s, NameId:path) never fails {
-    NameId:name = is (s.opts.whole_paths) : path : raw last_part(s, path);
+func:name_to_store = NameId(Session->:s, Ways->:w, NameId:path) never fails {
+    if (s.kind == ArchiveKind.GnuThin) { pass raw way_to(s, w, path); }
+    NameId:name = raw plain_name(s, path);
     pass is (s.opts.cut_names) : raw cut_name(s, name, SHORT_NAME_MAX) : name;
 };
 
 // Looks at a file and makes an entry of it. Its symbols are read right away, as long as it's open. An entry without a source after
 // a message.
-func:entry_of_file = Entry(Session->:s, NameId:path, Dates:dates) never fails {
+func:entry_of_file = Entry(Session->:s, Ways->:w, NameId:path, Dates:dates) never fails {
     SourceId:id = raw src_add(s, path);
     Entry:e = Entry{
-        origin: Origin.File, member: NO_MEMBER, source: NO_SOURCE, name: raw name_to_store(s, path), date: 0i64, owner: 0i64, group: 0i64,
+        origin: Origin.File, member: NO_MEMBER, source: NO_SOURCE, name: NO_NAME, known_as: path, ends_in_slash: false, date: 0i64, owner: 0i64, group: 0i64,
         mode: PLAIN_MODE, len: 0i64, inside: 0i64, is_object: false, first_symbol: s.symbols.count, symbols: 0i64
     };
     int64:fault = raw src_open(s, id);
@@ -85,6 +90,8 @@ func:entry_of_file = Entry(Session->:s, NameId:path, Dates:dates) never fails {
         drop say(s, FILE_NO_MEMBER, path, "");
         pass e;
     }
+    e.name = raw name_to_store(s, w, path);
+    e.ends_in_slash = !s.opts.cut_names && (raw name_len(s, raw plain_name(s, path))) == SHORT_NAME_MAX;
     e.len = src.size;
     if (s.opts.real_data) {
         e.date = is (dates.fixed_one) : dates.date : src.date;
@@ -109,16 +116,35 @@ func:tell = NIL(Session->:s, Out->:o, string:what, NameId:path) never fails {
     pass raw put_byte(o, 10u8);
 };
 
+// Puts the members of an archive into the plan of a thin one: the first where the command says, and the others behind it. They replace
+// nothing, but later files may take their places.
+func:add_opened = bool(Session->:s, Plan->:p, Ways->:w, Out->:o, NameId:path) never fails {
+    Opened:inner = raw open_for_thin(s, w, path);
+    for (int64:i in 0i64...(is (inner.good) : inner.entries.count : 0i64)) {
+        if (i > 0i64) { drop plan_add_behind(s, p, p.items.count - 1i64, inner.entries[i], inner.called[i], true); }
+        else { drop plan_add(s, p, inner.entries[i], inner.called[i], true); }
+        drop tell(s, o, "a - ", inner.called[i]);
+    }
+    pass inner.good;
+};
+
 // Puts all files of the command line into the plan. False after a message: then nothing is to be changed at all.
 pub func:add_files = bool(Session->:s, Plan->:p, Out->:o) never fails {
     Dates:dates = raw dates_by_environment();
+    bool:thin = s.kind == ArchiveKind.GnuThin;
+    Ways:w = raw ways_from(is (thin) : (raw name_text(s, s.opts.archive)) : "/");
+    if (w.fault != 0i64) { drop say(s, FILE_WRITE, s.opts.archive, raw error_words(w.fault)); pass false; }
     for (int64:k in 0i64...s.opts.words.count) {
         NameId:path = s.opts.words[k];
-        Entry:e = raw entry_of_file(s, path, dates);
+        if (thin && raw is_archive(s, path)) {
+            if (!(raw add_opened(s, p, @w, o, path))) { pass false; }
+            continue;
+        }
+        Entry:e = raw entry_of_file(s, @w, path, dates);
         if (e.source.i == 0i64) { pass false; }
-        int64:i = is (s.opts.operation == Operation.Replace) : raw pick_member(s, @p.picker, path) : 0i64 - 1i64;
+        int64:i = is (s.opts.operation == Operation.Replace) : raw plan_pick(s, p, path) : 0i64 - 1i64;
         if (i < 0i64) {
-            drop plan_add(s, p, e, path);
+            drop plan_add(s, p, e, path, false);
             drop tell(s, o, "a - ", path);
         } else if (!s.opts.only_newer || s.sources[e.source.i - 1i64].date > p.items[i].entry.date) {
             drop plan_replace(s, p, i, e, path);

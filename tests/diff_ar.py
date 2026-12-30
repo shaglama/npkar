@@ -49,6 +49,9 @@ class Job:
     def __init__(self, number):
         self.dice = random.Random(number)
         self.names = self.dice.sample(NAMES, 5)
+        self.thin = self.dice.random() < 0.25
+        # What a thin archive opens. GNU ar can't read one that has another archive's member twice (doc 02 §9), so each comes once
+        self.opened = self.dice.choice([["in.a"], ["./in.a"], ["dir/thin.a"], ["x.a", "x.a"], []])
         self.commands = [self.command() for _ in range(self.dice.randrange(1, 13))]
 
     def make(self, folder):
@@ -61,6 +64,10 @@ class Job:
                 path.chmod(dice.choice([0o644, 0o755, 0o600, 0o4755]))
                 date = dice.choice(DATES)
                 os.utime(path, (date, date))
+        if self.thin:  # archives, whose members get into a thin one instead of them
+            for name, letters, inside in (("in.a", "rc", self.names[:3]), ("dir/thin.a", "rcT", [f"other_folder/{n}" for n in self.names[1:4]] + ["in.a"]), ("empty.a", "rc", [])):
+                subprocess.run(["ar", letters, name, *(f"./{n}" for n in inside)], cwd=folder, check=True)
+                os.utime(folder / name, (1_300_000_000, 1_300_000_000))
         (folder / "out").mkdir()
 
     def word(self, missing=0.03):
@@ -99,6 +106,12 @@ class Job:
         # With P a short path is read again as far as its first slash only (doc 02 §9)
         if dice.random() < 0.15 and all("/" not in word or len(word) > 15 and "f" not in letters for word in words):
             letters.append("P")
+        if self.thin:
+            letters += ["T"] * (operation in "rqdms" and dice.random() < 0.97)
+            if operation in "rq" and self.opened and dice.random() < 0.4:
+                # With a place, either archives or files: what a file replaces must not stand right behind it (see below)
+                words = [] if before else words
+                words[dice.randrange(len(words) + 1):0] = [self.opened.pop(), *(["empty.a"] if dice.random() < 0.2 else [])]
         dice.shuffle(letters)
         if operation == "s" and dice.random() < 0.5:
             return ["ranlib", *(["-D"] if "D" in letters else []), "x.a"], env
@@ -121,10 +134,15 @@ def seen(folder):
     return found
 
 
-def loses_a_file(words, archive):
-    """Whether GNU ar loses the new file, or puts it elsewhere, when it replaces a member (doc 02 §9): if that's PLACE itself, or stands right
-    behind it with a, or if one of the same name has just been replaced by a file without a path."""
+def goes_wrong(words, archive):
+    """Whether GNU ar does something that doc 02 §9 lists. It loses the new file, or puts it elsewhere, when it replaces a member that's PLACE itself, or
+    stands right behind it with a, or if one of the same name has just been replaced by a file without a path. It stores an archive in
+    itself that isn't there yet. And it throws the contents of an ordinary archive away if d, m or s come with T."""
     letters = words[1].lstrip("-")
+    if words[0] == "ar" and "T" in letters and set("dms") & set(letters) and not set("rqtpx") & set(letters) and archive.exists() and archive.read_bytes()[:8] == b"!<arch>\n" and archive.stat().st_size > 8:
+        return True
+    if "x.a" in words[words.index("x.a") + 1:] and not archive.exists():
+        return True
     if words[0] != "ar" or "r" not in letters and ("q" not in letters or not set("sS") & set(letters)):
         return False
     short = lambda name: name.rsplit("/", 1)[-1][:15]
@@ -134,27 +152,8 @@ def loses_a_file(words, archive):
     if not set("abi") & set(letters):
         return False
     place = short(words[2])
-    called = [short(name) for name in members(archive)]
+    called = [short(name) for name in subprocess.run(["ar", "t", archive.name], cwd=archive.parent, capture_output=True, text=True).stdout.splitlines()]
     return place in files and place in called or any(before == place and name in files for before, name in zip(called, called[1:]))
-
-
-def members(archive):
-    """The names in a GNU archive."""
-    try:
-        data = archive.read_bytes()
-    except FileNotFoundError:
-        return []
-    names, table, at = [], b"", 8
-    while at < len(data):
-        name, size = data[at:at + 16].rstrip(), int(data[at + 48:at + 58])
-        if name == b"//":
-            table = data[at + 60:at + 60 + size]
-        elif name[:1] == b"/" and name[1:].isdigit():
-            names.append(table[int(name[1:]):].split(b"/\n")[0].decode())
-        elif name != b"/":
-            names.append(name.decode()[:-1])
-        at += 60 + size + size % 2
-    return names
 
 
 def in_words(one, other):
@@ -184,7 +183,7 @@ def one(number, verbose=False, commands=None):
         (pathlib.Path(name) / "npkar-ranlib").symlink_to(NPKAR)
         done = []
         for words, env in job.commands if commands is None else commands:
-            if loses_a_file(words, folders["gnu"] / "x.a"):
+            if goes_wrong(words, folders["gnu"] / "x.a"):
                 continue
             done.append(" ".join([*(f"{k}={v}" for k, v in env.items()), *words]))
             ran = {}

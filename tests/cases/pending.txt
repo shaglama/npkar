@@ -2,30 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-24 — Writing thin archives
-archive_in_a_thin_archive_is_opened
-letters_that_builds_use
-long_options_may_be_cut
-moving_in_a_thin_archive
-options_before_the_operation
-options_behind_the_archive
-ordinary_archive_doesnt_become_thin
-thin_archive
-thin_archive_needs_T_again
-thin_archive_stays_thin
-thin_archive_with_T
-thin_archive_without_members
-thin_list_leads_from_here
-thin_member_in_an_archive_that_has_changed
-thin_member_keeps_the_size_it_had
-thin_member_whose_file_is_gone
-thin_members_arent_extracted
-thin_members_have_their_whole_path_with_P
-thin_members_without_P
-thin_names_look_through_links
-thin_names_start_at_the_archive
-thin_neighbours_share_a_name
-
 # WP-25 — The BSDs and macOS
 format_bsd
 format_bsd_without_objects

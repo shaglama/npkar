@@ -3,7 +3,7 @@ import os
 
 import model
 import objects
-from harness import case, same
+from harness import OLD, case, same
 from model import Member
 
 
@@ -39,6 +39,32 @@ def thin_names_start_at_the_archive(t):
     t.says("p", "lib/x.a", out="1\n2\n2\n")
 
 
+@case(differs={"gnu": "stores the way from here, and can't find the file again"})
+def thin_archive_by_its_whole_path(t):
+    """The archive's own path may begin at the root, and the files are named from the archive all the same."""
+    t.file("obj/a", "1\n")
+    t.file("b", "2\n")
+    (t.path / "lib").mkdir()
+    t.good("rcT", f"{t.path}/lib/x.a", "obj/a", "b")
+    t.is_archive("lib/x.a", model.gnu([Member("../obj/a", b"1\n"), Member("../b", b"2\n")], thin=True))
+    t.says("p", "lib/x.a", out="1\n2\n")
+
+
+@case(differs={"llvm": "leaves none"})
+def thin_names_of_15_bytes_leave_a_slash(t):
+    """The header of a member whose name has 15 bytes ends in the slash that it would have in an ordinary archive, but not with f."""
+    t.files("a")
+    for name in ("exactly15bytes_", "some/exactly15bytes_", "exactly16bytes__"):
+        t.file(name, "x")
+    names = ("exactly15bytes_", "some/exactly15bytes_", "a", "exactly16bytes__")
+    t.good("rcT", "x.a", *names)
+    data = model.gnu([Member(name, t.bytes(name)) for name in names], thin=True)
+    same(data.count(b" /0           "), 2, "headers with such a slash")
+    t.is_archive("x.a", data)
+    t.good("rcTf", "y.a", "exactly15bytes_")
+    t.is_archive("y.a", data[:8] + model.header("//", 18, None, None, None, None) + b"exactly15bytes_/\n\n" + model.header("/0", 1))
+
+
 @case(differs={"llvm": "takes links for directories, and can't find the member again"})
 def thin_names_look_through_links(t):
     """Symbolic links are followed before the way is worked out, on the archive's side and on the file's."""
@@ -50,6 +76,9 @@ def thin_names_look_through_links(t):
         t.good("rcT", f"to_lib/{archive}", name)
         t.is_archive(f"other/place/{archive}", model.gnu([Member("../../real/deep/obj/a", b"1\n")], thin=True))
         t.says("p", f"to_lib/{archive}", out="1\n")
+    os.symlink("deep/obj/a", t.path / "real/link_to_a")
+    t.good("rcT", "z.a", "real/link_to_a")
+    t.is_archive("z.a", model.gnu([Member("real/deep/obj/a", b"1\n")], thin=True))
 
 
 @case()
@@ -108,6 +137,70 @@ def archive_in_a_thin_archive_is_opened(t):
     t.says("p", "x.a", "a.txt", out="hello\n")
 
 
+@case(differs={"llvm": "doesn't open ordinary ones"})
+def thin_member_of_an_opened_archive_is_replaced(t):
+    """A file takes the place of a member that this same command got out of an archive, but no archive takes the place of anything."""
+    t.files("abc")
+    t.good("rc", "in.a", "a", "b")
+    t.says("rcTv", "x.a", "in.a", "a", "c", out="a - a\na - b\nr - a\na - c\n")
+    second = t.bytes("in.a").index(b"b/")
+    t.is_archive("x.a", model.gnu([Member("a", b"a\n"), Member("in.a", b"b\n", inside=second), Member("c", b"c\n")], thin=True))
+    t.good("rc", "other.a", "c")
+    t.says("rTv", "x.a", "other.a", out="a - c\n")
+    t.names("x.a", "a", "b", "c", "c")
+    t.says("rcTv", "y.a", "in.a", "b", out="a - a\na - b\nr - b\n")
+
+
+@case(differs={"llvm": "doesn't open ordinary ones"})
+def opened_archive_at_a_place(t):
+    """With a or b, the members of an archive stand there in their own order."""
+    t.files("abcd")
+    t.good("rc", "in.a", "c", "a", "d")
+    t.good("rcT", "x.a", "a", "b")
+    t.good("rTa", "a", "x.a", "in.a")
+    t.names("x.a", "a", "c", "a", "d", "b")
+    t.good("rcT", "y.a", "a", "b")
+    t.good("rTb", "a", "y.a", "in.a")
+    t.names("y.a", "c", "a", "d", "a", "b")
+
+
+@case(differs={"llvm": "doesn't open ordinary ones"})
+def thin_archive_of_thin_archives(t):
+    """What another thin archive names gets in with the way from the new archive, and with the fields that it has there."""
+    t.file("obj/a", "1\n")
+    t.files("bc")
+    (t.path / "lib").mkdir()
+    t.good("rc", "in.a", "b")
+    t.good("rcTU", "lib/inner.a", "obj/a")
+    t.good("qcT", "lib/outer.a", "lib/inner.a", "in.a")
+    t.says("rcTv", "x.a", "lib/outer.a", "c", out="a - lib/../obj/a\na - b\na - c\n")
+    a = t.stat("obj/a")
+    t.is_archive("x.a", model.gnu([Member("obj/a", b"1\n", date=OLD, uid=a.st_uid, gid=a.st_gid, mode=a.st_mode), Member("in.a", b"b\n", inside=8), Member("c", b"c\n")], thin=True))
+    t.says("p", "x.a", out="1\nb\nc\n")
+
+
+@case(differs={"gnu": "leaves the member out, and succeeds"})
+def opened_archive_whose_file_is_gone(t):
+    """If a file is gone that another thin archive names, its members can't be taken over, and nothing is changed."""
+    t.files("ab")
+    t.good("rcT", "in.a", "a", "b")
+    os.remove(t.path / "a")
+    t.refused("rcT", "x.a", "in.a", about="a")
+    same(t.there("x.a"), False, "whether there's an archive")
+
+
+@case(differs={"gnu": "doesn't see what stands between the two", "llvm": "doesn't open ordinary ones"})
+def archive_twice_in_a_thin_archive(t):
+    """A thin archive may have the members of another one twice."""
+    t.files("abc")
+    t.good("rc", "in.a", "a", "b")
+    t.good("qcT", "x.a", "in.a", "c", "in.a")
+    t.names("x.a", "a", "b", "c", "a", "b")
+    t.says("p", "x.a", "c", out="c\n")
+    t.good("d", "x.a", "a")
+    t.names("x.a", "b", "c", "a", "b")
+
+
 @case(differs={"llvm": "gives each a row"})
 def thin_neighbours_share_a_name(t):
     """Members side by side that have one name share its row in the table."""
@@ -132,6 +225,18 @@ def ordinary_archive_doesnt_become_thin(t):
     t.good("rc", "x.a", "a")
     t.refused("rcT", "x.a", "b", about="x.a")
     t.names("x.a", "a")
+
+
+@case(differs={"gnu": "throws the contents of all members away", "llvm": "makes a thin archive of it"})
+def T_changes_no_ordinary_archive(t):
+    """The other operations don't make a thin archive of an ordinary one either."""
+    t.files("ab")
+    t.good("rc", "x.a", "a", "b")
+    before = t.bytes("x.a")
+    for words in (("dT", "x.a", "a"), ("mT", "x.a", "a"), ("sT", "x.a")):
+        t.refused(*words, about="x.a", code="ARC-007")
+        t.is_archive("x.a", before)
+    t.says("tT", "x.a", out="a\nb\n")
 
 
 @case(differs={"llvm": "goes on with a thin one"})
@@ -239,6 +344,18 @@ def thin_members_without_P(t):
     t.good("dT", "x.a", "a")
     t.good("dT", "x.a", "one/a")
     t.names("x.a", "one/a")
+
+
+@case(differs={"llvm": "compares other paths"})
+def replacing_in_a_thin_archive(t):
+    """r finds a member by the last part of its path, and with P by the path that t shows."""
+    for name in ("one/a", "two/a"):
+        t.file(name, name)
+    (t.path / "lib").mkdir()
+    t.good("rcT", "lib/x.a", "one/a")
+    t.says("rTv", "lib/x.a", "two/a", out="r - two/a\n")
+    t.says("rTPv", "lib/x.a", "one/a", "lib/../two/a", out="a - one/a\nr - lib/../two/a\n")
+    t.is_archive("lib/x.a", model.gnu([Member("../two/a", b"two/a"), Member("../one/a", b"one/a")], thin=True))
 
 
 @case(differs={"llvm": "looks at every file again"})

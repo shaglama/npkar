@@ -50,13 +50,17 @@ pub func:put_contents = int64(Session->:s, Out->:o, SourceId:src, int64:at, int6
     pass 0i64;
 };
 
-// What stands in the name's field of a header.
+// What stands in the name's field of a header. In a thin archive, GNU ar writes a member's place in the table over the name that it has
+// or would have in an ordinary one. So the slash behind a name of 15 bytes is left there, and readers know that.
 func:name_field = string(Session->:s, int64:i, Layout->:y) never fails {
     Entry:e = s.entries[i];
     if (y.traits.names_in_front) { pass string_concat(NAME_IN_FRONT, int_to_string(y.front[i])); }
     if (y.names.row[i] < 0i64) { pass string_concat(raw name_text(s, e.name), "/"); }
-    string:row = string_concat("/", int_to_string(y.names.row[i]));
-    pass is (e.inside > 0i64) : string_concat(row, string_concat(":", int_to_string(e.inside))) : move(row);
+    string:field = string_concat("/", int_to_string(y.names.row[i]));
+    if (e.inside > 0i64) { field = string_concat(field, string_concat(":", int_to_string(e.inside))); }
+    if (!e.ends_in_slash || !y.traits.names_in_table || field.len >= NAME_WIDTH) { pass field; }
+    while (field.len < NAME_WIDTH - 1i64) decreases NAME_WIDTH - field.len { field = string_concat(field, " "); }
+    pass string_concat(field, "/");
 };
 
 // Puts the contents of an entry: small ones among the headers, so that 10,000 members don't take 30,000 calls, and large ones

@@ -92,6 +92,7 @@ func:look_into = NameId(Session->:s, Inner:x, int64:i) never fails {
     m.group = h.group;
     m.mode = h.mode;
     m.odd_fields = h.odd_fields;
+    m.ends_in_slash = h.ends_in_slash;
     s.members[i] = m;
     pass called;
 };

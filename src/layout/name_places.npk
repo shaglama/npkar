@@ -34,7 +34,7 @@ pub func:place_names = NamePlaces(Session->:s, Traits:t) never fails {
     for (int64:i in 0i64...count) {
         int64:len = raw name_len(s, s.entries[i].name);
         if (t.names_in_front || (!t.names_in_table && raw is_short(raw name_text(s, s.entries[i].name)))) { drop list_push(@p.row, 0i64 - 1i64); continue; }
-        if (t.names_in_table && i > 0i64 && raw same_name(s, s.entries[i - 1i64].name, s.entries[i].name)) {
+        if (t.names_in_table && i > 0i64 && raw same_name(s, s.entries[i - 1i64].known_as, s.entries[i].known_as)) {
             drop list_push(@p.row, p.row[i - 1i64]);
             continue;
         }

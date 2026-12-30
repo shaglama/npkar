@@ -43,6 +43,7 @@ pub struct:Member = {
     SourceId:source;     // the file that has the contents. In a thin archive it's NO_SOURCE until somebody asks
     int64:inside;        // in a thin archive: where the header is in the archive `name`, or 0
     bool:odd_fields;     // a date, owner, group or mode is no number, and stands as 0 here
+    bool:ends_in_slash;  // the name's field in the header, up to its last byte
 };
 
 #[derive(Copy)]
@@ -58,6 +59,8 @@ pub struct:Entry = {
     MemberId:member;     // for Old
     SourceId:source;     // for File
     NameId:name;         // to store
+    NameId:known_as;     // the file's path from here. Neighbours in a thin archive with the same one share its name
+    bool:ends_in_slash;  // as in Member, which matters in a thin archive only
     int64:date;
     int64:owner;
     int64:group;

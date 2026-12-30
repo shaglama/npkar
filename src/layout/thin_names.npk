@@ -1,0 +1,45 @@
+// How a thin archive names a file: by the way from the archive's directory to it (plan doc 01 §5, WP-24).
+//
+// Both ends are looked up from the root with all symbolic links followed. GNU ar takes a file that's named from here for one that's
+// named from the archive if the archive's own path begins at the root, and can't find it again.
+
+mod:thin_names;
+
+use "../contracts/handles.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/paths.npk".*;
+
+fixed int64:TYPE_LINK = 0A000hexi64;
+
+pub struct:Ways = {
+    string:from;         // the archive's directory
+    string:dir;          // where the last file was, as its path said, and as it is: most files come from the same directory
+    string:real_dir;
+    int64:fault;         // why there's no way from there, or 0
+};
+
+pub func:ways_from = Ways(string:archive) never fails {
+    RealPath:own = raw real_path(archive);
+    pass Ways{ from: raw dir_of(own.path), dir: "", real_dir: "", fault: own.fault };
+};
+
+// The name for a file with this path. A path from the root stays what it is.
+pub func:way_to = NameId(Session->:s, Ways->:w, NameId:path) never fails {
+    string:t = raw name_text(s, path);
+    if (t.len == 0i64 || t.ptr[0i64] == 47u8) { pass path; }
+    if (((raw facts_of_link(t)).mode & TYPE_BITS) == TYPE_LINK) {
+        RealPath:real = raw real_path(t);
+        pass raw name_add(s, raw way_from(w.from, real.path));
+    }
+    string:dir = raw dir_of(t);
+    if (!(raw same_text(dir, w.dir))) {
+        RealPath:real = raw real_path(dir);
+        w.real_dir = move(real.path);
+        w.dir = move(dir);
+    }
+    NameId:last = raw last_part(s, path);
+    pass raw name_add(s, raw way_from(w.from, raw path_in(w.real_dir, raw name_text(s, last))));
+};

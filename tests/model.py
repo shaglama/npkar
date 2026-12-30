@@ -20,6 +20,7 @@ class Member:
     gid: int = 0
     mode: int = 0o644
     inside: int = 0  # in a thin archive: where in the archive `name` the member is
+    called: str = ""  # and its name there
 
     def raw_name(self):
         return self.name.encode("utf-8", "surrogateescape")
@@ -62,7 +63,9 @@ def gnu(members, index=True, thin=False, date=0, wide=False):
             continue
         if not thin or name != last:  # GNU ar lets neighbours share a row in thin archives only
             at, table, last = len(table), table + name + b"/\n", name
-        fields.append(b"/%d" % at + (b":%d" % m.inside if m.inside else b""))
+        field = b"/%d" % at + (b":%d" % m.inside if m.inside else b"")
+        # GNU ar leaves the slash that a name of 15 bytes would have in an ordinary archive
+        fields.append(field.ljust(15) + b"/" if thin and len((m.called.encode() or name).rsplit(b"/", 1)[-1]) == 15 and len(field) < 16 else field)
     front = header("//", len(padded(table)), None, None, None, None) + padded(table) if table else b""
     symbols = names_of(members)
     size, form = (8, ">Q") if wide else (4, ">I")

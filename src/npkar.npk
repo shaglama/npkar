@@ -10,6 +10,7 @@
 mod:npkar;
 
 use "./contracts/handles.npk".*;
+use "./contracts/ar_spec.npk".*;
 use "./contracts/diag_catalog.npk".*;
 use "./contracts/session.npk".*;
 use "./io/calls.npk".*;
@@ -43,13 +44,16 @@ func:change_archive = NIL(Session->:s, Out->:o) never fails {
         a = raw open_archive(s);
         if (a.source.i == 0i64) { pass NIL; }
     }
+    ArchiveKind:was = s.kind;
+    bool:good = raw check_kind(s);
+    if (good && s.members.count == 0i64 && s.opts.thin) { s.kind = ArchiveKind.GnuThin; }
     Plan:p = raw plan_for(s, @a);
-    bool:good = true;
     pick (s.opts.operation) {
-        (Operation.Delete) { drop remove_members(s, @p, o); },
-        (Operation.Move)   { good = raw move_members(s, @p, o); },
-        (*)                { good = raw add_files(s, @p, o); }
+        (Operation.Delete) { if (good) { drop remove_members(s, @p, o); } },
+        (Operation.Move)   { good = good && raw move_members(s, @p, o); },
+        (*)                { good = good && raw add_files(s, @p, o); }
     }
+    if (raw is_empty(@p)) { s.kind = was; } // T makes no thin archive without members
     if (good && (p.changed || is_new)) { good = raw make_archive(s, @a, @p); }
     if (good && is_new && !s.opts.quiet) { drop say(s, FILE_CREATING, s.opts.archive, ""); }
     if (a.source.i != 0i64) { drop src_close(s, a.source); }
@@ -66,10 +70,8 @@ func:missing_yet = string(Session->:s) never fails {
         (Operation.Script)  { pass "-M"; },
         (Operation.Check)   { pass "--check"; }
     }
-    bool:adds = p.operation == Operation.Replace || p.operation == Operation.Append;
     if (p.kind_given)  { pass "--format"; }
     if (p.has_libdeps) { pass "l"; }
-    if (p.thin && adds) { pass "T"; }
     if (p.open_archives) { pass "L"; }
     if (p.json_list)   { pass "--json"; }
     pass "";

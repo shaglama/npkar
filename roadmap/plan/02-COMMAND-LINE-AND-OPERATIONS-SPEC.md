@@ -45,7 +45,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `O` | show where contents begin | `t` |
 | `P` | whole paths, stored, kept and compared (§2, §3) | all |
 | `s`, `S` | make an index, which is the default, or leave it out and drop one that's there (`case:index_is_dropped_with_S`). The last one counts (`case:last_of_s_and_S_counts`) | all that write |
-| `T`, `--thin` | a thin archive (doc 01 §5) | `r`, `q`, `m`, `d` |
+| `T`, `--thin` | a thin archive (doc 01 §5) | all that write |
 | `u` | replace only by newer files | `r`, and `q` with `s` or `S` |
 | `v` | say what's done | all |
 | `V`, `--version` | print the version, and end | |
@@ -218,6 +218,10 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:replacing_the_place_itself` | A | drops the new file, and says that it replaced the old one, if that's PLACE itself or stands right behind it with `a` | replaces it |
 | `case:replacing_two_of_one_name` | A | the same with the second of two files of one name, if the first was given without a directory | replaces both |
 | `case:names_that_look_like_something_else` | A | stores `__.SYMDEF`, `#1/5` and the like in the header, and can't read the archive any more, or loses the name and a part of the contents | stores them in the table of long names |
+| `case:T_changes_no_ordinary_archive` | A | makes a thin archive of it with `d`, `m` or `s`, and throws the contents of all members away | error |
+| `case:thin_archive_by_its_whole_path` | A | stores the ways to the files as they are from here, and can't find them again | stores the ways from the archive |
+| `case:opened_archive_whose_file_is_gone` | A | leaves the member out, and succeeds | error |
+| `case:archive_twice_in_a_thin_archive` | A | doesn't see what stands between or behind the members that come again, and drops it with the next change | sees all |
 | `case:new_archive_in_itself` | B | takes the archive that it has just begun for the file that isn't there, and succeeds | error |
 | `case:dash_alone` | B | waits for a script, for ever | error |
 | `case:script_adds_a_library_and_a_part_of_it` | B | doesn't end | adds both |

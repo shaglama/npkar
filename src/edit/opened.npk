@@ -1,0 +1,81 @@
+// An archive that's to go into a thin one: its members do instead (plan doc 01 §5, WP-24).
+
+mod:opened;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/names.npk".*;
+use "../io/paths.npk".*;
+use "../io/source.npk".*;
+use "../driver/messages.npk".*;
+use "../layout/thin_names.npk".*;
+use "../objects/symbols_of.npk".*;
+use "../read/archive.npk".*;
+use "../read/found.npk".*;
+use "../read/thin.npk".*;
+
+pub struct:Opened = {
+    bool:good;           // false after a message
+    List<Entry>:entries;
+    List<NameId>:called; // as t would show them
+};
+
+// Whether a file is an archive, which then is one of a kind that can be read.
+pub func:is_archive = bool(Session->:s, NameId:path) never fails {
+    SourceId:id = raw src_add(s, path);
+    if ((raw src_open(s, id)) != 0i64) { pass false; }
+    bool:thin = false;
+    bool:yes = (raw read_magic(s, id, @thin)) == 0i64;
+    drop src_close(s, id);
+    pass yes;
+};
+
+func:read_symbols = bool(Session->:s, Found->:a, int64:i, Entry->:e) never fails {
+    e.first_symbol = s.symbols.count;
+    if (s.opts.no_index) { pass true; }
+    Span:c = raw contents_of(s, a, i);
+    if (c.source.i == 0i64) { pass false; }
+    e.is_object = (raw symbols_of(s, c.source, c.at, c.len, false)) != ObjectKind.NoObject;
+    e.symbols = s.symbols.count - e.first_symbol;
+    int64:fault = raw src_fault(s, c.source);
+    if (fault != 0i64) { drop say(s, FILE_READ, s.sources[c.source.i - 1i64].path, raw why(fault)); }
+    if (c.source.i != a.source.i) { drop src_close(s, c.source); }
+    pass fault == 0i64;
+};
+
+// An archive is always read as s.opts.archive, with its members in s.members. So that's what it is meanwhile.
+pub func:open_for_thin = Opened(Session->:s, Ways->:w, NameId:path) never fails {
+    NameId:own = s.opts.archive;
+    ArchiveKind:kind = s.kind;
+    List<Member>:members = raw list_init::<Member>(is (s.members.count > 0i64) : s.members.count : 1i64);
+    for (int64:i in 0i64...s.members.count) { drop list_push(@members, s.members[i]); }
+    s.members = raw list_init::<Member>(16i64);
+    s.opts.archive = path;
+    Opened:o = Opened{ good: false, entries: raw list_init::<Entry>(16i64), called: raw list_init::<NameId>(16i64) };
+    Found:a = raw open_archive(s);
+    if (a.source.i != 0i64) {
+        bool:thin = s.kind == ArchiveKind.GnuThin;
+        o.good = true;
+        int64:i = 0i64;
+        while (i < s.members.count && o.good) decreases s.members.count - i {
+            Member:m = s.members[i];
+            NameId:file = is (thin) : raw name_add(s, raw path_beside(raw name_text(s, path), raw name_text(s, m.name))) : path;
+            Entry:e = Entry{
+                origin: Origin.File, member: NO_MEMBER, source: a.source, name: raw way_to(s, w, file), known_as: file, ends_in_slash: m.ends_in_slash, date: m.date, owner: m.owner,
+                group: m.group, mode: m.mode, len: m.len, inside: is (thin) : m.inside : m.header, is_object: false, first_symbol: 0i64, symbols: 0i64
+            };
+            o.good = raw read_symbols(s, @a, i, @e);
+            drop list_push(@o.entries, e);
+            drop list_push(@o.called, a.called[i]);
+            i = i + 1i64;
+        }
+        drop src_close(s, a.source);
+    }
+    s.members = move(members);
+    s.opts.archive = own;
+    s.kind = kind;
+    pass o;
+};

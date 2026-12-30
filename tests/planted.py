@@ -165,7 +165,7 @@ FAULTS = [
     # WP-20
     ("cases", "edit/remove.npk", "drop put(o, is (i >= 0i64) : \"\\n\" : \"'\\n\");", "drop put(o, \"\\n\");"),
     ("cases", "edit/moving.npk", "pass false;", "continue;"),
-    ("cases", "edit/plan.npk", "if (p.picker.names.behind[i] < 0i64) { pass i; }", "pass i;"),
+    ("cases", "edit/plan.npk", "|| p.picker.names.behind[i] < 0i64) { pass i; }", "|| true) { pass i; }"),
     ("cases", "edit/plan.npk", "if (i == p.place) { drop find_place(s, p); }\n    drop link_at_place", "drop link_at_place"),
     ("cases", "edit/plan.npk", "if (raw same_name(s, p.items[i].called, s.opts.place)) { drop find_place(s, p); }", ""),
     # WP-21
@@ -192,7 +192,19 @@ FAULTS = [
     ("stopping", "edit/add.npk", "if ((raw src_fault(s, id)) != 0i64) {", "if (false) {"),
     ("stopping", "io/source.npk", "if (a.fault != 0i64 && got < len) { pass raw no_bytes(s, id, a.fault); }", "if (a.fault != 0i64 && got < len) { pass Loaded{ at: 0i64, fault: a.fault }; }"),
     ("stopping", "list/extract.npk", "fixed int64:OWN_MODE = 384i64;", "fixed int64:OWN_MODE = 420i64;"),
-    ("stopping", "list/extract.npk", "if (fault != 0i64) { drop say(s, is (fault == SRC_CHANGED)", "if (false) { drop say(s, is (fault == SRC_CHANGED)")
+    ("stopping", "list/extract.npk", "if (fault != 0i64) { drop say(s, is (fault == SRC_CHANGED)", "if (false) { drop say(s, is (fault == SRC_CHANGED)"),
+    # WP-24
+    ("cases", "layout/thin_names.npk", "if (((raw facts_of_link(t)).mode & TYPE_BITS) == TYPE_LINK) {", "if (false) {"),
+    ("cases", "layout/thin_names.npk", "if (!(raw same_text(dir, w.dir))) {", "if (w.dir.len == 0i64) {"),
+    ("cases", "layout/name_places.npk", "raw same_name(s, s.entries[i - 1i64].known_as, s.entries[i].known_as)", "false"),
+    ("cases", "edit/opened.npk", "inside: is (thin) : m.inside : m.header,", "inside: m.header,"),
+    ("cases", "edit/opened.npk", "if (c.source.i == 0i64) { pass false; }", "if (c.source.i == 0i64) { pass true; }"),
+    ("cases", "edit/add.npk", "if (i > 0i64) { drop plan_add_behind(", "if (false) { drop plan_add_behind("),
+    ("cases", "edit/add.npk", "inner.entries[i], inner.called[i], true); }\n        else", "inner.entries[i], inner.called[i], false); }\n        else"),
+    ("cases", "edit/change.npk", "drop say(s, ARC_THIN, s.opts.archive, \"\");\n    pass false;", "pass true;"),
+    ("cases", "edit/add.npk", "e.ends_in_slash = !s.opts.cut_names && (raw", "e.ends_in_slash = (raw"),
+    ("cases", "npkar.npk", "if (raw is_empty(@p)) { s.kind = was; }", ""),
+    ("diff", "edit/plan.npk", "if ((k == i || !p.picker.taken[k]) &&", "if ((k == i) &&"),
 ]
 
 
