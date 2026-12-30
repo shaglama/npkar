@@ -52,7 +52,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-15` | 3 | `done` | `src/objects/bit_stream.npk`, `src/objects/bitcode.npk`, `src/objects/assembly.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-16` | 3 | `done` | `tests/symbols.py` | `PORT-05 -> NONE` | `WP-10`, `WP-12`, `WP-13`, `WP-14`, `WP-15` | `AT-12`, `AT-14` |
 | `WP-17` | 4 | `done` | `src/layout/traits.npk`, `src/layout/sizes.npk`, `src/layout/name_places.npk`, `src/layout/index.npk`, `src/layout/places.npk` | `PORT-01, PORT-04, PORT-05 -> PORT-07` | `WP-10`, `WP-16` | `AT-06`, `AT-08` |
-| `WP-18` | 4 | `open` | `src/emit/header.npk`, `src/emit/writer.npk`, `src/emit/commit.npk` | `PORT-03, PORT-07 -> PORT-08` | `WP-17` | `AT-06`, `AT-10` |
+| `WP-18` | 4 | `done` | `src/emit/header.npk`, `src/emit/writer.npk`, `src/emit/commit.npk` | `PORT-03, PORT-07 -> PORT-08` | `WP-17` | `AT-06`, `AT-10` |
 | `WP-19` | 4 | `open` | `src/edit/plan.npk`, `src/edit/add.npk` | `PORT-04, PORT-07, PORT-08 -> PORT-06` | `WP-18` | `AT-10` |
 | `WP-20` | 4 | `open` | `src/edit/remove.npk`, `src/edit/move.npk` | `PORT-06 -> NONE` | `WP-19` | `AT-10` |
 | `WP-21` | 4 | `open` | `src/driver/ranlib.npk` | `PORT-06, PORT-08 -> NONE` | `WP-20` | `AT-10` |

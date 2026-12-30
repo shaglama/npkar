@@ -20,6 +20,7 @@ pub fixed int64:EINTR   = 4i64;
 pub fixed int64:EIO     = 5i64;
 pub fixed int64:EACCES  = 13i64;
 pub fixed int64:EBUSY   = 16i64;
+pub fixed int64:EPERM   = 1i64;
 pub fixed int64:EEXIST  = 17i64;
 pub fixed int64:EXDEV   = 18i64;
 pub fixed int64:EISDIR  = 21i64;
@@ -72,6 +73,7 @@ fixed int64:NR_FTRUNCATE  = 77i64;
 fixed int64:F_SETFL       = 4i64;
 fixed int64:NR_PREAD64    = 17i64;
 fixed int64:NR_SENDFILE   = 40i64;
+fixed int64:NR_LINK       = 86i64;
 fixed int64:NR_RENAME     = 82i64;
 fixed int64:NR_UNLINK     = 87i64;
 fixed int64:NR_READLINK   = 89i64;
@@ -121,6 +123,9 @@ pub func:open_to_fill = Answer(string:path, int64:mode) never fails {
     if (a.fault == 0i64) { discard(raw answer(sys(NR_FCNTL, a.value, F_SETFL, (O_WRONLY => int32) => int64))); }
     pass a;
 };
+
+// Opens a file that's there to write over it from its beginning.
+pub func:open_to_change = Answer(string:path) never fails { pass raw open_at(path, raw closing(O_WRONLY | O_NONBLOCK), 0i64); };
 
 // Cuts an open file to a length.
 pub func:cut_file = Answer(int64:file, int64:len) never fails { pass raw answer(sys(NR_FTRUNCATE, file, len)); };
@@ -298,6 +303,9 @@ func:two_names = Answer(int64:call, string:a, string:b) never fails {
 };
 
 pub func:rename_file = Answer(string:from, string:to) never fails { pass raw two_names(NR_RENAME, from, to); };
+
+// Gives a file a second name, unless something has that already.
+pub func:second_name = Answer(string:from, string:to) never fails { pass raw two_names(NR_LINK, from, to); };
 
 pub func:remove_file = Answer(string:path) never fails {
     Result<cstring>:name = to_cstring(path);

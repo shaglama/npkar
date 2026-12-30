@@ -72,6 +72,13 @@ for plugin in liblto_plugin.so LLVMgold-20.so; do
     [ -e "/usr/lib/bfd-plugins/$plugin" ] || die "GNU ar has no plugin /usr/lib/bfd-plugins/$plugin"
 done
 
+# Ubuntu lets no program make a namespace of its own any more, unless it's told to. The units mount a file in one. From npkcee's
+# setup-tools.sh (commit 9bf6199).
+if ! unshare -Urm mount -t tmpfs none /mnt 2>/dev/null && [ "${NPKAR_CI_SKIP_APT:-0}" != 1 ]; then
+    sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+fi
+unshare -Urm mount -t tmpfs none /mnt || die "there's no mounting in a user's namespace"
+
 # 3. The Nitpick compiler
 commit=$(pin nitpick commit)
 if [ ! -d .nitpick/.git ]; then

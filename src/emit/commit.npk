@@ -1,40 +1,177 @@
-// A new archive takes its place in one step, or there's none (PORT-08, plan doc 02 §6; first version,
-// WP-03: where there was no archive).
+// A new archive takes the place of the old one in one step, or there's none (PORT-08, plan doc 02 §6, WP-18).
+//
+// It's written to a file without a name, so nothing is left of it if npkar ends in between, however that comes. Once it's whole,
+// it gets a name beside the archive and is moved over it. Whoever looks sees the old archive or the new one, and never half.
+//
+// Some archives can't be replaced by another file without a loss: they have a second name, attributes, or an owner that
+// npkar can't give to anything. Those are filled anew from the finished copy, as GNU ar does with all.
 
 mod:commit;
 
+use "../contracts/handles.npk".*;
 use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
 use "../io/calls.npk".*;
 use "../io/names.npk".*;
 use "../io/paths.npk".*;
+use "../io/source.npk".*;
 use "../io/text.npk".*;
 use "../driver/messages.npk".*;
 use "../layout/places.npk".*;
+use "../read/thin.npk".*;
+use "./copy.npk".*;
 use "./writer.npk".*;
 
-fixed int64:NEW_MODE = 438i64; // 666 in octal, from which the umask takes
+fixed int64:NEW_MODE  = 438i64;    // 666 in octal, from which the umask takes
+fixed int64:OWN_MODE  = 384i64;    // 600: a new one for an old archive is nobody else's business until it has that one's mode
+fixed int64:MODE_BITS = 4095i64;   // 7777
+fixed int64:TRIES     = 1000i64;
+
+// The new archive while it's written.
+struct:Draft = {
+    int64:file;          // open for writing and reading, or -1
+    string:name;         // or "" as long as it has none
+    int64:fault;
+};
 
 func:cant_write = bool(Session->:s, int64:fault) never fails {
     drop say(s, FILE_WRITE, s.opts.archive, raw error_words(fault));
     pass false;
 };
 
-// Writes the archive beside its place and moves it there. If a link stands there, that's where it leads. False after a message.
-pub func:commit_archive = bool(Session->:s, Layout->:y) never fails {
+// `.npkar-PID-N` in a directory.
+func:spare_name = string(string:dir, int64:n) never fails {
+    pass raw path_in(dir, string_concat(".npkar-", string_concat(int_to_string(raw process_number()), string_concat("-", int_to_string(n)))));
+};
+
+// Makes the new file in a directory. Where the file system or a missing /proc wants that, it has a name from the beginning.
+func:begin_draft = Draft(string:dir, int64:mode) never fails {
+    Answer:a = raw open_nameless(dir, mode);
+    if (a.fault == 0i64) {
+        if ((raw facts_of(string_concat("/proc/self/fd/", int_to_string(a.value)))).fault == 0i64) { pass Draft{ file: a.value, name: "", fault: 0i64 }; }
+        discard(raw close_file(a.value));
+    } else if (a.fault != EOPNOTSUPP && a.fault != EISDIR && a.fault != ENOENT && a.fault != EINVAL) { pass Draft{ file: 0i64 - 1i64, name: "", fault: a.fault }; }
+    int64:fault = EEXIST;
+    int64:n = 0i64;
+    while (n < TRIES && fault == EEXIST) decreases TRIES - n {
+        string:name = raw spare_name(dir, n);
+        a = raw open_new(name, mode);
+        if (a.fault == 0i64) { pass Draft{ file: a.value, name: move(name), fault: 0i64 }; }
+        fault = a.fault;
+        n = n + 1i64;
+    }
+    pass Draft{ file: 0i64 - 1i64, name: "", fault: fault };
+};
+
+// Gives the new file a name beside the archive, if it has none. 0 if it has one then.
+func:name_draft = int64(Draft->:d, string:dir) never fails {
+    if (d.name.len > 0i64) { pass 0i64; }
+    int64:fault = EEXIST;
+    int64:n = 0i64;
+    while (n < TRIES && fault == EEXIST) decreases TRIES - n {
+        string:name = raw spare_name(dir, n);
+        fault = (raw name_file(d.file, name)).fault;
+        if (fault == 0i64) { d.name = move(name); }
+        n = n + 1i64;
+    }
+    pass fault;
+};
+
+// Closes the new file, and takes its name away if it has one.
+func:drop_draft = int64(Draft->:d) never fails {
+    int64:fault = (raw close_file(d.file)).fault;
+    if (d.name.len > 0i64) { discard(raw remove_file(d.name)); }
+    pass fault;
+};
+
+// Puts the new archive where there's none. If one has appeared there meanwhile, it stays.
+func:put_new = int64(Draft->:d, string:to) never fails {
+    if (d.name.len == 0i64) { pass (raw name_file(d.file, to)).fault; }
+    Answer:a = raw second_name(d.name, to);
+    // Some file systems know no second names
+    if (a.fault == EPERM || a.fault == EOPNOTSUPP) { if ((raw facts_of_link(to)).fault == ENOENT) { a = raw rename_file(d.name, to); } }
+    pass a.fault;
+};
+
+// Whether another file can stand in the archive's place, and nobody misses anything. Gives it owner, group and mode.
+func:can_replace = bool(Draft->:d, Facts:was, int64:old_file) never fails {
+    if (was.links > 1i64 || raw has_attributes(old_file)) { pass false; }
+    Facts:is_now = raw facts_of_file(d.file);
+    if ((is_now.owner != was.owner || is_now.group != was.group) && (raw set_owner(d.file, was.owner, was.group)).fault != 0i64) { pass false; }
+    pass (raw set_mode(d.file, was.mode & MODE_BITS)).fault == 0i64;
+};
+
+// Fills the archive that's there from the finished copy, which has a name by then and keeps it until all is done.
+func:fill_old = bool(Session->:s, Draft->:d, string:to) never fails {
+    NameId:copy = raw name_add(s, d.name);
+    SourceId:src = raw src_add(s, copy);
+    int64:fault = raw src_open(s, src);
+    int64:size = s.sources[src.i - 1i64].size;
+    Answer:opened = Answer{ value: 0i64 - 1i64, fault: fault };
+    if (fault == 0i64) { opened = raw open_to_change(to); }
+    if (opened.fault != 0i64) { // nothing has happened to it yet
+        discard(raw drop_draft(d));
+        pass raw cant_write(s, opened.fault);
+    }
+    Copied:c = raw copy_contents(s, src, 0i64, size, opened.value);
+    fault = is (c.read_fault != 0i64) : EIO : c.write_fault;
+    if (fault == 0i64) { fault = (raw cut_file(opened.value, size)).fault; }
+    Answer:closed = raw close_file(opened.value);
+    if (fault == 0i64) { fault = closed.fault; }
+    drop src_close(s, src);
+    if (fault == 0i64) { discard(raw drop_draft(d)); pass true; }
+    discard(raw close_file(d.file));
+    drop say(s, FILE_WRITE, s.opts.archive, raw error_words(fault));
+    drop say(s, FILE_COPY_KEPT, s.opts.archive, raw name_text(s, copy));
+    pass false;
+};
+
+// Replaces the archive that's there, whose source is `there`.
+func:put_over = bool(Session->:s, Draft->:d, SourceId:there, string:dir, string:to) never fails {
+    // Somebody else may have changed it since it was read. Then what's been made of it is out of date.
+    int64:changed = raw src_unchanged(s, there);
+    if (changed != 0i64) {
+        discard(raw drop_draft(d));
+        drop say(s, is (changed == SRC_CHANGED) : FILE_CHANGED : FILE_READ, s.opts.archive, is (changed == SRC_CHANGED) : "" : raw why(changed));
+        pass false;
+    }
+    Facts:was = raw facts_of(to);
+    int64:fault = was.fault;
+    bool:replace = fault == 0i64 && raw can_replace(d, was, s.sources[there.i - 1i64].file);
+    if (fault == 0i64) { fault = raw name_draft(d, dir); }
+    if (fault != 0i64) { discard(raw drop_draft(d)); pass raw cant_write(s, fault); }
+    if (replace && (raw rename_file(d.name, to)).fault == 0i64) {
+        discard(raw close_file(d.file));
+        pass true;
+    }
+    pass raw fill_old(s, d, to);
+};
+
+// Writes the archive that `y` lays out, with this date for its index, and puts it in its place. `there` is the source of the
+// one that's there, which is open, or NO_SOURCE. If a link stands there, it stays, and the file that it leads to is meant. False
+// after a message, and then there's what was there before.
+pub func:commit_archive = bool(Session->:s, Layout->:y, int64:date, SourceId:there) never fails {
     RealPath:place = raw real_path(raw name_text(s, s.opts.archive));
     if (place.fault != 0i64) { pass raw cant_write(s, place.fault); }
     string:to = move(place.path);
-    string:beside = raw path_in(raw dir_of(to), string_concat(".npkar-", int_to_string(raw process_number())));
-    Answer:made = raw open_new(beside, NEW_MODE);
-    if (made.fault != 0i64) { pass raw cant_write(s, made.fault); }
-    Out:o = raw out_new(made.value);
-    bool:good = raw write_archive(s, @o, y, 0i64);
-    int64:fault = o.fault;
-    Answer:closed = raw close_file(made.value);
-    if (fault == 0i64) { fault = closed.fault; }
-    if (good && fault == 0i64) { fault = (raw rename_file(beside, to)).fault; }
-    if (good && fault == 0i64) { pass true; }
-    discard(raw remove_file(beside));
-    pass is (fault != 0i64) : (raw cant_write(s, fault)) : false;
+    if (there.i != 0i64) {
+        // Who may not write to an archive may not replace it either, whatever the directory allows
+        int64:refused = raw may_write(to);
+        if (refused != 0i64) { pass raw cant_write(s, refused); }
+    }
+    string:dir = raw dir_of(to);
+    Draft:d = raw begin_draft(dir, is (there.i == 0i64) : NEW_MODE : OWN_MODE);
+    if (d.fault != 0i64) { pass raw cant_write(s, d.fault); }
+    Out:o = raw out_new(d.file);
+    bool:good = raw write_archive(s, @o, y, date);
+    if (!good || o.fault != 0i64) {
+        discard(raw drop_draft(@d));
+        pass is (o.fault != 0i64) : (raw cant_write(s, o.fault)) : false;
+    }
+    if (there.i != 0i64) { pass raw put_over(s, @d, there, dir, to); }
+    int64:fault = raw put_new(@d, to);
+    int64:closed = raw drop_draft(@d);
+    if (fault == 0i64) { fault = closed; }
+    pass is (fault == 0i64) : true : raw cant_write(s, fault);
 };
