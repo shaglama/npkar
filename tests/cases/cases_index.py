@@ -387,6 +387,20 @@ def index_of_assembly_for_other_processors(t):
 
 
 @case()
+def index_of_functions_that_say_how_theyre_called(t):
+    """With `vectorcall`, the machine has the bytes of a function's arguments behind its name, each filled up to the size of a pointer. LLVM's code has only the name and the types."""
+    t.file("source.c", "#define V __attribute__((vectorcall))\nstruct big { char a; double b; short c; };\nV int none(void) { return 1; }\nV int two(char a, double b) { return a; }\n"
+                       "V int text(const char *s, __int128 n) { return *s; }\nV struct big large(struct big x, int y) { return x; }\nint plain(int a) { return a; }\n")
+    names = {}
+    for level in ("-flto", "-c"):
+        t.command([str(LLVM_BIN / "clang"), "-c", level, "source.c", "-o", "o.o"])
+        t.good("rcD", f"x{level}.a", "o.o")
+        names[level] = sorted(s["name"] for s in ar_audit.listing(t.path / f"x{level}.a")["index"]["symbols"])
+    same(names["-flto"], names["-c"], "the names in LLVM's code, beside those of the machine")
+    true("none@@0" in names["-c"] and "two@@16" in names["-c"] and "plain" in names["-c"], f"the machine's names are {names['-c']}")
+
+
+@case()
 def index_of_versions_in_llvms_code(t):
     """`.symver` gives what's offered another name with a version, once. `@@@` stands for `@@` there."""
     t.file("source.c", 'asm(".symver fun, api@V1\\n.symver fun, api@@@V2\\n.symver fun, api@V1\\n.symver local, api@V3\\nlocal: ret\\n.symver other, api@V4");'

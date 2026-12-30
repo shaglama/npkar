@@ -1,6 +1,6 @@
 # Differences from GNU ar and llvm-ar
 
-npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 372 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
+npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 373 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
 
 - GNU `ar` [loses or damages something](#what-gnu-ar-loses);
 - it [calls a failure a success, or never ends](#what-gnu-ar-calls-a-success);

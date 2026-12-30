@@ -658,10 +658,10 @@ def a_long_queue():
             fcntl.lockf(first, fcntl.LOCK_EX)
             fcntl.lockf(second, fcntl.LOCK_EX)
             npkar = subprocess.Popen([NPKAR, "r", "x.a", "new"], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-            time.sleep(17)
+            time.sleep(22)
             (folder / "next").rename(folder / "x.a")
             fcntl.lockf(first, fcntl.LOCK_UN)
-            time.sleep(17)
+            time.sleep(22)
             fcntl.lockf(second, fcntl.LOCK_UN)
         err = npkar.communicate()[1]
         got = subprocess.run([NPKAR, "t", "x.a"], cwd=folder, capture_output=True, text=True).stdout.split()

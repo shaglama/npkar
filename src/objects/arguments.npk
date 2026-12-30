@@ -1,0 +1,224 @@
+// How many bytes the arguments of a function take in LLVM's code (plan doc 03 §5). Only three ways of calling on x86 ask for that, since the machine
+// has the number behind the function's name then: `vectorcall`, and for Windows on i686 `stdcall` and `fastcall`.
+//
+// The types and attributes stand in blocks of their own in front of the functions. They're read only if there's such a function.
+
+mod:arguments;
+
+use "../contracts/formats.npk".*;
+use "./bit_stream.npk".*;
+
+// Where a block's contents are, or -1 for `at` if it isn't there.
+#[derive(Copy)]
+pub struct:BlockAt = { int64:at; int64:width; };
+
+pub func:no_block = BlockAt() pure never fails { pass BlockAt{ at: 0i64 - 1i64, width: 0i64 }; };
+
+// What a value takes in memory. A type that's no value has the size 0, and one that's not known -1.
+#[derive(Copy)]
+struct:Size = { int64:bits; int64:bytes; int64:align; };
+
+pub struct:Types = {
+    bool:read;           // the rest is filled in
+    bool:good;
+    List<Size>:sizes;
+    List<int64>:first;   // of a function's type, where its parameters begin in `params`, or -1
+    List<int64>:params;  // how many there are, whether more may follow, and their types
+    List<int64>:sets;    // of attributes: three numbers for each parameter with one that counts: the group, the parameter, and the type that's passed by
+                         // value, or -1 if it's the place for the result
+    List<int64>:lists;   // of the groups that each function names: how many, and the groups
+    List<int64>:list_at; // where each begins there
+    int64:work;          // how much has been looked at. Damaged code may ask for any amount
+};
+
+pub func:no_types = Types() never fails {
+    pass Types{
+        read: false, good: false, sizes: raw list_init::<Size>(1i64), first: raw list_init::<int64>(1i64), params: raw list_init::<int64>(1i64),
+        sets: raw list_init::<int64>(1i64), lists: raw list_init::<int64>(1i64), list_at: raw list_init::<int64>(1i64), work: 0i64
+    };
+};
+
+func:size_of = Size(int64:bytes, int64:align) pure never fails { pass Size{ bits: bytes * 8i64, bytes: bytes, align: align }; };
+
+// The next power of two, up to 16 for a whole number and any for a vector.
+func:natural = int64(int64:bytes, int64:most) never fails {
+    int64:n = 1i64;
+    while (n < bytes && n < most) decreases most - n { n = n * 2i64; }
+    pass n;
+};
+
+func:up_to = int64(int64:n, int64:align) never fails { pass ((n + (align - 1i64)) / align) * align; };
+
+func:size_by_id = Size(Types->:t, int64:id) never fails {
+    pass is (id >= 0i64 && id < t.sizes.count) : t.sizes[id] : raw size_of(0i64 - 1i64, 1i64);
+};
+
+// The size of a structure, whose record says first whether it's packed.
+func:size_of_struct = Size(Types->:t, Record->:r) never fails {
+    int64:at = 0i64;
+    int64:align = 1i64;
+    bool:packed = r.numbers.count > 0i64 && r.numbers[0i64] != 0i64;
+    for (int64:i in 1i64...(is (r.numbers.count > 1i64) : r.numbers.count : 1i64)) {
+        Size:x = raw size_by_id(t, r.numbers[i]);
+        if (x.bytes < 0i64 || at > MOST_BYTES) { pass raw size_of(0i64 - 1i64, 1i64); }
+        if (!packed) { at = raw up_to(at, x.align); align = is (x.align > align) : x.align : align; }
+        at = at + x.bytes;
+    }
+    pass raw size_of(raw up_to(at, align), align);
+};
+
+// So many of a type, one behind the other. In a vector they stand bit by bit.
+func:size_of_many = Size(Types->:t, Record->:r, bool:is_vector) never fails {
+    if (r.numbers.count < 2i64) { pass raw size_of(0i64 - 1i64, 1i64); }
+    Size:x = raw size_by_id(t, r.numbers[1i64]);
+    int64:n = r.numbers[0i64];
+    if (x.bytes < 0i64 || n < 0i64 || n > MOST_BYTES || (x.bytes > 0i64 && n > MOST_BYTES / x.bytes)) { pass raw size_of(0i64 - 1i64, 1i64); }
+    if (!is_vector) { pass raw size_of(n * x.bytes, x.align); }
+    int64:bytes = raw up_to(n * x.bits, 8i64) / 8i64;
+    int64:align = raw natural(bytes, MOST_BYTES);
+    pass Size{ bits: n * x.bits, bytes: raw up_to(bytes, align), align: align };
+};
+
+fixed int64:MOST_BYTES = 1073741824i64; // nobody passes a gigabyte
+fixed int64:MOST_WORK  = 100000000i64;
+
+func:read_types = NIL(Bits->:bits, BlockAt:p, Types->:t, bool:wide, bool:for_windows) never fails {
+    if (p.at < 0i64) { pass NIL; }
+    int64:pointer = is (wide) : 8i64 : 4i64;
+    Forms:forms = raw no_forms();
+    Record:r = raw new_record();
+    Block:inner = Block{ id: 0i64, width: 0i64, behind: 0i64 };
+    bits.at = p.at;
+    while (true) unbounded { // each step takes some bits, and at the end there's TheEnd
+        Step:step = raw next_step(bits, p.width, @forms, @r, @inner);
+        if (step == Step.TheEnd) { break; }
+        if (step == Step.Block) { drop skip_block(bits, inner); continue; }
+        if (r.code == TYPE_COUNT || r.code == TYPE_NAME) { continue; } // which are no types
+        Size:x = raw size_of(0i64, 1i64);
+        int64:first = 0i64 - 1i64;
+        int64:n = is (r.numbers.count > 0i64) : r.numbers[0i64] : 0i64;
+        if (r.code == TYPE_HALF || r.code == TYPE_BFLOAT) { x = raw size_of(2i64, 2i64); }
+        else if (r.code == TYPE_FLOAT) { x = raw size_of(4i64, 4i64); }
+        else if (r.code == TYPE_DOUBLE) { x = raw size_of(8i64, is (wide || for_windows) : 8i64 : 4i64); }
+        else if (r.code == TYPE_X86_80) { x = is (wide || for_windows) : raw size_of(16i64, 16i64) : raw size_of(12i64, 4i64); }
+        else if (r.code == TYPE_QUAD) { x = raw size_of(16i64, 16i64); }
+        else if (r.code == TYPE_POINTER) { x = raw size_of(pointer, pointer); }
+        else if (r.code == TYPE_INTEGER && n > 0i64 && n <= MOST_BYTES) {
+            int64:bytes = raw up_to(n, 8i64) / 8i64;
+            int64:align = raw natural(bytes, 16i64);
+            if (align == 8i64 && !wide && !for_windows) { align = 4i64; }
+            x = Size{ bits: n, bytes: raw up_to(bytes, align), align: align };
+        }
+        else if (r.code == TYPE_ARRAY)  { x = raw size_of_many(t, @r, false); }
+        else if (r.code == TYPE_VECTOR) { x = raw size_of_many(t, @r, true); }
+        else if (r.code == TYPE_STRUCT || r.code == TYPE_NAMED_STRUCT) { x = raw size_of_struct(t, @r); }
+        else if (r.code == TYPE_FUNCTION && r.numbers.count >= 2i64) { // whether more arguments may follow, the result, the parameters
+            first = t.params.count;
+            drop list_push(@t.params, r.numbers.count - 2i64);
+            drop list_push(@t.params, n);
+            for (int64:i in 2i64...r.numbers.count) { drop list_push(@t.params, r.numbers[i]); }
+        }
+        drop list_push(@t.sizes, x);
+        drop list_push(@t.first, first);
+    }
+    t.good = !bits.broken;
+    pass NIL;
+};
+
+// The attributes that count: a structure that's passed by value, and the place for the result, which the caller doesn't count.
+func:read_groups = NIL(Bits->:bits, BlockAt:p, Types->:t) never fails {
+    if (p.at < 0i64) { pass NIL; }
+    Forms:forms = raw no_forms();
+    Record:r = raw new_record();
+    Block:inner = Block{ id: 0i64, width: 0i64, behind: 0i64 };
+    bits.at = p.at;
+    while (true) unbounded { // each step takes some bits, and at the end there's TheEnd
+        Step:step = raw next_step(bits, p.width, @forms, @r, @inner);
+        if (step == Step.TheEnd) { break; }
+        if (step == Step.Block) { drop skip_block(bits, inner); continue; }
+        int64:i = 2i64; // behind the group and the parameter
+        while (i + 1i64 < r.numbers.count) unbounded { // `i` goes up
+            int64:form = r.numbers[i];
+            int64:key = r.numbers[i + 1i64];
+            i = i + 2i64;
+            if (form == 3i64 || form == 4i64) { // texts, which end in a 0: one, or two
+                if (key == 0i64) { break; }
+                int64:zeros = form - 2i64;
+                while (i < r.numbers.count && zeros > 0i64) decreases r.numbers.count - i { if (r.numbers[i] == 0i64) { zeros = zeros - 1i64; } i = i + 1i64; }
+                continue;
+            }
+            if (form > 6i64) { break; } // unknown, and so is its length
+            int64:value = 0i64;
+            if ((form == 1i64 || form == 6i64) && i < r.numbers.count) { value = r.numbers[i]; i = i + 1i64; }
+            if (key != ATTRIBUTE_RESULT && key != ATTRIBUTE_BY_VALUE && key != ATTRIBUTE_IN_ALLOCA && key != ATTRIBUTE_PREALLOCATED) { continue; }
+            drop list_push(@t.sets, r.numbers[0i64]);
+            drop list_push(@t.sets, r.numbers[1i64]);
+            drop list_push(@t.sets, is (key == ATTRIBUTE_RESULT) : 0i64 - 1i64 : value);
+        }
+    }
+    pass NIL;
+};
+
+func:read_lists = NIL(Bits->:bits, BlockAt:p, Types->:t) never fails {
+    if (p.at < 0i64) { pass NIL; }
+    Forms:forms = raw no_forms();
+    Record:r = raw new_record();
+    Block:inner = Block{ id: 0i64, width: 0i64, behind: 0i64 };
+    bits.at = p.at;
+    while (true) unbounded { // each step takes some bits, and at the end there's TheEnd
+        Step:step = raw next_step(bits, p.width, @forms, @r, @inner);
+        if (step == Step.TheEnd) { break; }
+        if (step == Step.Block) { drop skip_block(bits, inner); continue; }
+        drop list_push(@t.list_at, t.lists.count);
+        drop list_push(@t.lists, r.numbers.count);
+        for (int64:i in 0i64...r.numbers.count) { drop list_push(@t.lists, r.numbers[i]); }
+    }
+    pass NIL;
+};
+
+// Reads the blocks, once.
+pub func:read_types_of = NIL(Bits->:bits, BlockAt:groups, BlockAt:lists, BlockAt:types, Types->:t, bool:wide, bool:for_windows) never fails {
+    if (t.read) { pass NIL; }
+    t.read = true;
+    drop read_groups(bits, groups, t);
+    drop read_lists(bits, lists, t);
+    pass raw read_types(bits, types, t, wide, for_windows);
+};
+
+// What the attributes in list `list`, counted from 1, say of parameter `k`, counted from 1: the type that's passed by value, -1 for the place of the
+// result, or -2 for nothing.
+func:attribute_of = int64(Types->:t, int64:list, int64:k) never fails {
+    if (list < 1i64 || list > t.list_at.count) { pass 0i64 - 2i64; }
+    int64:at = t.list_at[list - 1i64];
+    t.work = t.work + (t.lists[at] * (t.sets.count / 3i64));
+    if (t.work > MOST_WORK) { t.good = false; pass 0i64 - 2i64; }
+    for (int64:i in 0i64...t.lists[at]) {
+        for (int64:x in 0i64...(t.sets.count / 3i64)) {
+            if (t.sets[3i64 * x] == t.lists[at + 1i64 + i] && t.sets[(3i64 * x) + 1i64] == k) { pass t.sets[(3i64 * x) + 2i64]; }
+        }
+    }
+    pass 0i64 - 2i64;
+};
+
+// The bytes that the arguments of a function of type `id` take, each filled up to the size of a pointer. -1 if more may follow, and -2 if that can't
+// be known.
+pub func:bytes_of_arguments = int64(Types->:t, int64:id, int64:list, bool:wide) never fails {
+    if (!t.good || id < 0i64 || id >= t.first.count || t.first[id] < 0i64) { pass 0i64 - 2i64; }
+    int64:pointer = is (wide) : 8i64 : 4i64;
+    int64:at = t.first[id];
+    int64:count = t.params[at];
+    t.work = t.work + count;
+    if (t.work > MOST_WORK) { t.good = false; }
+    int64:sum = 0i64;
+    int64:counted = 0i64;
+    for (int64:k in 0i64...count) {
+        if (!t.good) { pass 0i64 - 2i64; }
+        int64:by_value = raw attribute_of(t, list, k + 1i64);
+        if (by_value == 0i64 - 1i64) { continue; }
+        Size:x = raw size_by_id(t, is (by_value >= 0i64) : by_value : t.params[at + 2i64 + k]);
+        if (x.bytes < 0i64 || sum > MOST_BYTES) { pass 0i64 - 2i64; }
+        sum = sum + raw up_to(x.bytes, pointer);
+        counted = counted + 1i64;
+    }
+    pass is (t.params[at + 1i64] != 0i64 && counted > 0i64) : 0i64 - 1i64 : sum;
+};

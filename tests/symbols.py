@@ -8,7 +8,8 @@ makes N random objects of each format, 1,000 if it isn't said. The reference too
 the objects, else llvm-ar. tests/ar_audit.py reads its index, and tests/drive/symbols.npk has to find the same names in each member,
 in the same order.
 
-LLVM's code may have assembly in it, as text. As many random ones are compared with what llvm-nm finds, in any order, since that's LLVM's own affair.
+LLVM's code may have assembly in it, as text, and functions whose names say how they're called. Random ones are compared with what llvm-nm finds, in any
+order, since that's LLVM's own affair.
 """
 import argparse
 import concurrent.futures
@@ -184,21 +185,22 @@ def compare(folder, driver, what, tool, names):
 
 
 def compare_assembly(folder, driver, count):
-    """How many texts the assembler takes, and lines about those in which npkar finds other names."""
+    """How many texts the assembler takes, and lines about those in which npkar finds other names. A tenth more has functions that are called in odd ways."""
     dice, texts = random.Random(2027), {}
     for i in range(count):
         target = dice.choice(list(assembly_texts.TARGETS))
-        texts[f"assembly{i}.o"] = target, assembly_texts.random_text(dice, target)
+        texts[f"assembly{i}.o"] = assembly_texts.module_with(target, assembly_texts.random_text(dice, target))
+    for i in range(count // 10):
+        texts[f"functions{i}.o"] = assembly_texts.module_of_functions(dice, 25)
 
     def names_in(name):  # one at a time, since llvm-nm may end at the first text with a mistake in it
-        module = assembly_texts.module_with(*texts[name]).encode()
-        subprocess.run([LLVM / "llvm-as", "-o", name], cwd=folder, input=module, check=True)
+        subprocess.run([LLVM / "llvm-as", "-o", name], cwd=folder, input=texts[name].encode(), check=True)
         r = subprocess.run([LLVM / "llvm-nm", "--defined-only", "--extern-only", "--format=posix", name], cwd=folder, capture_output=True, text=True)
         return None if "error: " in r.stderr else sorted(line.rsplit(" ", 3)[0] for line in r.stdout.splitlines())
     with concurrent.futures.ThreadPoolExecutor(max(2, min(8, os.cpu_count() or 2))) as pool:
         want = {name: found for name, found in zip(texts, pool.map(names_in, texts)) if found is not None}
     got = found_by_npkar(folder, driver, list(want), False)
-    return len(want), [f"assembly: {texts[name]}: npkar finds {sorted(got[name])}, and llvm-nm {want[name]}" for name in want if sorted(got[name]) != want[name]]
+    return len(want), [f"assembly: {texts[name]}: npkar finds {sorted(set(got[name]) - set(want[name]))}, and llvm-nm {sorted(set(want[name]) - set(got[name]))}" for name in want if sorted(got[name]) != want[name]]
 
 
 def main():
@@ -227,7 +229,7 @@ def main():
     read, other = compare_assembly(folder, driver, a.random)
     wrong += other
     if read < a.random / 3:
-        wrong.append(f"assembly: only {read} of {a.random} texts are any use")
+        wrong.append(f"assembly: only {read} of {a.random} modules are any use")
     if a.keep:
         print(f"kept {folder}")
     else:
@@ -236,7 +238,7 @@ def main():
     for line in wrong:  # some of each group
         shown.setdefault(line.split(":")[0], []).append(line)
     print("\n".join(line[:900] for lines in shown.values() for line in lines[:3]))
-    print(f"{count} objects of {len(made)} groups and {4 * a.random} random ones among them, and {read} texts of assembly: npkar finds other names than the reference in {len(wrong)}")
+    print(f"{count} objects of {len(made)} groups and {4 * a.random} random ones among them, and {read} random modules: npkar finds other names than the reference in {len(wrong)}")
     return 1 if wrong else 0
 
 

@@ -369,6 +369,16 @@ FAULTS = [
     ("stopping", "edit/turns.npk", "{ pauses = 0i64; }", "{ }"),
     ("stopping", "edit/turns.npk", "    s.exit_code = code;\n", ""),
     ("stopping", "emit/commit.npk", " || a.fault == ENOSYS || a.fault == EINVAL) {", ") {"),
+    ("cases", "objects/bitcode.npk", "bool:shows = r.numbers[3i64] == CALL_VECTOR || ", "bool:shows = "),
+    ("symbols", "objects/bitcode.npk", "x.call != 0i64 && !(m.for_windows && b[at] == 63u8)", "x.call != 0i64"),
+    ("symbols", "objects/bitcode.npk", " && (r.numbers[3i64] == CALL_STD || r.numbers[3i64] == CALL_FAST)", " && r.numbers[3i64] == CALL_STD"),
+    ("symbols", "objects/arguments.npk", "if (by_value == 0i64 - 1i64) { continue; }", ""),
+    ("symbols", "objects/arguments.npk", "is (by_value >= 0i64) : by_value : t.params[at + 2i64 + k]", "t.params[at + 2i64 + k]"),
+    ("symbols", "objects/arguments.npk", "if (!packed) { at = raw up_to(at, x.align);", "if (true) { at = raw up_to(at, x.align);"),
+    ("symbols", "objects/arguments.npk", "is (wide || for_windows) : raw size_of(16i64, 16i64) : raw size_of(12i64, 4i64)", "raw size_of(16i64, 16i64)"),
+    ("symbols", "objects/arguments.npk", "if (align == 8i64 && !wide && !for_windows) { align = 4i64; }", ""),
+    ("symbols", "objects/arguments.npk", "(t.params[at + 1i64] != 0i64 && counted > 0i64) : 0i64 - 1i64 : sum", "(false) : 0i64 - 1i64 : sum"),
+    ("symbols", "objects/arguments.npk", "int64:zeros = form - 2i64;", "int64:zeros = 1i64;"),
 ]
 
 
