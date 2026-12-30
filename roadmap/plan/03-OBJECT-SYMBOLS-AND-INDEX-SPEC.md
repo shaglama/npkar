@@ -61,7 +61,9 @@ A file may have several modules (`-fsplit-lto-unit`); all count, in their order.
 
 32 and 64 bits, both byte orders. Of the load commands, `LC_SYMTAB` (2) says where the symbols and their names are.
 
-**In the index**: a symbol whose type has `N_EXT` (`01`), no bit of `N_STAB` (`E0`), and isn't undefined (`N_TYPE`, `0E`, is 0) unless it has a value, when it's common. Those with `N_PEXT` (`10`) are in it too (`case:objects_of_macos_get_their_own_kind`).
+**In the index**: a symbol whose type has `N_EXT` (`01`), no bit of `N_STAB` (`E0`), and isn't undefined (`N_TYPE`, `0E`, is 0) unless it has a value, when it's common. Those with `N_PEXT` (`10`) are in it too (`case:objects_of_macos_get_their_own_kind`, `case:index_of_macos_objects_among_others`).
+
+The load commands have to lie within the size that the header gives them, each with at least 8 bytes, and both tables within the object. A command behind `LC_SYMTAB` isn't read.
 
 A file for several processors (`CA FE BA BE`) isn't an object; `llvm-ar` gives it no index either.
 

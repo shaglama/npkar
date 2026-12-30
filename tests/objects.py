@@ -19,7 +19,7 @@ def elf(*symbols, bits=64, order="<", machine=EM_X86_64, extra=b"", table=True, 
     rows = [(*r, *(GLOBAL, 1, DEFAULT, 0)[len(r) - 1:]) for r in rows]
     rows.sort(key=lambda r: r[1] != LOCAL)
     wide = bits == 64
-    strtab, entries = b"\0", [bytes(24 if wide else 16)]
+    strtab, entries = bytearray(b"\0"), [bytes(24 if wide else 16)]
     for name, binding, section, visibility, sort in rows:
         at, info = len(strtab), binding << 4 | sort
         strtab += name.encode() + b"\0"
@@ -59,7 +59,7 @@ def coff(*symbols, machine=0x8664, big=False):
     `records` that say more about it stand behind it. `big` is the form for many sections (/bigobj)."""
     rows = [(s,) if isinstance(s, str) else s for s in symbols]
     rows = [(*r, *(2, 1, 0, 0)[len(r) - 1:]) for r in rows]
-    strings, table = b"", b""
+    strings, table = bytearray(), bytearray()
     for name, storage, section, value, records in rows:
         name = name.encode()
         short = name.ljust(8, b"\0") if len(name) <= 8 else struct.pack("<II", 0, 4 + len(strings))
@@ -82,24 +82,24 @@ def coff_import(name, library="some.dll", data=False, machine=0x8664, kind=1):
     return struct.pack("<HHHHIIHH", 0, 0xFFFF, 0, machine, 0, len(texts), 0, (1 if data else 0) | kind << 2) + texts
 
 
-def macho(*symbols, bits=64):
+def macho(*symbols, bits=64, order="<"):
     """An object of macOS. A symbol: (name, type=0x0f, section=1, value=0). 0x0f is external and in a
     section, 0x01 external and undefined (with a value, common), 0x0e local, 0x1f private external."""
     rows = [(s,) if isinstance(s, str) else s for s in symbols]
     rows = [(*r, *(0x0F, 1, 0)[len(r) - 1:]) for r in rows]
     wide = bits == 64
-    strings, table = b"\0", b""
+    strings, table = bytearray(b"\0"), bytearray()
     for name, kind, section, value in rows:
-        table += struct.pack("<IBBHQ" if wide else "<IBBHI", len(strings), kind, section, 0, value)
+        table += struct.pack(order + ("IBBHQ" if wide else "IBBHI"), len(strings), kind, section, 0, value)
         strings += name.encode() + b"\0"
     text = b"\xc3" + bytes(7)
     segment, sect = (72, 80) if wide else (56, 68)
     start = (32 if wide else 28) + segment + sect + 24
-    head = struct.pack("<IIIIIII", 0xFEEDFACF if wide else 0xFEEDFACE, 0x01000007 if wide else 7, 3, 1, 2, segment + sect + 24, 0)
+    head = struct.pack(order + "IIIIIII", 0xFEEDFACF if wide else 0xFEEDFACE, 0x01000007 if wide else 7, 3, 1, 2, segment + sect + 24, 0)
     head += bytes(4) if wide else b""
-    head += struct.pack("<II16s" + ("QQQQ" if wide else "IIII") + "IIII", 0x19 if wide else 1, segment + sect, b"",
+    head += struct.pack(order + "II16s" + ("QQQQ" if wide else "IIII") + "IIII", 0x19 if wide else 1, segment + sect, b"",
                         0, len(text), start, len(text), 7, 7, 1, 0)
-    head += struct.pack("<16s16s" + ("QQ" if wide else "II") + "IIIIIII" + ("I" if wide else ""), b"__text", b"__TEXT",
+    head += struct.pack(order + "16s16s" + ("QQ" if wide else "II") + "IIIIIII" + ("I" if wide else ""), b"__text", b"__TEXT",
                         0, len(text), start, 0, 0, 0, 0x80000000, 0, 0, *([0] if wide else []))
-    head += struct.pack("<IIIIII", 2, 24, start + len(text), len(rows), start + len(text) + len(table), len(strings))
+    head += struct.pack(order + "IIIIII", 2, 24, start + len(text), len(rows), start + len(text) + len(table), len(strings))
     return head + text + table + strings

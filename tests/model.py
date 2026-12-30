@@ -65,7 +65,7 @@ def gnu(members, index=True, thin=False, date=0, wide=False):
     length = size * (1 + len(symbols)) + len(texts)
     length += length % 2
     at = 8 + len(front) + (60 + length if index and has_index(members) else 0)
-    places, bodies = [], b""
+    places, bodies = [], bytearray()
     for m, name in zip(members, fields):
         places.append(at + len(bodies))
         bodies += header(name, len(m.data), m.date, m.uid, m.gid, m.mode) + (b"" if thin else padded(m.data))
@@ -89,7 +89,7 @@ def bsd(members, index=True, darwin=False, date=0, wide=False):
         if usual:
             front = 60 + size * (1 + len(symbols)) + len(texts)
             front += front % 2
-    places, bodies = [], b""
+    places, bodies = [], bytearray()
     for m in members:
         at = 8 + front + len(bodies)
         places.append(at)
@@ -129,7 +129,7 @@ def coff(members):
     first = even(4 + 4 * len(symbols) + len(texts))
     second = even(8 + 4 * len(members) + 2 * len(symbols) + len(texts))
     at = 8 + 60 + first + 60 + second + len(long)
-    places, bodies = [], b""
+    places, bodies = [], bytearray()
     for m, name in zip(members, fields):
         places.append(at + len(bodies))
         bodies += header(name, len(m.data), m.date, m.uid, m.gid, m.mode) + padded(m.data)

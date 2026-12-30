@@ -211,6 +211,14 @@ def index_of_an_import_library(t):
               Member("d.obj", objects.coff_import("data", data=True), ["__imp_data"])])
 
 
+@case(differs={"gnu": "doesn't know such objects"})
+def index_of_macos_objects_among_others(t):
+    """In an archive of the usual kind, objects of macOS count like any others."""
+    one = objects.macho("_defined", ("_common", 1, 0, 8), ("_undefined", 1, 0), ("_local", 0x0E), ("_private", 0x1F), ("_debug", 0x2F))
+    holds(t, [Member("o.o", objects.elf("foo"), ["foo"]), Member("m.o", one, ["_defined", "_common", "_private"]),
+              Member("old.o", objects.macho("_old", bits=32), ["_old"])])
+
+
 @case(differs={"gnu": "takes it for an object without symbols, and its plugin complains on standard output", "llvm": "refuses it"})
 def broken_object_is_just_a_file(t):
     """What begins like an object but isn't one goes into the archive like any file."""

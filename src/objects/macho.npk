@@ -1,0 +1,90 @@
+// The names that an object of macOS offers to a linker (plan doc 03 §6, WP-13): Mach-O with 32 or 64
+// bits, of either byte order.
+
+mod:macho;
+
+use "../contracts/handles.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/source.npk".*;
+use "./elf.npk".*;
+
+pub func:begins_macho = bool(uint8[]:b, int64:at, int64:len) never fails {
+    if (len < MACHO_HEADER32) { pass false; }
+    int64:magic = raw u32_at(b, at, false);
+    pass magic == MH_MAGIC || magic == MH_CIGAM || magic == MH_MAGIC_64 || magic == MH_CIGAM_64;
+};
+
+// Whether a symbol is something for others: external, not for the debugger, and defined, or without a section but with a
+// size, which makes it a common one.
+func:is_offered = bool(int64:type, int64:value) never fails {
+    if ((type & N_EXT) == 0i64 || (type & N_STAB) != 0i64) { pass false; }
+    pass (type & N_TYPE) != 0i64 || value != 0i64;
+};
+
+// Reads what LC_SYMTAB at `at` of the object says.
+func:read_table = bool(Session->:s, SourceId:src, int64:base, int64:len, int64:at, bool:wide, bool:big) never fails {
+    Loaded:l = raw src_load(s, src, base + at, SYMTAB_COMMAND);
+    if (l.fault != 0i64) { pass false; }
+    uint8[]:b = raw src_window(s);
+    int64:table = raw u32_at(b, l.at + 8i64, big);
+    int64:count = raw u32_at(b, l.at + 12i64, big);
+    int64:names = raw u32_at(b, l.at + 16i64, big);
+    int64:names_len = raw u32_at(b, l.at + 20i64, big);
+    int64:row = is (wide) : NLIST64 : NLIST32;
+    if (!(raw fits(table, count, row, len)) || !(raw fits(names, names_len, 1i64, len))) { pass false; }
+
+    // First where the names are, and then the names: both tables go through one window.
+    List<int64>:wanted = raw list_init::<int64>(64i64);
+    l = raw src_load(s, src, base + table, count * row);
+    if (l.fault != 0i64) { pass false; }
+    b = raw src_window(s);
+    for (int64:i in 0i64...count) {
+        int64:from = l.at + (i * row);
+        int64:value = is (wide) : raw u64_at(b, from + 8i64, big) : raw u32_at(b, from + 8i64, big);
+        if (!(raw is_offered(raw u8_at(b, from + 4i64), value))) { continue; }
+        int64:name = raw u32_at(b, from, big);
+        if (name >= names_len) { pass false; }
+        drop list_push(@wanted, name);
+    }
+    if (wanted.count == 0i64) { pass true; }
+    l = raw src_load(s, src, base + names, names_len);
+    if (l.fault != 0i64) { pass false; }
+    b = raw src_window(s);
+    for (int64:i in 0i64...wanted.count) {
+        int64:from = l.at + wanted[i];
+        drop list_push(@s.symbols, raw name_add_bytes(s, b, from, (raw zero_from(b, from, l.at + names_len)) - from));
+    }
+    pass true;
+};
+
+pub func:macho_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
+    Loaded:l = raw src_load(s, src, base, MACHO_HEADER32);
+    if (l.fault != 0i64) { pass false; }
+    uint8[]:b = raw src_window(s);
+    int64:magic = raw u32_at(b, l.at, false);
+    bool:wide = magic == MH_MAGIC_64 || magic == MH_CIGAM_64;
+    bool:big = magic == MH_CIGAM || magic == MH_CIGAM_64;
+    int64:commands = raw u32_at(b, l.at + 16i64, big);
+    int64:size = raw u32_at(b, l.at + 20i64, big);
+    int64:at = is (wide) : MACHO_HEADER64 : MACHO_HEADER32;
+    if (!(raw fits(at, size, 1i64, len))) { pass false; }
+    int64:until = at + size;
+    for (int64:i in 0i64...commands) {
+        if (until - at < 8i64) { pass false; }
+        l = raw src_load(s, src, base + at, 8i64);
+        if (l.fault != 0i64) { pass false; }
+        b = raw src_window(s);
+        int64:command = raw u32_at(b, l.at, big);
+        int64:len_here = raw u32_at(b, l.at + 4i64, big);
+        if (len_here < 8i64 || len_here > until - at) { pass false; }
+        if (command == LC_SYMTAB) {
+            if (len_here < SYMTAB_COMMAND) { pass false; }
+            pass raw read_table(s, src, base, len, at, wide, big);
+        }
+        at = at + len_here;
+    }
+    pass true; // an object without symbols
+};
