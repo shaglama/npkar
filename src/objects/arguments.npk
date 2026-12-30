@@ -141,13 +141,7 @@ func:read_groups = NIL(Bits->:bits, BlockAt:p, Types->:t) never fails {
             int64:form = r.numbers[i];
             int64:key = r.numbers[i + 1i64];
             i = i + 2i64;
-            if (form == 3i64 || form == 4i64) { // texts, which end in a 0: one, or two
-                if (key == 0i64) { break; }
-                int64:zeros = form - 2i64;
-                while (i < r.numbers.count && zeros > 0i64) decreases r.numbers.count - i { if (r.numbers[i] == 0i64) { zeros = zeros - 1i64; } i = i + 1i64; }
-                continue;
-            }
-            if (form > 6i64) { break; } // unknown, and so is its length
+            if (form == 3i64 || form == 4i64 || form > 6i64) { break; } // texts, which stand behind all others, or unknown, and then so is its length
             int64:value = 0i64;
             if ((form == 1i64 || form == 6i64) && i < r.numbers.count) { value = r.numbers[i]; i = i + 1i64; }
             if (key != ATTRIBUTE_RESULT && key != ATTRIBUTE_BY_VALUE && key != ATTRIBUTE_IN_ALLOCA && key != ATTRIBUTE_PREALLOCATED) { continue; }

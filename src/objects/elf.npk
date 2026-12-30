@@ -211,6 +211,20 @@ func:find_sections = WithSymbols(Session->:s, Elf->:e) never fails {
     pass f;
 };
 
+// Puts those names of the object's own table behind s.symbols that aren't in GCC's lists.
+func:offer_others = NIL(Session->:s, Elf->:e, Section:table, GccNames->:g) never fails {
+    int64:kept = s.symbols.count;
+    if (!(raw read_table(s, e, table))) { pass NIL; }
+    for (int64:i in kept...s.symbols.count) {
+        NameId:name = s.symbols[i];
+        if ((raw same_text(raw name_text(s, name), "__gnu_lto_slim")) || raw is_known_to_gcc(s, g, name)) { continue; }
+        s.symbols[kept] = name;
+        kept = kept + 1i64;
+    }
+    while (s.symbols.count > kept) decreases s.symbols.count - kept { discard(raw list_pop(@s.symbols)); }
+    pass NIL;
+};
+
 // Whether the `len` bytes at `base` of an open source are such an object. If so, its names are put
 // behind s.symbols. If there's code of a compiler for its link-time optimization, that has the names that count.
 //
@@ -222,12 +236,16 @@ pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) ne
     if (e.count == 0i64) { pass true; }
     WithSymbols:f = raw find_sections(s, @e);
     if (f.gcc.count > 0i64) {
-        GccNames:g = raw gcc_names(f.gcc.count + f.more_of_gcc);
+        GccNames:g = raw gcc_names(f.gcc.count + f.more_of_gcc + (is (f.llvm.type != 0i64) : 1i64 : 0i64));
+        int64:read = 0i64;
         for (int64:i in 0i64...f.gcc.count) {
-            if (!(raw is_inside(@e, f.gcc[i])) || !(raw read_gcc_list(s, @g, src, base + f.gcc[i].at, f.gcc[i].len))) { pass false; }
+            read = read + f.gcc[i].len;
+            if (!(raw is_inside(@e, f.gcc[i])) || read > len || !(raw read_gcc_list(s, @g, src, base + f.gcc[i].at, f.gcc[i].len))) { pass false; }
         }
         drop offer_gcc_names(s, @g);
         if (f.plain.type != 0i64 && raw is_inside(@e, f.plain)) { discard(raw elf_table_symbols(s, src, base + f.plain.at, f.plain.len)); }
+        // LLVM's code beside GCC's is that of another object, and has no section of its own for its names
+        if (f.plain.type == 0i64 && f.llvm.type != 0i64) { drop offer_others(s, @e, f.table, @g); }
         pass true;
     }
     int64:before = s.symbols.count;

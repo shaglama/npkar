@@ -342,19 +342,21 @@ def index_of_joined_objects_with_gccs_code(t):
     t.is_archive("x.a", model.gnu([Member("joined.o", t.bytes("joined.o"), ["one", "both", "two", "both"]), Member("all_lto.o", t.bytes("all_lto.o"), ["one", "both", "two"])]))
 
 
-@case(differs={"gnu": "leaves out what the second object defines, or all names"})
+@case(differs={"gnu": "leaves out what the second object defines, or all names", "llvm": "takes the symbols that the machine code has"})
 def index_of_joined_objects_with_llvms_code(t):
-    """In an object that `ld -r` has made of several, LLVM's code is that of a part only, or can't be read. So its own table counts, which has all names."""
+    """In an object that `ld -r` has made of several, LLVM's code is that of a part only, or can't be read. So its own table counts, which has all names. If there's GCC's code too, its names come first, and then those that it doesn't have."""
     clang = str(LLVM_BIN / "clang")
     for name in ("one", "two"):
         t.file(f"{name}.c", f"int {name}(void) {{ return 1; }}")
         t.command([clang, "-c", "-flto", "-ffat-lto-objects", f"{name}.c", "-o", f"{name}_lto.o"])
         t.command([clang, "-c", f"{name}.c", "-o", f"{name}.o"])
     members = []
-    for name, *parts in (("joined.o", "one_lto.o", "two.o"), ("all_lto.o", "one_lto.o", "two_lto.o")):
+    t.file("three.c", "int three(void) { return 1; }")
+    t.command(["gcc", "-c", "-flto", "three.c", "-o", "three_gcc.o"])
+    for name, parts, want in (("joined.o", ["one_lto.o", "two.o"], ["two", "one"]), ("all_lto.o", ["one_lto.o", "two_lto.o"], ["two", "one"]), ("gcc_too.o", ["one_lto.o", "three_gcc.o"], ["three", "one"])):
         t.command(["ld", "-r", *parts, "-o", name])
-        members.append(Member(name, t.bytes(name), ["two", "one"]))
-    t.good("rc", "x.a", "joined.o", "all_lto.o")
+        members.append(Member(name, t.bytes(name), want))
+    t.good("rc", "x.a", "joined.o", "all_lto.o", "gcc_too.o")
     t.is_archive("x.a", model.gnu(members))
 
 
@@ -378,6 +380,8 @@ def index_of_assembly_for_other_processors(t):
         "armv7-linux-gnueabihf": (".globl a; a: mov r0, #1; .globl b; b: bx lr @ c:\n.globl c, d\n# c: ; c:\nd: # c: ; c:", "abcd"),
         "arm64-apple-macosx": (".globl a %% a: mov w0, #1 %% .globl b %% b: ret ; c:\n.globl c", "ab"),
         "sparcv9-linux-gnu": (".globl a, b; a: nop ! b:\n.globl c; c:", "ac"),
+        "mips-linux-gnu": (".globl a, b, c; .ent a; a: nop; .end a; .set c, 1; b: li $4, 1 # c:", "ab"),
+        "arm64-apple-none-elf": (".globl a; a: mov w0, #1; .globl b; b: ret // c:\n.globl c", "ab"),
     }
     for system, (text, want) in texts.items():
         t.file("code.c", f"asm({json.dumps(text)});")

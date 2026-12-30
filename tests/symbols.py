@@ -185,18 +185,18 @@ def compare(folder, driver, what, tool, names):
 
 
 def compare_assembly(folder, driver, count):
-    """How many texts the assembler takes, and lines about those in which npkar finds other names. A tenth more has functions that are called in odd ways."""
+    """How many texts the assembler takes, and lines about those in which npkar finds other names. A quarter more has functions that are called in odd ways."""
     dice, texts = random.Random(2027), {}
     for i in range(count):
         target = dice.choice(list(assembly_texts.TARGETS))
         texts[f"assembly{i}.o"] = assembly_texts.module_with(target, assembly_texts.random_text(dice, target))
-    for i in range(count // 10):
+    for i in range(count // 4):
         texts[f"functions{i}.o"] = assembly_texts.module_of_functions(dice, 25)
 
     def names_in(name):  # one at a time, since llvm-nm may end at the first text with a mistake in it
         subprocess.run([LLVM / "llvm-as", "-o", name], cwd=folder, input=texts[name].encode(), check=True)
         r = subprocess.run([LLVM / "llvm-nm", "--defined-only", "--extern-only", "--format=posix", name], cwd=folder, capture_output=True, text=True)
-        return None if "error: " in r.stderr else sorted(line.rsplit(" ", 3)[0] for line in r.stdout.splitlines())
+        return None if r.returncode or "error: " in r.stderr else sorted(line.rsplit(" ", 3)[0] for line in r.stdout.splitlines())
     with concurrent.futures.ThreadPoolExecutor(max(2, min(8, os.cpu_count() or 2))) as pool:
         want = {name: found for name, found in zip(texts, pool.map(names_in, texts)) if found is not None}
     got = found_by_npkar(folder, driver, list(want), False)

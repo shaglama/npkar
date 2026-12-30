@@ -40,6 +40,8 @@ struct:Module = {
     bool:underscore;     // the machine has one in front of every name of C
     bool:for_x86_windows;
     bool:for_windows;    // on any processor
+    bool:for_apple;      // macOS and its sisters
+    bool:has_layout;     // it says how names are written
     NameId:triple;       // or NO_NAME
     BlockAt:types;
     BlockAt:attributes;
@@ -79,9 +81,11 @@ func:note = NIL(List<Named>->:list, Record->:r, bool:is_there, int64:place) neve
 func:read_layout = NIL(Module->:m, Record->:r) never fails {
     for (int64:i in 0i64...(is (r.numbers.count > 2i64) : r.numbers.count - 2i64 : 0i64)) {
         if (r.numbers[i] != 109i64 || r.numbers[i + 1i64] != 58i64 || (i > 0i64 && r.numbers[i - 1i64] != 45i64)) { continue; }
+        m.has_layout = true;
+        m.for_apple = r.numbers[i + 2i64] == 111i64;
         m.for_x86_windows = r.numbers[i + 2i64] == 120i64;
         m.for_windows = m.for_x86_windows || r.numbers[i + 2i64] == 119i64;
-        m.underscore = m.for_x86_windows || r.numbers[i + 2i64] == 111i64;
+        m.underscore = m.for_x86_windows || m.for_apple;
     }
     pass NIL;
 };
@@ -111,7 +115,7 @@ func:name_by_call = NameId(Session->:s, Named:x, string:name) never fails {
 func:read_module = bool(Session->:s, Bits->:bits, Block:block, Record->:r, Noted->:n) never fails {
     Module:m = Module{
         functions: n.functions.count, variables: n.variables.count, aliases: n.aliases.count, ifuncs: n.ifuncs.count, texts: n.texts.count,
-        underscore: false, for_x86_windows: false, for_windows: false, triple: NO_NAME, types: raw no_block(), attributes: raw no_block(), groups: raw no_block()
+        underscore: false, for_x86_windows: false, for_windows: false, for_apple: false, has_layout: false, triple: NO_NAME, types: raw no_block(), attributes: raw no_block(), groups: raw no_block()
     };
     Types:types = raw no_types();
     Forms:forms = raw no_forms();
@@ -206,7 +210,9 @@ func:name_all = bool(Session->:s, NameId:path, Noted->:n, Record->:table, uint8[
         if (!(raw name_these(s, m, @n.variables, m.variables, is (last) : n.variables.count : next.variables, table, b))) { pass false; }
         if (!(raw name_these(s, m, @n.aliases, m.aliases, is (last) : n.aliases.count : next.aliases, table, b))) { pass false; }
         if (!(raw name_these(s, m, @n.ifuncs, m.ifuncs, is (last) : n.ifuncs.count : next.ifuncs, table, b))) { pass false; }
-        Dialect:d = raw dialect_of(raw name_text(s, m.triple));
+        string:triple = raw name_text(s, m.triple);
+        bool:by_maker = !m.has_layout && (raw same_text(raw part_of_triple(triple, 1i64), "apple")) && !(raw same_text(raw part_of_triple(triple, 3i64), "elf"));
+        Dialect:d = raw dialect_of(triple, m.for_apple || by_maker);
         for (int64:k in m.texts...(is (last) : n.texts.count : next.texts)) {
             if (raw assembly_symbols(s, n.texts[k], first, d)) { drop say(s, OBJ_ASSEMBLY, path, ""); }
         }

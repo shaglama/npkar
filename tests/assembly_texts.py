@@ -9,6 +9,8 @@ assemblers take different characters for a comment and for the end of a statemen
 TARGETS = {
     "x86_64-linux-gnu": ("mov $1, %eax", "#", ";"), "x86_64-pc-windows-msvc": ("mov $1, %eax", "#", ";"), "riscv64-linux-gnu": ("li a0, 1", "#", ";"),
     "aarch64-linux-gnu": ("mov w0, #1", "//", ";"), "arm64-apple-macosx": ("mov w0, #1", ";", "%%"), "armv7-linux-gnueabihf": ("mov r0, #1", "@", ";"),
+    "arm64-apple-none-elf": ("mov w0, #1", "//", ";"), "mips-linux-gnu": ("li $4, 1", "#", ";"), "sparcv9-linux-gnu": ("mov 1, %o0", "!", ";"),
+    "avr": ("ldi r16, 1", ";", "$"), "msp430-elf": ("mov #1, r4", ";", "{"), "hexagon-elf": ("{ r0 = #1 }", "//", ";"),
 }
 NAMES = ["a", "b", "c", "_d", "e.f", ".g", "h$i", "j1", '"k l"', '"m"', "K", '"n\\"o"']
 BEHIND_LABELS = ["", "", "nop", ".byte 1", "# x: y", "# x: SPLIT b: ", ".byte ';'", ".byte '\"'", ".byte '#'", '.ascii "x; y: \\" "', ".byte '\\''"]
@@ -30,7 +32,7 @@ def statement(dice, target):
     if kind < 0.8:
         return dice.choice([f".comm {name},4", f".symver {name}, " + dice.choice(["v@V1", "v@@V2", "v@@@V3", "w@V1"])])
     if kind < 0.85:
-        return dice.choice([".hidden ", ".protected ", ".local "]) + name
+        return dice.choice([".hidden ", ".protected ", ".local ", ".end "]) + name
     return dice.choice([instruction, ".byte 1, 2", ".text", ".data", ".long 5", "", ".end"] if kind < 0.95 else ["", "nop", "# c: SPLIT .globl b SPLIT b:"])
 
 

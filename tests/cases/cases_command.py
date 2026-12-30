@@ -350,3 +350,24 @@ def dependencies_given_twice(t):
     t.refused("rclx", "x.a", "-lbar", "a", about="l", code="CLI-005")
     t.refused("rcl", "-lbar", "-l", "-lfoo", "x.a", "a", about="l", code="CLI-005")
     true(not t.there("x.a"), "there should be no archive")
+
+
+@case(differs={"llvm": "takes the first word alone for the letters"})
+def letters_with_a_dash_among_them(t):
+    """Behind a dash among the letters, each one is an option of its own. If there's no operation in front of it, one of these may be it. A name in the place of the letters is an error, and nothing goes round for ever."""
+    t.files("a")
+    t.good("c-r", "x.a", "a")
+    t.names("x.a", "a")
+    t.says("O-t", "x.a", out="a 0x44\n")
+    t.says("--", "c", "-t", "x.a", out="a\n")
+    for words in (("c", "lib-foo.a", "a"), ("v", "lib-foo.a"), ("cv", "lib-foo.a", "a"), ("c-c",), ("c-c", "x.a", "a")):
+        t.refused(*words)
+    true(not t.there("lib-foo.a"), "there should be no archive")
+
+
+@case()
+def ranlib_without_archives(t):
+    """If only options stand on the command line of ranlib, there's nothing to do: a makefile may have an empty list of libraries. Without any word it's a mistake."""
+    for words in (("-D",), ("-U",), ("-t",), ("--",), ("--plugin", "x")):
+        t.ranlib(*words)
+    t.refused(ranlib=True, code="CLI-004")

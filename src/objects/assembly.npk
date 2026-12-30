@@ -22,6 +22,7 @@ struct:Known = {
     List<NameId>:full;   // and the one with a version
     bool:unclear;        // there's something that isn't carried out
     bool:at_end;         // behind .end
+    bool:set_is_option;  // as in Dialect
 };
 
 #[derive(Copy)]
@@ -55,7 +56,14 @@ func:word_at = Word(string:t, int64:at, int64:until) never fails {
 // What the assembler of a processor takes for the beginning of a comment, beside `//` and `/*`, and for the end of a statement, beside a newline.
 // 0 is none. `split` is `%` for `%%`.
 #[derive(Copy)]
-pub struct:Dialect = { uint8:comment; uint8:split; };
+pub struct:Dialect = {
+    uint8:comment;
+    uint8:split;
+    bool:braces;         // `{` and `}` stand around instructions that run together
+    bool:set_is_option;  // `.set` says how to assemble, and defines nothing
+};
+
+func:dialect = Dialect(uint8:comment, uint8:split) pure never fails { pass Dialect{ comment: comment, split: split, braces: false, set_is_option: false }; };
 
 // Part `n` of a triple, as in `aarch64-pc-windows-msvc19.33.0`: the processor, who made the machine, the system, and more about it.
 pub func:part_of_triple = string(string:triple, int64:n) never fails {
@@ -72,19 +80,21 @@ pub func:part_of_triple = string(string:triple, int64:n) never fails {
 
 func:begins_with = bool(string:t, string:front) never fails { pass raw same_text(raw text_part(t, 0i64, front.len), front); };
 
-// By the processor that a triple begins with, and who made the machine.
-pub func:dialect_of = Dialect(string:triple) never fails {
+// By the processor that a triple begins with, and whether the code is for macOS and its sisters.
+pub func:dialect_of = Dialect(string:triple, bool:for_apple) never fails {
     string:arch = raw part_of_triple(triple, 0i64);
     if ((raw begins_with(arch, "aarch64")) || raw begins_with(arch, "arm64")) {
-        pass is (raw same_text(raw part_of_triple(triple, 1i64), "apple")) : Dialect{ comment: 59u8, split: 37u8 } : Dialect{ comment: 0u8, split: 59u8 }; // `#` stands in front of numbers there
+        pass is (for_apple) : raw dialect(59u8, 37u8) : raw dialect(0u8, 59u8); // `#` stands in front of numbers there
     }
-    if ((raw begins_with(arch, "arm")) || raw begins_with(arch, "thumb")) { pass Dialect{ comment: 64u8, split: 59u8 }; }
-    if ((raw begins_with(arch, "sparc")) || raw same_text(arch, "lanai")) { pass Dialect{ comment: 33u8, split: 59u8 }; }
-    if (raw same_text(arch, "hexagon")) { pass Dialect{ comment: 0u8, split: 59u8 }; }
-    if (raw same_text(arch, "avr")) { pass Dialect{ comment: 59u8, split: 36u8 }; }
-    if (raw same_text(arch, "msp430")) { pass Dialect{ comment: 59u8, split: 123u8 }; }
-    if ((raw same_text(arch, "amdgcn")) || raw same_text(arch, "m68k")) { pass Dialect{ comment: 59u8, split: 0u8 }; }
-    pass Dialect{ comment: 35u8, split: 59u8 };
+    if ((raw begins_with(arch, "arm")) || raw begins_with(arch, "thumb")) { pass raw dialect(64u8, 59u8); }
+    if ((raw begins_with(arch, "sparc")) || raw same_text(arch, "lanai")) { pass raw dialect(33u8, 59u8); }
+    if (raw same_text(arch, "avr")) { pass raw dialect(59u8, 36u8); }
+    if (raw same_text(arch, "msp430")) { pass raw dialect(59u8, 123u8); }
+    if ((raw same_text(arch, "amdgcn")) || (raw same_text(arch, "r600")) || raw same_text(arch, "m68k")) { pass raw dialect(59u8, 0u8); }
+    Dialect:d = raw dialect(35u8, 59u8);
+    if (raw same_text(arch, "hexagon")) { d.comment = 0u8; d.braces = true; }
+    d.set_is_option = raw begins_with(arch, "mips");
+    pass d;
 };
 
 // Behind a text in quotes that begins at `at`. A backslash takes the next character along.
@@ -107,12 +117,12 @@ func:is_directive = bool(string:word, string:name) never fails {
     pass true;
 };
 
-// The word that a statement begins with.
+// The word that a statement begins with, or so much of it that no short word is taken for it.
 func:first_word = string(uint8[]:b, int64:from, int64:until) never fails {
     int64:at = from;
     while (at < until && (b[at] == 32u8 || b[at] == 9u8)) decreases until - at { at = at + 1i64; }
     int64:end_at = at;
-    while (end_at < until && raw is_letter(b[end_at])) decreases until - end_at { end_at = end_at + 1i64; }
+    while (end_at < until && end_at - at < 12i64 && raw is_letter(b[end_at])) decreases until - end_at { end_at = end_at + 1i64; }
     pass raw text_of(b, at, end_at - at);
 };
 
@@ -120,10 +130,8 @@ func:first_word = string(uint8[]:b, int64:from, int64:until) never fails {
 func:make_plain = NIL(uint8[]:b, int64:from, int64:until, Dialect:d) never fails {
     int64:i = from;
     int64:start = from;
+    int64:word = from;   // where the word at hand begins
     bool:is_new = true;  // nothing in this statement so far. There `#` begins a comment for all
-    bool:begins = true;  // nothing but labels, and there it does too, but only up to the end of the statement
-    bool:is_word = true; // nor anything that can't belong to a label
-    bool:is_note = false;
     while (i < until) unbounded { // each round takes a character at least
         uint8:c = b[i];
         uint8:next = is (i + 1i64 < until) : b[i + 1i64] : 0u8;
@@ -133,44 +141,36 @@ func:make_plain = NIL(uint8[]:b, int64:from, int64:until, Dialect:d) never fails
             while (i < until && i <= k) unbounded { b[i] = 32u8; i = i + 1i64; } // `i` goes up
             continue;
         }
-        bool:in_version = c == 64u8 && i > start && raw is_letter(b[i - 1i64]) && raw is_directive(raw first_word(b, start, i), ".symver"); // `name@V1`
-        if ((c == d.comment && c != 0u8 && !in_version) || (c == 35u8 && is_new) || (c == 47u8 && next == 47u8)) {
+        bool:in_word = i > start && raw is_letter(b[i - 1i64]);
+        if (!in_word) { word = i; }
+        bool:in_name = in_word && !(b[word] >= 48u8 && b[word] <= 57u8); // and not in a number
+        bool:is_comment = c == d.comment && c != 0u8;
+        if (is_comment && c == 64u8 && in_word) { is_comment = !(raw is_directive(raw first_word(b, start, i), ".symver")); } // `name@V1`
+        if (is_comment || (c == 35u8 && is_new) || (c == 47u8 && next == 47u8)) {
             while (i < until && b[i] != 10u8 && b[i] != 13u8) decreases until - i { b[i] = 32u8; i = i + 1i64; }
             continue;
         }
         bool:two = d.split == 37u8 && c == 37u8 && next == 37u8;
-        if (c == 10u8 || c == 13u8 || two || (c == d.split && c != 0u8 && c != 37u8)) {
+        if (c == 10u8 || c == 13u8 || two || (c == d.split && c != 0u8 && c != 37u8 && !(c == 36u8 && in_name)) || (d.braces && (c == 123u8 || c == 125u8))) {
             b[i] = 10u8;
             if (two) { i = i + 1i64; b[i] = 10u8; }
             is_new = true;
-            begins = true;
-            is_word = true;
-            is_note = false;
             i = i + 1i64;
             start = i;
             continue;
         }
         if (c != 32u8 && c != 9u8) { is_new = false; }
-        if (c == 35u8 && begins) { is_note = true; }
         if (c == 34u8) {
-            int64:behind = raw behind_quotes(b, i, until);
-            begins = false;
-            while (is_note && i < behind) unbounded { b[i] = 32u8; i = i + 1i64; } // `i` goes up
-            i = behind;
+            i = raw behind_quotes(b, i, until);
             continue;
         }
         if (c == 39u8) {
             int64:close = is (next == 92u8) : i + 3i64 : i + 2i64;
             if (close < until && b[close] == 39u8) {
                 while (i <= close) unbounded { b[i] = 32u8; i = i + 1i64; } // `i` goes up
-                begins = false;
-                is_word = false;
                 continue;
             }
         }
-        if (c == 58u8 && is_word) { begins = true; }
-        else if (c != 32u8 && c != 9u8) { begins = false; is_word = is_word && raw is_letter(c); }
-        if (is_note) { b[i] = 32u8; }
         i = i + 1i64;
     }
     pass NIL;
@@ -231,6 +231,7 @@ func:argument = Word(string:t, int64:at, int64:until, int64:commas) never fails 
 
 func:directive = NIL(Session->:s, Known->:k, string:word, string:t, int64:at, int64:until) never fails {
     if ((raw is_directive(word, ".globl")) || (raw is_directive(word, ".global")) || raw is_directive(word, ".weak")) { pass raw offer_all(s, k, t, at, until); }
+    if (k.set_is_option && raw is_directive(word, ".set")) { pass NIL; }
     if ((raw is_directive(word, ".set")) || (raw is_directive(word, ".equ")) || (raw is_directive(word, ".equiv")) || raw is_directive(word, ".comm")) {
         pass raw define(s, k, t, raw word_at(t, at, until));
     }
@@ -244,7 +245,7 @@ func:directive = NIL(Session->:s, Known->:k, string:word, string:t, int64:at, in
         }
         pass NIL;
     }
-    if (raw is_directive(word, ".end")) { k.at_end = true; }
+    if (raw is_directive(word, ".end")) { k.at_end = (raw skip_blanks(t, at, until)) >= until; } // `.end f` on MIPS ends a function
     if ((raw is_directive(word, ".macro")) || (raw is_directive(word, ".include")) || (raw is_directive(word, ".rept")) || (raw is_directive(word, ".irp")) ||
         (raw is_directive(word, ".irpc")) || raw is_directive(raw text_part(word, 0i64, 3i64), ".if")) { k.unclear = true; }
     pass NIL;
@@ -282,7 +283,7 @@ func:with_version = NameId(Session->:s, NameId:name) never fails {
 pub func:assembly_symbols = bool(Session->:s, NameId:source, int64:first, Dialect:d) never fails {
     Known:k = Known{
         names: raw by_name_new(), offered: raw list_init::<bool>(16i64), defined: raw list_init::<bool>(16i64),
-        plain: raw list_init::<NameId>(1i64), full: raw list_init::<NameId>(1i64), unclear: false, at_end: false
+        plain: raw list_init::<NameId>(1i64), full: raw list_init::<NameId>(1i64), unclear: false, at_end: false, set_is_option: d.set_is_option
     };
     NameRow:row = s.names[source.i - 1i64];
     drop make_plain(raw region_view(s.name_bytes), row.at, row.at + row.len, d);

@@ -547,7 +547,7 @@ ASSEMBLY = [
     (".comm only,4\n.weak wcomm\n.comm wcomm,4\n.globl later\n.set later, nowhere\n.globl dot\ndot = .\n.symver nowhere, nowhere@V2\n.globl a$b.c_d\na$b.c_d:",
      ["wcomm", "later", "dot", "a$b.c_d"]),
     (".globl _a1, _a2\n_a1: ## c\n_a2: nop ## .globl no\n.zerofill __DATA,__common,_zf,4,2\n.globl _zf\n.weak_definition _wd\n.globl _wd\n_wd:", ["_a1", "_a2", "_zf", "_wd"]),
-    (".symver first,first@@V1\n.globl first", ["first@@V1"]), (".globl u\n.symver u,u@V2", []), ('.globl "a\0b"\n"a\0b":', []), (".string \"a\\\"; .globl no; no: \"", []), ("", []), ("/* never ends", []), (".globl", []), (".globl x\nx:\n.string \"", ["x"]), (".symver a", []),
+    (".symver first,first@@V1\n.globl first", ["first@@V1"]), (".globl u\n.symver u,u@V2", []), ('.globl "a\0b"\n"a\0b":', []), (".string \"a\\\"; .globl no; no: \"", []), (".string \"a\\\"\n.globl no\nno: \"\n.globl x\nx:", ["x"]), ("", []), ("/* never ends", []), (".globl", []), (".globl x\nx:\n.string \"", ["x"]), (".symver a", []),
 ]
 
 RANDOM_OBJECTS = {"bitcode": random_bitcode, "GCC": random_gcc, "Mach-O": random_macho, "ELF": random_elf, "COFF": random_coff, "import": random_import}
@@ -572,6 +572,9 @@ def random_objects():
     broken = [objects.elf("foo", more=[lists[0], wrong]) for wrong in lists[1:]]
     code = objects.bitcode((["foo", "bar"], "e-m:e", ""))
     broken += [objects.bitcode((["foo"], "e-m:e", ""), version=1), objects.bitcode((["foo"], "e-m:e", ""), short=1), objects.bitcode((["foo"], "e-m:e", ""), away=2 ** 40), objects.bitcode((["a", "fo\0o"], "e-m:e", "")), code[:-8], code[:4], code + b"x", code + b"text" * 9, objects.bitcode(), code[:60] + b"\xff" * 8 + code[68:]]
+    name, rows = b".gnu.lto_.symtab.0\0", b"".join(b"s%d\0\0" % i + bytes(14) for i in range(20))  # fifty sections with one list: together they're longer than the object
+    head = struct.pack("<HHIIIHH", 0x8664, 50, 0, 20 + 40 * 50 + len(rows), 0, 0, 0)
+    made["lists over each other"] = head + struct.pack("<8s4I2I2HI", b"/4", 0, 0, len(rows), 20 + 40 * 50, 0, 0, 0, 0, 0) * 50 + rows + struct.pack("<I", 4 + len(name)) + name, "COFF", []
     made["unreadable code"] = objects.elf("foo", more=[(".llvm.lto", 1, 0, code[:-8])]), "ELF", ["foo"]  # then its own table counts
     other = objects.Bits()
     other.block(99, lambda: other.record(1, [2] * 20))
@@ -903,7 +906,7 @@ PLANTED = [
     ("src/objects/gcc.npk", "if (group == until || until - group <= BEHIND_NAMES) { pass false; }", "if (group == until) { pass false; }"),
     ("src/objects/gcc.npk", "if (to == at || to == until) { pass false; }", "if (to == until) { pass false; }"),
     ("src/objects/elf.npk", "&& (x.flags & SHF_COMPRESSED) == 0i64) { drop list_push(@named, x); }", ") { drop list_push(@named, x); }"),
-    ("src/objects/elf.npk", "base + f.plain.at, f.plain.len)); }\n        pass true;\n", "base + f.plain.at, f.plain.len)); }\n"),
+    ("src/objects/elf.npk", "{ drop offer_others(s, @e, f.table, @g); }\n        pass true;\n", "{ drop offer_others(s, @e, f.table, @g); }\n"),
     ("src/objects/symbols_of.npk", "while (s.symbols.count > before)", "while (false)"),
     ("src/objects/macho.npk", "(type & N_TYPE) != 0i64 || value != 0i64", "(type & N_TYPE) != 0i64"),
     ("src/objects/macho.npk", "(type & N_STAB) != 0i64", "false"),

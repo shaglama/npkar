@@ -31,8 +31,7 @@ struct:Parser = {
     List<NameId>:words;
     int64:at;            // the next word
     List<NameId>:rest;   // those that are neither options nor letters
-    bool:options;        // no `--` has ended them. In front of the operation it does nothing
-    bool:has_letters;    // an operation was given, with a dash or without
+    bool:options;        // no `--` has ended them
     bool:by_number;      // N
     bool:in_order;       // POSIXLY_CORRECT: the first word that's no option ends them
     Asked:asked;
@@ -46,7 +45,6 @@ func:operation = NIL(Session->:s, Parser->:p, Operation:op) never fails {
     // A script says itself what's to be done, so what else the command line says of that doesn't count
     if (s.opts.operation != Operation.Nothing && op != Operation.Script && s.opts.operation != Operation.Script) { pass raw wrong(s, CLI_TWO, ""); }
     if (s.opts.operation != Operation.Script) { s.opts.operation = op; }
-    p.has_letters = true;
     pass NIL;
 };
 
@@ -71,7 +69,7 @@ func:do_option = NIL(Session->:s, Parser->:p, Does:does, NameId:value) never fai
         (Does.OpExtract) { drop operation(s, p, Operation.Extract); },
         (Does.OpScript)  { drop operation(s, p, Operation.Script); },
         (Does.OpCheck)   { drop operation(s, p, Operation.Check); },
-        (Does.OpIndex, Does.MakeIndex) { p.has_letters = true; s.opts.make_index = true; s.opts.no_index = false; },
+        (Does.OpIndex, Does.MakeIndex) { s.opts.make_index = true; s.opts.no_index = false; },
         (Does.NoIndex)     { s.opts.no_index = true; s.opts.make_index = false; },
         (Does.PlaceBehind) { s.opts.position = Where.Behind; },
         (Does.PlaceBefore) { s.opts.position = Where.Before; },
@@ -120,7 +118,7 @@ func:read_letters = NIL(Session->:s, Parser->:p, NameId:word, int64:from) never 
     for (int64:i in from...w.len) {
         if (i == taken) { continue; }
         if (from == 0i64 && w.ptr[i] == 45u8) {
-            p.options = !p.has_letters;
+            p.options = false;
             for (int64:k in (i + 1i64)...w.len) { drop list_push(@p.rest, raw name_add(s, string_concat("-", raw text_part(w, k, 1i64)))); }
             pass NIL;
         }
@@ -171,26 +169,7 @@ func:read_long = NIL(Session->:s, Parser->:p, NameId:word) never fails {
     pass raw do_option(s, p, p.table[row].does, value);
 };
 
-func:read_plain_letters = NIL(Session->:s, Parser->:p, NameId:word) never fails {
-    bool:is_dash = raw same_text(raw name_text(s, word), "-");
-    if (is_dash) { drop wrong(s, CLI_NO_OPERATION, "a dash alone"); }
-    pass raw read_letters(s, p, word, is (is_dash) : 1i64 : 0i64);
-};
-
-// If all options together don't say what's to be done, the next word has letters too, and the next one: `ar c r x.a a.o`.
-func:find_operation = NIL(Session->:s, Parser->:p) never fails {
-    while (s.opts.operation == Operation.Nothing && !s.opts.make_index && p.asked == Asked.Work && s.exit_code == EXIT_OK && p.rest.count > 0i64) unbounded { // each round takes a word
-        List<NameId>:words = raw list_init::<NameId>(p.rest.count);
-        for (int64:i in 0i64...p.rest.count) { drop list_push(@words, p.rest[i]); }
-        p.rest = raw list_init::<NameId>(16i64);
-        p.words = move(words);
-        p.at = 1i64;
-        drop read_plain_letters(s, p, p.words[0i64]);
-        while (p.at < p.words.count) decreases p.words.count - p.at { drop list_push(@p.rest, p.words[p.at]); p.at = p.at + 1i64; }
-    }
-    pass NIL;
-};
-
+// Goes through p.words. The first one has letters, with a dash or without.
 func:read_words = NIL(Session->:s, Parser->:p) never fails {
     while (p.at < p.words.count) decreases p.words.count - p.at {
         NameId:word = p.words[p.at];
@@ -198,15 +177,32 @@ func:read_words = NIL(Session->:s, Parser->:p) never fails {
         string:w = raw name_text(s, word);
         if (p.options && w.len > 1i64 && w.ptr[0i64] == 45u8) {
             if (w.ptr[1i64] != 45u8) { drop read_letters(s, p, word, 1i64); }
-            else if (w.len == 2i64) { p.options = !p.has_letters; }
+            else if (w.len == 2i64) { p.options = false; }
             else { drop read_long(s, p, word); }
-        } else if (p.at == 1i64 && !s.opts.as_ranlib) { // the first one has letters, with a dash or without
-            drop read_plain_letters(s, p, word);
+        } else if (p.at == 1i64 && !s.opts.as_ranlib) {
+            if (raw same_text(w, "-")) { drop wrong(s, CLI_NO_OPERATION, "a dash alone"); }
+            else { drop read_letters(s, p, word, 0i64); }
         } else {
             drop list_push(@p.rest, word);
             if (p.in_order) { p.options = false; }
         }
         if (s.opts.as_ranlib && p.asked != Asked.Work) { pass NIL; } // -version is -v, and then it's over
+    }
+    pass NIL;
+};
+
+// If all options together don't say what's to be done, the words that are left are gone through in the same way, as often as it takes: the next one has
+// letters too, as in `ar c r x.a a.o`.
+func:find_operation = NIL(Session->:s, Parser->:p) never fails {
+    // Each round takes the first word. A dash in the middle of its letters makes words of the rest, which have one letter and no such dash
+    while (s.opts.operation == Operation.Nothing && !s.opts.make_index && p.asked == Asked.Work && s.exit_code == EXIT_OK && p.rest.count > 0i64) unbounded {
+        List<NameId>:words = raw list_init::<NameId>(p.rest.count);
+        for (int64:i in 0i64...p.rest.count) { drop list_push(@words, p.rest[i]); }
+        p.rest = raw list_init::<NameId>(16i64);
+        p.words = move(words);
+        p.at = 0i64;
+        p.options = true;
+        drop read_words(s, p);
     }
     pass NIL;
 };
@@ -287,12 +283,11 @@ func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
 pub func:read_command = Asked(Session->:s, cstring[]:argv) never fails {
     Parser:p = Parser{
         table: raw option_table(), words: raw list_init::<NameId>(16i64), at: 0i64, rest: raw list_init::<NameId>(16i64),
-        options: true, has_letters: false, by_number: false, in_order: (raw variable("POSIXLY_CORRECT")).there, asked: Asked.Work
+        options: true, by_number: false, in_order: (raw variable("POSIXLY_CORRECT")).there, asked: Asked.Work
     };
     s.opts.as_ranlib = argv.len > 0i64 && raw names_ranlib(string_from_bytes(argv[0i64].ptr, argv[0i64].len));
     if (s.opts.as_ranlib) { // its options are others, and all words beside them are archives
         p.table = raw ranlib_table();
-        p.has_letters = true;
     }
     if (!(raw all_words(s, argv, @p.words))) {
         for (int64:i in 1i64...argv.len) { // what's wrong with a file of words belongs into the report too
@@ -309,7 +304,10 @@ pub func:read_command = Asked(Session->:s, cstring[]:argv) never fails {
     if (p.asked != Asked.Work) { pass p.asked; }
     if (s.opts.as_ranlib) {
         s.opts.operation = Operation.Index;
-        if (p.rest.count == 0i64) { drop wrong(s, CLI_NO_ARCHIVE, ""); pass Asked.Nothing; }
+        if (p.rest.count == 0i64) { // `$(RANLIB) -D $(LIBS)` with an empty list has nothing to do
+            if (p.words.count == 0i64) { drop wrong(s, CLI_NO_ARCHIVE, ""); }
+            pass Asked.Nothing;
+        }
         for (int64:i in 0i64...p.rest.count) { drop list_push(@s.opts.words, p.rest[i]); }
         pass Asked.Work;
     }

@@ -181,8 +181,10 @@ func:find_gcc_lists = GccLists(Session->:s, SourceId:src, int64:base, Coff:h, in
 // Puts the names of these lists behind s.symbols. False if one makes no sense.
 func:read_gcc_lists = bool(Session->:s, SourceId:src, int64:base, int64:len, GccLists->:lists) never fails {
     GccNames:g = raw gcc_names(lists.at.count + lists.more);
+    int64:read = 0i64;
     for (int64:i in 0i64...lists.at.count) {
-        if (!(raw fits(lists.at[i], lists.len[i], 1i64, len)) || !(raw read_gcc_list(s, @g, src, base + lists.at[i], lists.len[i]))) { pass false; }
+        read = read + lists.len[i];
+        if (read > len || !(raw fits(lists.at[i], lists.len[i], 1i64, len)) || !(raw read_gcc_list(s, @g, src, base + lists.at[i], lists.len[i]))) { pass false; }
     }
     drop offer_gcc_names(s, @g);
     pass true;
