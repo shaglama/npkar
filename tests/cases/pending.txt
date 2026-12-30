@@ -2,14 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-05 — The command line and messages
-file_of_words_that_names_another
-last_of_D_and_U_counts
-letters_with_or_without_a_dash
-many_words_from_a_file
-version_and_help
-words_from_a_file
-
 # WP-06 — Reading every kind of archive
 index_of_the_bsds_is_no_member
 newlines_behind_the_last_member
@@ -19,6 +11,7 @@ windows_archive_has_three_special_members
 empty_fields
 fields_that_are_full
 fields_with_other_characters
+names_are_compared_without_their_directory
 names_of_the_bsds
 printing
 printing_with_v
@@ -76,8 +69,9 @@ headers_with_the_files_own_data
 index_has_the_time_with_U
 index_is_dropped_with_S
 index_with_64_bits_isnt_kept
+last_of_D_and_U_counts
+many_words_from_a_file
 newer_files_only_with_u
-no_index_without_objects
 only_the_first_of_equal_names_is_replaced
 place_is_compared_whole
 quick_append_never_replaces
@@ -122,12 +116,12 @@ ranlib_gives_the_date_of_now
 ranlib_refuses_what_is_no_archive
 ranlib_stops_at_an_error
 ranlib_takes_several_archives
-same_inputs_same_bytes
 stored_paths_need_P_again
 
 # WP-24 — Writing thin archives
 archive_in_a_thin_archive_is_opened
 letters_that_builds_use
+long_options_may_be_cut
 moving_in_a_thin_archive
 options_before_the_operation
 options_behind_the_archive

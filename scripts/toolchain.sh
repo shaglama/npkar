@@ -1,7 +1,7 @@
 #!/bin/sh
 # Gets the pinned Nitpick compiler into .nitpick/ and builds it there: about a minute, once.
 #
-#   LLVM_BIN=/usr/lib/llvm-20/bin scripts/toolchain.sh
+#   scripts/toolchain.sh
 #
 # It comes from the repository that tests/tools.toml names. NITPICK_REPO can name another, such as a
 # clone on this machine, which is only read. Nothing outside .nitpick/ is written.

@@ -17,7 +17,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** all gates of Stage 0 are green on GitHub, and each was red for a planted fault.
 
-**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 202 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
+**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 210 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
 
 ---
 
@@ -71,7 +71,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** `ld.lld` links a C program from the archive, and `npkar rc` for the two example archives gives GNU `ar`'s bytes.
 
-**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 202 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
+**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 210 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
 
 ### WP-04 — Proofs and planted faults
 
@@ -104,6 +104,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 5. `npkar.npk`: the thin path goes through these. What isn't there yet is refused by name.
 
 **Done when** the cases of `cases_command.py` pass that need no other operation than the thin path has.
+
+**As built.** The table in `usage.npk` has a row for each operation and option, and both the parser and `--help` go by it. Texts for JSON are in `io/json.npk`. GNU `ar` was asked how it reads quotes in a file of words, and that long options may be cut: both are cases. `missing_yet` in `npkar.npk` says what isn't there yet, and shrinks with each package. A case may pass by luck, when npkar ignores what it should refuse: one did, and is pending again.
 
 ### WP-06 — Reading every kind of archive
 
@@ -370,7 +372,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Read.** Doc 02 §4.3, §8.3; `npkar-contracts.schema.json`.
 
-**Do.** `listing.npk`; `check.npk`; `tests/reports.py` with the schema, and the comparison of both with `tests/ar_audit.py`. Gate `reports`.
+**Do.** `listing.npk`; `check.npk`; `tests/reports.py` with the schema, and the comparison of both with `tests/ar_audit.py`. Gate `reports`. A planted fault for `find_long` in `cli.npk`: `--json` is a whole option, though `--json-diag` begins like it.
 
 **Done when** `--check` finds the 40 planted faults of the audit, and nothing in the archives of the system.
 

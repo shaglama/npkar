@@ -1,0 +1,53 @@
+// JSON as npkar writes it: texts, and the commas between things (plan doc 02 §4.3, §10, WP-05).
+
+mod:json;
+
+use "./text.npk".*;
+
+fixed string:HEX = "0123456789abcdef";
+
+func:put_code = NIL(Out->:o, int64:number) never fails {
+    drop put(o, "\\u");
+    for (int64:k in 0i64...4i64) { drop put_byte(o, HEX.ptr[(number >> (12i64 - (4i64 * k))) & 15i64]); }
+    pass NIL;
+};
+
+// How many bytes the letter at `i` has if it's proper UTF-8, or 0.
+func:letter_len = int64(string:t, int64:i) never fails {
+    int64:c = t.ptr[i] => int64;
+    if (c < 128i64) { pass 1i64; }
+    int64:n = is (c >= 194i64 && c <= 223i64) : 2i64 : (is (c >= 224i64 && c <= 239i64) : 3i64 : (is (c >= 240i64 && c <= 244i64) : 4i64 : 0i64));
+    if (n == 0i64 || i + n > t.len) { pass 0i64; }
+    for (int64:k in 1i64...n) { if ((t.ptr[i + k] & 192u8) != 128u8) { pass 0i64; } }
+    int64:second = t.ptr[i + 1i64] => int64;
+    if (c == 224i64 && second < 160i64) { pass 0i64; } // written longer than need be
+    if (c == 237i64 && second > 159i64) { pass 0i64; } // a surrogate
+    if (c == 240i64 && second < 144i64) { pass 0i64; }
+    if (c == 244i64 && second > 143i64) { pass 0i64; } // beyond the last letter
+    pass n;
+};
+
+// A text in quotes. A byte that's no part of UTF-8 stands as \udc80 to \udcff, as Python has it.
+pub func:put_json = NIL(Out->:o, string:t) never fails {
+    drop put_byte(o, 34u8);
+    int64:i = 0i64;
+    while (i < t.len) decreases t.len - i {
+        uint8:c = t.ptr[i];
+        int64:n = raw letter_len(t, i);
+        if (n == 0i64) { drop put_code(o, 0DC00hexi64 + (c => int64)); i = i + 1i64; continue; }
+        if (c == 34u8 || c == 92u8) { drop put_byte(o, 92u8); drop put_byte(o, c); }
+        else if (c < 32u8 || c == 127u8) { drop put_code(o, c => int64); }
+        else { for (int64:k in 0i64...n) { drop put_byte(o, t.ptr[i + k]); } }
+        i = i + n;
+    }
+    drop put_byte(o, 34u8);
+    pass NIL;
+};
+
+// `"name": ` with a comma in front, unless it's the first.
+pub func:put_key = NIL(Out->:o, string:name, bool:first) never fails {
+    if (!first) { drop put(o, ", "); }
+    drop put_json(o, name);
+    drop put(o, ": ");
+    pass NIL;
+};

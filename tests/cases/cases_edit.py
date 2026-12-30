@@ -200,8 +200,8 @@ def deleting_one_of_equal_names(t):
 def number_must_be_positive(t):
     """N wants a number from 1."""
     made(t, "a")
-    for number in ("0", "x", "-1"):
-        t.refused("dN", number, "x.a", "a")
+    for number, code in (("0", "CLI-007"), ("x", "CLI-007"), ("1x", "CLI-007"), ("-1", "CLI-003")):  # the last is an option
+        t.refused("dN", number, "x.a", "a", code=code)
     t.names("x.a", "a")
 
 

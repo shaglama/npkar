@@ -29,8 +29,7 @@ GATES = {
 # the gate that has to find it, the file below src/, what's there, what's put in its place
 FAULTS = [
     # WP-03
-    ("cases", "driver/cli.npk", "if (s.opts.operation != Operation.Nothing) { pass raw say(s, CLI_TWO, NO_NAME, \"\"); }", ""),
-    ("cases", "driver/cli.npk", "if (s.opts.archive.i == 0i64) { pass raw say(s, CLI_NO_ARCHIVE, NO_NAME, \"\"); }", ""),
+    ("cases", "driver/cli.npk", "if (s.opts.operation != Operation.Nothing) { pass raw wrong(s, CLI_TWO, \"\"); }", ""),
     ("cases", "driver/messages.npk", "s.exit_code = raw worse_exit(s.exit_code, raw diag_exit(d.code));", ""),
     ("cases", "driver/messages.npk", "if (!behind && d.file.i != 0i64) { drop put(o, raw name_text(s, d.file)); drop put(o, \": \"); }", ""),
     ("cases", "read/archive.npk", "if (over || c < 48i64 || c >= 48i64 + base) { pass NO_NUMBER; }", "if (c < 48i64 || c >= 48i64 + base) { pass NO_NUMBER; }"),
@@ -56,6 +55,19 @@ FAULTS = [
     ("cases", "emit/commit.npk", "fixed int64:NEW_MODE = 438i64;", "fixed int64:NEW_MODE = 420i64;"),
     ("cases", "npkar.npk", "if (o.fault != 0i64 && o.fault != EPIPE)", "if (o.fault != 0i64)"),
     ("cases", "npkar.npk", "drop say(@s, FILE_WRITE, raw name_add(@s, \"standard output\"), raw error_words(o.fault));", ""),
+    # WP-05
+    ("cases", "driver/cli.npk", "if (i >= p.rest.count) { pass raw wrong(s, CLI_NO_ARCHIVE, \"\"); }", "if (i >= p.rest.count) { pass NIL; }"),
+    ("cases", "driver/cli.npk", "else if (w.len == 2i64) { options = false; }", "else if (w.len == 2i64) { }"),
+    ("cases", "driver/cli.npk", "found = is (found == 0i64 - 1i64) : i : 0i64 - 2i64;", "found = i;"),
+    ("cases", "driver/cli.npk", "if (s.opts.number == 0i64) { pass raw wrong(s, CLI_BAD_NUMBER, raw name_text(s, p.rest[i])); }", ""),
+    ("cases", "driver/cli.npk", "s.opts.no_index = true; s.opts.make_index = false;", "s.opts.no_index = !s.opts.make_index;"),
+    ("cases", "driver/words_file.npk", "if (c == 10u8 && quote == 0u8) { continue; }", ""),
+    ("cases", "driver/words_file.npk", "(quote == 34u8 && (next == 34u8 || next == 92u8))", "quote == 34u8"),
+    ("cases", "driver/words_file.npk", "files = files + 1i64;", ""),
+    ("cases", "driver/words_file.npk", "while (i > 0i64) decreases i { i = i - 1i64; drop list_push(@todo, inside[i]); }", "for (int64:k in 0i64...inside.count) { drop list_push(@todo, inside[k]); } i = 0i64;"),
+    ("cases", "io/json.npk", "if (c == 34u8 || c == 92u8) { drop put_byte(o, 92u8); drop put_byte(o, c); }", "if (c == 92u8) { drop put_byte(o, 92u8); drop put_byte(o, c); }"),
+    ("cases", "io/json.npk", "0DC00hexi64 + (c => int64)", "c => int64"),
+    ("cases", "driver/messages.npk", "else { for (int64:i in 0i64...s.diags.count) { drop put_message(s, o, s.diags[i]); } }", ""),
 ]
 
 
