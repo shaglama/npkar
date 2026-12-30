@@ -86,6 +86,10 @@ for name in ${only[@]+"${only[@]}"} ${skip[@]+"${skip[@]}"}; do
     has "$name" "${names[@]}" || { echo "$0: there's no gate $name; --list names them" >&2; exit 2; }
 done
 
+# Two at once would build into the same files, and each would call the other's work a fault.
+mkdir -p build
+exec 9>build/verify.lock
+flock -n 9 || { echo "$0: it's running here already. Name several gates in one call, or use another worktree" >&2; exit 2; }
 rm -rf "$LOGS"
 mkdir -p "$LOGS"
 # The compiler first, once: several gates want it, and they'd all build it.

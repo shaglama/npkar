@@ -21,7 +21,7 @@ The first run gets the Nitpick compiler into `.nitpick/` and builds it, which ta
 
 | Command | What it does |
 | :--- | :--- |
-| `scripts/verify_all.sh plan seed` | runs only these gates |
+| `scripts/verify_all.sh plan seed` | runs only these gates, at the same time. A second call in the same directory is refused until the first one ends |
 | `scripts/verify_all.sh --skip nikos` | runs all others |
 | `scripts/verify_all.sh --list` | names the gates |
 | `python3 tests/cases/run.py --tool gnu thin` | runs the cases with "thin" in their name, with GNU `ar` |
