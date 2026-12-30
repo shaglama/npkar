@@ -62,6 +62,7 @@ pub fixed int64:SYM32  = 16i64;
 pub fixed int64:SYM64  = 24i64;
 
 pub fixed string:SECTION_GCC_SYMBOLS = ".gnu.lto_.symtab.";  // and an ID behind it
+pub fixed string:SECTION_GCC_MORE = ".gnu.lto_.ext_symtab."; // more about these symbols
 pub fixed string:SECTION_LLVM_CODE   = ".llvm.lto";
 
 // Kinds in GCC's list of symbols (doc 03 §4).

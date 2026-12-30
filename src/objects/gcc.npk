@@ -7,7 +7,8 @@
 // interface between GCC and linkers, https://gcc.gnu.org/wiki/whopr/driver.
 //
 // `ld -r` makes one object of several, and that has all their lists. A name counts once then, where it stands first, and one that a list
-// needs may be defined by a later one. If there's one list, GNU ar takes each entry as it comes.
+// needs may be defined by a later one. So GNU ar has it as soon as there are two sections of symbols, and GCC 15.2 always writes
+// a second one, with more about the same names. If there's only one, each entry is taken as it comes.
 
 mod:gcc;
 
@@ -24,12 +25,12 @@ fixed int64:BEHIND_NAMES = 14i64; // so many bytes of an entry stand behind its 
 pub struct:GccNames = {
     List<NameId>:names;
     List<bool>:defined;
-    ByName:known;        // finds them again, if there are several lists
+    ByName:known;        // finds them again, if there are several sections
     bool:several;
 };
 
-pub func:gcc_names = GccNames(int64:lists) never fails {
-    pass GccNames{ names: raw list_init::<NameId>(16i64), defined: raw list_init::<bool>(16i64), known: raw by_name_new(), several: lists > 1i64 };
+pub func:gcc_names = GccNames(int64:sections) never fails {
+    pass GccNames{ names: raw list_init::<NameId>(16i64), defined: raw list_init::<bool>(16i64), known: raw by_name_new(), several: sections > 1i64 };
 };
 
 // Adds what a list says about a name.
