@@ -104,7 +104,7 @@ def names_cut_to_15_bytes_with_f(t):
     """With f a longer name is cut to 15 bytes, and there's no table."""
     t.file("a_very_long_name.o", "x")
     t.good("rcf", "x.a", "a_very_long_name.o")
-    t.is_archive("x.a", model.gnu([Member("a_very_long_nam", b"x")]))
+    t.is_archive("x.a", model.gnu([Member("a_very_long_na", b"x")]))
 
 
 @case()

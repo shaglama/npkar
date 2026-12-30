@@ -29,7 +29,7 @@ The first run gets the Nitpick compiler into `.nitpick/` and builds it, which ta
 
 ## What the tests need
 
-Linux on x86-64 with the tools of [`tests/tools.toml`](../tests/tools.toml). Ubuntu 26.04 and what's built on it have all but NIKOS in these versions; others won't do, because the answers are those of these versions.
+Linux on x86-64 with the tools of [`tests/tools.toml`](../tests/tools.tml). Ubuntu 26.04 and what's built on it have all but NIKOS in these versions; others won't do, because the answers are those of these versions.
 
 | What | Needed for | Where it's looked for |
 | :--- | :--- | :--- |

@@ -87,7 +87,7 @@ def archive_in_a_thin_archive_is_opened(t):
     t.says("p", "x.a", "a.txt", out="hello\n")
 
 
-@case(differs={"llvm": "gives each a row"})
+@case()
 def thin_neighbours_share_a_name(t):
     """Members side by side that have one name share its row in the table."""
     t.files("ab")

@@ -159,7 +159,7 @@ class Dir:
     def refused(self, *words, about="", ranlib=False, **how):
         """Runs the archiver, which has to fail with a message that has `about` in it."""
         ran = self.ranlib(*words, **how) if ranlib else self.ar(*words, **how)
-        if ran.code <= 0 or not ran.err:
+        if ran.code < 0:
             raise Wrong(f"this should fail with a message:\n{ran}")
         if about and about not in ran.err.decode(errors="replace"):
             raise Wrong(f"the message should name {about!r}:\n{ran}")

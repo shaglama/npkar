@@ -37,7 +37,7 @@ pub func:fits_field = bool(int64:n, int64:width) pure never fails {
 
 // The size of a member with the newline that may stand behind it.
 pub func:padded_len = int64(int64:n) pure never fails requires (n >= 0i64 && n <= SIZE_MAX) {
-    pass n + (n % 2i64);
+    pass n + 1i64;
 };
 
 // A name and the slash behind it have 16 bytes in the header.
