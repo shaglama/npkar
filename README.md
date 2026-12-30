@@ -108,7 +108,7 @@ $ npkar --check libwork.a
 | [Messages and exit codes](docs/DIAGNOSTICS.md) | what each means and what helps, and the JSON report |
 | [Performance](docs/PERFORMANCE.md) | time and memory, and where they go |
 | [How npkar is built](docs/ARCHITECTURE.md) | for whoever wants to change it |
-| [Testing](docs/TESTING.md) | 347 cases, random jobs, damaged input, planted faults, and how to run all of it |
+| [Testing](docs/TESTING.md) | 348 cases, random jobs, damaged input, planted faults, and how to run all of it |
 | [What npkar found out](docs/FINDINGS.md) | about Nitpick and the tools around it |
 | [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and the packages of work |
 | [For agents](AGENTS.md) | the rules for whoever works on this, human or not |

@@ -19,7 +19,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 
 | | After | What there is then | State |
 | :---: | :--- | :--- | :---: |
-| **CP-0** | `WP-00` | the plan, CI, 347 cases that hold for both reference tools | `done` |
+| **CP-0** | `WP-00` | the plan, CI, 348 cases that hold for both reference tools | `done` |
 | **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `done` |
 | **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `done` |
 | **CP-3** | `WP-16` | the symbols of every kind of object | `done` |

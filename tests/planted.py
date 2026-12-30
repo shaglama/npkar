@@ -325,6 +325,9 @@ FAULTS = [
     ("cases", "edit/change.npk", "if (s.entries[i].origin == Origin.File) { s.entries[i].mode", "if (s.entries[i].origin != Origin.Old) { s.entries[i].mode"),
     ("cases", "driver/script.npk", "    if (raw is_archive(s, path)) { pass true; }\n", ""),
     ("cases", "driver/script.npk", "bool:yes = (raw looks_like(s, id, 0i64, s.sources[id.i - 1i64].size)) != ObjectKind.NoObject;", "bool:yes = false;"),
+    ("cases", "edit/kinds.npk", "(s.opts.operation == Operation.Replace && !s.opts.from_move)", "s.opts.operation == Operation.Replace"),
+    ("cases", "edit/add.npk", "(s.opts.thin || s.opts.open_archives) && raw is_archive", "(thin || s.opts.open_archives) && raw is_archive"),
+    ("cases", "edit/add.npk", "if (opens && i < 0i64) {", "if (opens) {"),
 ]
 
 

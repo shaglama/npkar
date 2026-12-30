@@ -14,10 +14,10 @@ use "../objects/symbols_of.npk".*;
 use "./by_name.npk".*;
 
 // Sees that the archive gets the kind that --format names, and whether T fits the one that's there. A thin archive stays one, and where files are
-// added, T says so again. An ordinary one can't become thin: GNU ar throws all contents away for `sT`, `mT` and `dT`. False after a message.
+// added, T says so again, but not with mc. An ordinary one can't become thin: GNU ar throws all contents away for `sT`, `mT` and `dT`. False after a message.
 pub func:check_kind = bool(Session->:s) never fails {
     bool:thin = s.kind == ArchiveKind.GnuThin;
-    bool:adds = s.opts.operation == Operation.Replace || s.opts.operation == Operation.Append;
+    bool:adds = (s.opts.operation == Operation.Replace && !s.opts.from_move) || s.opts.operation == Operation.Append;
     if (s.members.count == 0i64) { pass true; }
     if (thin && s.opts.kind_given && s.opts.kind != ArchiveKind.Gnu) {
         drop say(s, ARC_KIND_KEPT, s.opts.archive, "");

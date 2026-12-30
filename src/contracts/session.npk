@@ -46,6 +46,7 @@ pub struct:Options = {
     NameId:out_dir;          // --output, or NO_NAME
 
     bool:quiet;              // (c) no message for a new archive
+    bool:from_move;          // the operation is r because it was mc
     bool:real_data;          // (U) dates, owners and modes as the files have them
     bool:cut_names;          // (f)
     bool:open_archives;      // (L)
@@ -117,7 +118,7 @@ pub func:options_init = Options() never fails {
         operation: Operation.Nothing, as_ranlib: false, touch: false,
         archive: NO_NAME, words: raw list_init::<NameId>(16i64),
         position: Where.AtEnd, place: NO_NAME, number: 0i64, out_dir: NO_NAME,
-        quiet: false, real_data: false, cut_names: false, open_archives: false, keep_dates: false,
+        quiet: false, from_move: false, real_data: false, cut_names: false, open_archives: false, keep_dates: false,
         show_places: false, whole_paths: false, make_index: false, no_index: false, thin: false,
         only_newer: false, verbose: false, has_libdeps: false, libdeps: NO_NAME, libdeps_at: 0i64 - 1i64,
         kind_given: false, kind: ArchiveKind.Gnu,

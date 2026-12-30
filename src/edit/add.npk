@@ -154,14 +154,17 @@ pub func:add_files = bool(Session->:s, Plan->:p, Out->:o) never fails {
     if (w.fault != 0i64) { drop say(s, FILE_WRITE, s.opts.archive, raw error_words(w.fault)); pass false; }
     for (int64:k in 0i64...s.opts.words.count) {
         NameId:path = s.opts.words[k];
-        if (k != s.opts.libdeps_at && (thin || s.opts.open_archives) && raw is_archive(s, path)) {
+        bool:opens = k != s.opts.libdeps_at && (s.opts.thin || s.opts.open_archives) && raw is_archive(s, path);
+        // A thin archive may have another one as a plain member, which was added without T, and then that's replaced
+        bool:looks = s.opts.operation == Operation.Replace && !(opens && s.opts.open_archives);
+        int64:i = is (looks) : raw plan_pick(s, p, path) : 0i64 - 1i64;
+        if (opens && i < 0i64) {
             if (!(raw add_opened(s, p, @w, o, path))) { pass false; }
             continue;
         }
         Entry:e = is (k == s.opts.libdeps_at) : raw entry_of_text(s, dates) : raw entry_of_file(s, @w, path, dates);
         if (e.origin == Origin.File && e.source.i == 0i64) { pass false; }
         int64:date = is (e.origin == Origin.File) : s.sources[e.source.i - 1i64].date : e.date;
-        int64:i = is (s.opts.operation == Operation.Replace) : raw plan_pick(s, p, path) : 0i64 - 1i64;
         if (i < 0i64) {
             drop plan_add(s, p, e, path, false);
             drop tell(s, o, "a - ", path);

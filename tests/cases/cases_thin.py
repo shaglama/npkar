@@ -359,6 +359,27 @@ def thin_archive_without_members(t):
     t.is_archive("x.a", model.gnu([Member("a", b"a\n")], thin=True))
 
 
+@case(differs={"llvm": "opens the archive in any case"})
+def thin_archive_without_T_takes_an_archive_as_a_file(t):
+    """`mc` adds to a thin archive without T, and so do `r` and `q` if it has no members. Only T opens an archive that's added, and if that's a member already, it's replaced by itself."""
+    t.files("ab")
+    t.good("rc", "lib.a", "b")
+    lib = Member("lib.a", t.bytes("lib.a"))
+    a, inner = Member("a", b"a\n"), Member("lib.a", b"b\n", inside=8, called="b")
+    t.good("rcT", "x.a", "a")
+    t.good("mc", "x.a")
+    t.good("mc", "x.a", "lib.a", "a")
+    t.is_archive("x.a", model.gnu([a, lib], thin=True))
+    t.good("rT", "x.a", "lib.a")
+    t.is_archive("x.a", model.gnu([a, lib], thin=True))
+    t.good("rT", "x.a", "lib.a", "lib.a")
+    t.is_archive("x.a", model.gnu([a, lib, inner], thin=True))
+    for operation in "rq":
+        t.file("y.a", model.THIN)
+        t.good(operation, "y.a", "lib.a")
+        t.is_archive("y.a", model.gnu([lib], thin=True))
+
+
 @case()
 def thin_archive_stays_thin(t):
     """If its last member is deleted, a thin archive is a thin one still."""
