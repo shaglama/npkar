@@ -2,9 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-17 — Names, index, places
-index_with_64_bits
-
 # WP-19 — Adding: `r` and `q`
 adding_before_a_member
 adding_behind_a_member

@@ -36,8 +36,8 @@ func:make_archive = NIL(Session->:s) never fails {
         pass raw say(s, CLI_UNKNOWN, s.opts.archive, "npkar can't change an archive yet, only make a new one");
     }
     if (!(raw add_files(s))) { pass NIL; }
-    Layout:y = raw lay_out(s);
-    if ((raw commit_archive(s, @y)) && !s.opts.quiet) { drop say(s, FILE_CREATING, s.opts.archive, ""); }
+    Laid:l = raw lay_out(s);
+    if (l.good && (raw commit_archive(s, @l.layout)) && !s.opts.quiet) { drop say(s, FILE_CREATING, s.opts.archive, ""); }
     pass NIL;
 };
 

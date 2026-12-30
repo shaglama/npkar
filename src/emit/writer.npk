@@ -1,4 +1,4 @@
-// The new archive, from its beginning to its end (plan doc 01 §2, doc 00 §5; first version, WP-03).
+// The new archive, from its beginning to its end (plan doc 01, doc 00 §5, WP-18).
 
 mod:writer;
 
@@ -14,42 +14,26 @@ use "../io/region.npk".*;
 use "../io/source.npk".*;
 use "../io/text.npk".*;
 use "../driver/messages.npk".*;
+use "../layout/index.npk".*;
 use "../layout/places.npk".*;
+use "../layout/traits.npk".*;
 use "../read/thin.npk".*;
+use "./copy.npk".*;
 use "./header.npk".*;
 
 fixed int64:AT_ONCE = 65536i64;
 
-func:put_index_number = NIL(Out->:o, int64:n) never fails {
-    for (int64:i in 0i64...4i64) { drop put_byte(o, raw index_byte(n, i)); }
-    pass NIL;
-};
-
-func:put_index = NIL(Session->:s, Out->:o, Layout->:y) never fails {
-    drop put_header(o, NAME_INDEX, 0i64, 0i64, 0i64, 0i64, y.index_len);
-    drop put_index_number(o, y.symbols);
-    for (int64:i in 0i64...s.entries.count) {
-        for (int64:k in 0i64...s.entries[i].symbols) { drop put_index_number(o, s.places[i].header); }
-    }
-    int64:len = 4i64 + (4i64 * y.symbols);
-    for (int64:i in 0i64...s.symbols.count) {
-        drop put(o, raw name_text(s, s.symbols[i]));
-        drop put_byte(o, 0u8);
-        len = len + (raw name_len(s, s.symbols[i])) + 1i64;
-    }
-    if (len < y.index_len) { drop put_byte(o, 0u8); }
-    pass NIL;
-};
-
 func:put_table = NIL(Session->:s, Out->:o, Layout->:y) never fails {
-    int64:len = raw padded_len(y.table_len);
+    int64:len = raw padded_len(y.names.table_len);
     drop put_table_header(o, len);
+    int64:at = 0i64;
     for (int64:i in 0i64...s.entries.count) {
-        if (y.row[i] < 0i64) { continue; }
+        if (y.names.row[i] < at) { continue; } // not in the table, or in a row that another one has written
         drop put(o, raw name_text(s, s.entries[i].name));
-        drop put(o, "/\n");
+        if (y.traits.row_end == 2i64) { drop put(o, "/\n"); } else { drop put_byte(o, 0u8); }
+        at = at + (raw name_len(s, s.entries[i].name)) + y.traits.row_end;
     }
-    if (len > y.table_len) { drop put_byte(o, 10u8); }
+    if (len > at) { drop put_byte(o, 10u8); }
     pass NIL;
 };
 
@@ -66,27 +50,62 @@ pub func:put_contents = int64(Session->:s, Out->:o, SourceId:src, int64:at, int6
     pass 0i64;
 };
 
-func:put_entry = bool(Session->:s, Out->:o, int64:i, Layout->:y) never fails {
+// What stands in the name's field of a header.
+func:name_field = string(Session->:s, int64:i, Layout->:y) never fails {
     Entry:e = s.entries[i];
-    string:field = is (y.row[i] < 0i64) : string_concat(raw name_text(s, e.name), "/") : string_concat("/", int_to_string(y.row[i]));
-    drop put_header(o, field, e.date, e.owner, e.group, e.mode, e.len);
-    int64:fault = raw src_open(s, e.source);
-    if (fault == 0i64) { fault = raw put_contents(s, o, e.source, 0i64, e.len); }
-    if (fault == 0i64) { fault = raw src_unchanged(s, e.source); }
-    drop src_close(s, e.source);
-    if ((e.len % 2i64) != 0i64) { drop put_byte(o, 10u8); }
+    if (y.traits.names_in_front) { pass string_concat(NAME_IN_FRONT, int_to_string(y.front[i])); }
+    if (y.names.row[i] < 0i64) { pass string_concat(raw name_text(s, e.name), "/"); }
+    string:row = string_concat("/", int_to_string(y.names.row[i]));
+    pass is (e.inside > 0i64) : string_concat(row, string_concat(":", int_to_string(e.inside))) : move(row);
+};
+
+// Puts the contents of an entry: small ones among the headers, so that 10,000 members don't take 30,000 calls, and large ones
+// by the kernel. False after a message.
+func:put_contents_of = bool(Session->:s, Out->:o, Entry:e) never fails {
+    SourceId:src = e.source;
+    int64:at = 0i64;
+    if (e.origin == Origin.Old) {
+        src = s.members[e.member.i - 1i64].source;
+        at = s.members[e.member.i - 1i64].contents;
+    }
+    int64:fault = raw src_open(s, src);
+    if (fault == 0i64 && e.len > AT_ONCE) {
+        drop out_flush(o);
+        if (o.fault == 0i64) {
+            Copied:c = raw copy_contents(s, src, at, e.len, o.file);
+            fault = c.read_fault;
+            o.fault = c.write_fault;
+        }
+    } else if (fault == 0i64) { fault = raw put_contents(s, o, src, at, e.len); }
+    if (fault == 0i64) { fault = raw src_unchanged(s, src); }
+    if (e.origin == Origin.File) { drop src_close(s, src); } // the archive that's there stays open for the next one
     if (fault == 0i64) { pass true; }
-    drop say(s, is (fault == SRC_CHANGED || fault == SRC_TOO_SHORT) : FILE_CHANGED : FILE_READ, s.sources[e.source.i - 1i64].path,
-             is (fault > 0i64) : (raw why(fault)) : "");
+    bool:changed = fault == SRC_CHANGED || fault == SRC_TOO_SHORT;
+    drop say(s, is (changed) : FILE_CHANGED : FILE_READ, s.sources[src.i - 1i64].path, is (changed) : "" : raw why(fault));
     pass false;
 };
 
-// Writes the archive that `lay_out` has planned. False after a message. Whether the output took all
+func:put_entry = bool(Session->:s, Out->:o, int64:i, Layout->:y) never fails {
+    Entry:e = s.entries[i];
+    drop put_header(o, raw name_field(s, i, y), e.date, e.owner, e.group, e.mode, y.stored[i]);
+    if (y.traits.only_headers) { pass true; }
+    if (y.traits.names_in_front) {
+        drop put(o, raw name_text(s, e.name));
+        int64:zeros = y.front[i] - (raw name_len(s, e.name));
+        while (zeros > 0i64) decreases zeros { drop put_byte(o, 0u8); zeros = zeros - 1i64; }
+    }
+    if (!(raw put_contents_of(s, o, e))) { pass false; }
+    int64:fill = (raw padded_len(y.stored[i])) - (y.front[i] + e.len);
+    while (fill > 0i64) decreases fill { drop put_byte(o, 10u8); fill = fill - 1i64; }
+    pass true;
+};
+
+// Writes the archive that `lay_out` has planned, whose index gets `date`. False after a message. Whether the output took all
 // of it is in o.fault.
-pub func:write_archive = bool(Session->:s, Out->:o, Layout->:y) never fails {
-    drop put(o, MAGIC);
-    if (y.has_index) { drop put_index(s, o, y); }
-    if (y.table_len > 0i64) { drop put_table(s, o, y); }
+pub func:write_archive = bool(Session->:s, Out->:o, Layout->:y, int64:date) never fails {
+    if (y.traits.only_headers) { drop put(o, MAGIC_THIN); } else { drop put(o, MAGIC); }
+    drop put_index(s, o, @y.index, date);
+    if (y.names.table_len > 0i64) { drop put_table(s, o, y); }
     for (int64:i in 0i64...s.entries.count) {
         if (!(raw put_entry(s, o, i, y))) { pass false; }
         if (o.fault != 0i64) { break; }

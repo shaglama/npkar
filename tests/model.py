@@ -63,7 +63,7 @@ def gnu(members, index=True, thin=False, date=0, wide=False):
     size, form = (8, ">Q") if wide else (4, ">I")
     texts = b"".join(name.encode() + b"\0" for name, _ in symbols)
     length = size * (1 + len(symbols)) + len(texts)
-    length += length % 2
+    length += -length % (8 if wide else 2)  # GNU ar fills a wide one to a multiple of 8
     at = 8 + len(front) + (60 + length if index and has_index(members) else 0)
     places, bodies = [], bytearray()
     for m, name in zip(members, fields):
@@ -112,13 +112,18 @@ def bsd(members, index=True, darwin=False, date=0, wide=False):
     return out + bodies
 
 
-def coff(members):
-    """The kind of Windows: two indexes, of which the second one is sorted, and names that end in 0."""
-    table, fields = b"", []
+def coff(members, index=True, date=0, wide=False):
+    """The kind of Windows: two indexes, of which the second one is sorted, and long names that end in 0, each once. With 64 bits
+    there's only the usual index, and without any the archive is of the usual kind."""
+    row_end = b"\0" if index else b"/\n"
+    index = index and (not wide or bool(names_of(members)))  # that of 64 bits is there only if there's a symbol
+    table, fields, rows = b"", [], {}
     for m in members:
         name = m.raw_name()
-        fields.append(name + b"/" if len(name) < 16 else b"/%d" % len(table))
-        table += b"" if len(name) < 16 else name + b"\0"
+        if len(name) >= 16 and name not in rows:
+            rows[name] = len(table)
+            table += name + row_end
+        fields.append(name + b"/" if len(name) < 16 else b"/%d" % rows[name])
     long = header("//", len(padded(table)), None, None, None, None) + padded(table) if table else b""
     first_of = {}
     for name, i in names_of(members):
@@ -128,14 +133,21 @@ def coff(members):
     texts = b"".join(name.encode() + b"\0" for name, _ in symbols)
     first = even(4 + 4 * len(symbols) + len(texts))
     second = even(8 + 4 * len(members) + 2 * len(symbols) + len(texts))
-    at = 8 + 60 + first + 60 + second + len(long)
+    if wide:
+        first = even(8 + 8 * len(symbols) + len(texts))
+    at = 8 + ((60 + first + (0 if wide else 60 + second)) if index else 0) + len(long)
     places, bodies = [], bytearray()
     for m, name in zip(members, fields):
         places.append(at + len(bodies))
         bodies += header(name, len(m.data), m.date, m.uid, m.gid, m.mode) + padded(m.data)
+    if not index:
+        return MAGIC + long + bodies
+    if wide:
+        one = struct.pack(">Q", len(symbols)) + b"".join(struct.pack(">Q", places[i]) for _, i in symbols) + texts
+        return MAGIC + header("/SYM64/", first, date, 0, 0, 0) + one.ljust(first, b"\0") + long + bodies
     one = struct.pack(">I", len(symbols)) + b"".join(struct.pack(">I", places[i]) for _, i in symbols) + texts
     by_name = sorted(symbols, key=lambda s: s[0].encode())
     two = (struct.pack("<I", len(members)) + b"".join(struct.pack("<I", p) for p in places) + struct.pack("<I", len(symbols))
            + b"".join(struct.pack("<H", i + 1) for _, i in by_name) + b"".join(name.encode() + b"\0" for name, _ in by_name))
-    return (MAGIC + header("/", first, 0, 0, 0, 0) + one.ljust(first, b"\0")
-            + header("/", second, 0, 0, 0, 0) + two.ljust(second, b"\0") + long + bodies)
+    return (MAGIC + header("/", first, date, 0, 0, 0) + one.ljust(first, b"\0")
+            + header("/", second, date, 0, 0, 0) + two.ljust(second, b"\0") + long + bodies)

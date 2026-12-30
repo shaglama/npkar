@@ -273,6 +273,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** a unit test lays out what `tests/model.py` lays out, for 2,000 random lists of members, and with limits at 2^32 exactly.
 
+**As built.** `traits.npk` is the small table, and layout and writer go by it for all kinds, so `WP-24` to `WP-26` begin with archives that are right already. `tests/drive/layout.npk` writes archives from lists of members: 2,000 random ones have the bytes of the model, and 400 of the model's have those of `llvm-ar`, each with and without an index and with 32 and 64 bits. That showed four rules of `llvm-ar` for Windows that doc 01 §6.3 didn't have. For macOS it gives members of one name dates of 1, 2 and so on, which `WP-25` has to do. Z3 proves what `sizes.npk` promises.
+
 ### WP-18 — The writer
 
 **Read.** Doc 02 §6; doc 00 §5.

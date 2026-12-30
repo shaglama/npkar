@@ -1,0 +1,40 @@
+// Where the names of members go: into the header, the table of long names, or in front of the contents (plan doc 01
+// §2, §5, §6, WP-17).
+
+mod:name_places;
+
+use "../contracts/ar_spec.npk".*;
+use "../contracts/session.npk".*;
+use "../edit/by_name.npk".*;
+use "../io/names.npk".*;
+use "./traits.npk".*;
+
+pub struct:NamePlaces = {
+    List<int64>:row;     // for each entry, where its name begins in the table, or -1 if it isn't there
+    int64:table_len;     // without its padding; 0 if there's no table
+};
+
+// Neighbours in a thin archive that were named alike share a row, and in an archive of Windows all members of one name.
+pub func:place_names = NamePlaces(Session->:s, Traits:t) never fails {
+    int64:count = s.entries.count;
+    NamePlaces:p = NamePlaces{ row: raw list_init::<int64>(is (count > 0i64) : count : 1i64), table_len: 0i64 };
+    ByName:known = raw by_name_new();  // of the groups in it, the row
+    List<int64>:row_of = raw list_init::<int64>(1i64);
+    for (int64:i in 0i64...count) {
+        int64:len = raw name_len(s, s.entries[i].name);
+        if (t.names_in_front || (!t.names_in_table && raw stands_in_header(len))) { drop list_push(@p.row, 0i64 - 1i64); continue; }
+        if (t.names_in_table && i > 0i64 && raw same_name(s, s.entries[i - 1i64].name, s.entries[i].name)) {
+            drop list_push(@p.row, p.row[i - 1i64]);
+            continue;
+        }
+        if (t.share_rows) {
+            int64:g = raw group_of(s, @known, raw name_text(s, s.entries[i].name));
+            if (g >= 0i64) { drop list_push(@p.row, row_of[g]); continue; }
+            drop by_name_add(s, @known, s.entries[i].name);
+            drop list_push(@row_of, p.table_len);
+        }
+        drop list_push(@p.row, p.table_len);
+        p.table_len = p.table_len + len + t.row_end;
+    }
+    pass p;
+};

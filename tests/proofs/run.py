@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Gate `proofs` (AT-08, plan doc 04 §8): what src/contracts/ar_spec.npk promises holds for every number.
+"""Gate `proofs` (AT-08, plan doc 04 §8): what src/contracts/ar_spec.npk and
+src/layout/sizes.npk promise holds for every number.
 
     run.py [--no-changes]
 
@@ -25,7 +26,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SPEC, LEMMAS = "src/contracts/ar_spec.npk", "tests/proofs/lemmas.npk"
+SPEC, SIZES, LEMMAS = "src/contracts/ar_spec.npk", "src/layout/sizes.npk", "tests/proofs/lemmas.npk"
 Z3 = pathlib.Path(os.environ.get("Z3", ROOT / "build/venv/bin/z3"))
 
 # function, what's there, what's put in its place: once each
@@ -55,6 +56,16 @@ CHANGES = [
     ("index_len", "symbols <= COUNT_MAX", "symbols <= PLACE_MAX"),
     ("index_byte", "i < 4i64", "i < 5i64"),
     ("index_byte", "8i64 * (3i64 - i)", "8i64 * (2i64 - i)"),
+    ("front_len", "result <= old(name_len) + 7i64", "result <= old(name_len) + 6i64"),
+    ("front_len", "- begins);", "- at);"),
+    ("front_len", "at + HEADER_LEN + name_len", "at + name_len"),
+    ("bsd_index_len", "MAGIC_LEN + HEADER_LEN + BSD_NAME_LEN +", "HEADER_LEN + BSD_NAME_LEN +"),
+    ("bsd_index_len", "BSD_NAME_LEN + 23i64 +", "BSD_NAME_LEN + 22i64 +"),
+    ("bsd_index_len", "(2i64 * number * symbols)", "(number * symbols)"),
+    ("bsd_index_len", "is (wide) : 8i64 : 4i64", "4i64"),
+    ("second_index_len", "(2i64 * symbols)", "(4i64 * symbols)"),
+    ("second_index_len", "result <= 9i64 +", "result <= 8i64 +"),
+    ("names_in_front_keep_their_places", "next % 8i64", "next % 16i64"),
     ("digits_are_read_as_written", "n <= DATE_MAX", "n <= DATE_MAX + 1i64"),
     ("digits_are_read_as_written", "int64:x7 = x6 / 10i64;", "int64:x7 = x6 / 100i64;"),
     ("limits_are_those_of_fields", "n <= OWNER_MAX", "n < OWNER_MAX"),
@@ -68,7 +79,7 @@ CHANGES = [
 def functions():
     """For each function that promises something: its file, and in how many places it ends."""
     out = {}
-    for path in (SPEC, LEMMAS):
+    for path in (SPEC, SIZES, LEMMAS):
         # one that stands in a single line promises nothing
         for name, body in re.findall(r"^pub func:(\w+) = [^\n]*(?<!\};)\n(.*?)^\};", (ROOT / path).read_text(), re.M | re.S):
             if "ensures" in body or "requires" in body:
@@ -117,7 +128,7 @@ def refused(changes):
     """Those of the changes, one for each function at most, that Z3 doesn't refuse with an example."""
     with tempfile.TemporaryDirectory(prefix="npkar-proofs-") as folder:
         copy = pathlib.Path(folder)
-        for file in (SPEC, LEMMAS):
+        for file in (SPEC, SIZES, LEMMAS):
             (copy / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / file, copy / file)
         known = functions()

@@ -38,7 +38,7 @@ what is wanted: a list of entries, each a member  edit/plan
 the symbols of each object   ╲                    objects/symbols_of -> elf, coff, macho, gcc, bitcode
   ▼                           ╲
 layout: names, index, where    ╲ t p x end here   list/table, list/contents, list/extract
-  each member begins                              layout/names, layout/index, layout/places
+  each member begins                              layout/name_places, layout/index, layout/places
   ▼
 a new file beside the old one: headers, tables,   emit/writer
   contents copied by the kernel

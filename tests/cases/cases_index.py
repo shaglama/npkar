@@ -175,9 +175,9 @@ def ranlib_refuses_what_is_no_archive(t):
     t.refused(ranlib=True)
 
 
-@case(differs={"gnu": "has no such variable"})
+@case(differs={"gnu": "has no such variable", "llvm": "fills the index to an even length only"})
 def index_with_64_bits(t):
-    """When a member stands beyond what 32 bits can say, the index is /SYM64/ with 64 bits. SYM64_THRESHOLD
+    """When a member stands beyond what 32 bits can say, the index is /SYM64/ with 64 bits, filled to a multiple of 8. SYM64_THRESHOLD
     lowers that limit, for tests."""
     members = [Member("o.o", objects.elf("foo", "bar"), ["foo", "bar"]), Member("p.o", objects.elf("b"), ["b"])]
     for m in members:

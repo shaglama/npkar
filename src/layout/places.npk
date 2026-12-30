@@ -1,60 +1,107 @@
-// Where everything stands in the new archive (PORT-07, plan doc 01 §2 to §4; first version, WP-03:
-// the usual kind, with an index of 32 bits).
+// Where everything stands in the new archive of any kind (PORT-07, plan doc 01 §2 to §6, WP-17).
 //
-// The index stands in front of the members and says where they are. So its length is worked out
-// first, from the number of symbols and the length of their names, and then the places.
+// The index stands in front of the members and says where they are. So its length is worked out first, and then the
+// places. If one is beyond what 32 bits can say, the index gets numbers of 64 bits and is longer, and all places are worked out once
+// more. They only grow by that, so twice is enough (tests/proofs).
 
 mod:places;
 
 use "../contracts/handles.npk".*;
 use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
 use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
+use "../io/environment.npk".*;
 use "../io/names.npk".*;
+use "../driver/messages.npk".*;
+use "../read/number.npk".*;
+use "./index.npk".*;
+use "./name_places.npk".*;
+use "./sizes.npk".*;
+use "./traits.npk".*;
+
+fixed int64:MOST_OF_COFF = 65535i64;   // members that the 16 bits of the Windows kind can number
 
 pub struct:Layout = {
-    bool:has_index;
-    int64:index_len;     // with its padding
-    int64:symbols;
-    int64:table_len;     // of the long names, without padding; 0 if there's no table
-    List<int64>:row;     // for each entry, where its name begins in the table, or -1 if it's in the header
+    Traits:traits;
+    Index:index;
+    NamePlaces:names;
+    List<int64>:front;   // for each entry, how many bytes stand in front of its contents: a name and zeros
+    List<int64>:stored;  // and the size in its header
 };
 
-func:count_symbols = NIL(Session->:s, Layout->:y) never fails {
-    if (s.opts.no_index) { pass NIL; }
-    int64:names_len = 0i64;
+// The first place that needs 64 bits. SYM64_THRESHOLD lowers it, as with llvm-ar, so that tests need no archives of 4 GB.
+func:wide_from = int64() never fails {
+    Variable:v = raw variable("SYM64_THRESHOLD");
+    if (!v.there || v.value.len > 16i64) { pass WIDE_FROM; }
+    Number:n = raw number_in(v.value, 10i64);
+    pass is (n.good && !n.empty && n.value >= 0i64 && n.value < WIDE_FROM) : n.value : WIDE_FROM;
+};
+
+// Puts the places of all entries into s.places, behind an index of a certain length. Gives the last header that decides
+// how wide the index is, or -1 if none does.
+func:place_all = int64(Session->:s, Layout->:y) never fails {
+    while (s.places.count > 0i64) decreases s.places.count { discard(raw list_pop(@s.places)); }
+    int64:index_len = raw len_of_index(@y.index);
+    int64:at = MAGIC_LEN + index_len;
+    if (y.names.table_len > 0i64) { at = raw place_after(at, y.names.table_len); }
+    int64:last = 0i64 - 1i64;
+    for (int64:i in 0i64...s.entries.count) {
+        drop list_push(@s.places, Place{ header: at, contents: at + HEADER_LEN + y.front[i] });
+        if (y.traits.last_of_all || (s.entries[i].is_object && s.entries[i].symbols > 0i64)) { last = at; }
+        at = raw place_after(at, is (y.traits.only_headers) : 0i64 : y.stored[i]);
+    }
+    pass last;
+};
+
+// Works out how long each member is with what the kind puts in front of its contents and behind them. False after a message
+// if that doesn't fit into a header.
+func:measure_members = bool(Session->:s, Layout->:y) never fails {
+    int64:at = MAGIC_LEN; // as if there were no index, which is how names in front are counted
+    bool:good = true;
     for (int64:i in 0i64...s.entries.count) {
         Entry:e = s.entries[i];
-        if (!e.is_object) { continue; }
-        y.has_index = true;
-        y.symbols = y.symbols + e.symbols;
-        for (int64:k in 0i64...e.symbols) { names_len = names_len + (raw name_len(s, s.symbols[e.first_symbol + k])) + 1i64; }
+        int64:front = is (y.traits.names_in_front) : raw front_len(at, raw name_len(s, e.name)) : 0i64;
+        int64:stored = front + (raw align_up(e.len, y.traits.fill));
+        if (stored > SIZE_MAX) { drop say_member(s, ARC_NUMBER_WIDE, s.opts.archive, e.name, "the size"); good = false; }
+        if (!(raw fits_date(e.date))) { drop say_member(s, ARC_NUMBER_WIDE, s.opts.archive, e.name, "the date"); good = false; }
+        if (e.owner > OWNER_MAX || e.group > OWNER_MAX) {
+            drop say_member(s, ARC_OWNER_WIDE, s.opts.archive, e.name, "");
+            if (e.owner > OWNER_MAX) { s.entries[i].owner = 0i64; }
+            if (e.group > OWNER_MAX) { s.entries[i].group = 0i64; }
+        }
+        drop list_push(@y.front, front);
+        drop list_push(@y.stored, stored);
+        if (good) { at = raw place_after(at, stored); }
     }
-    if (y.has_index) { y.index_len = raw index_len(y.symbols, names_len, false); }
-    pass NIL;
+    pass good;
 };
 
-func:place_names = NIL(Session->:s, Layout->:y) never fails {
-    for (int64:i in 0i64...s.entries.count) {
-        int64:len = raw name_len(s, s.entries[i].name);
-        if (raw stands_in_header(len)) { drop list_push(@y.row, 0i64 - 1i64); continue; }
-        drop list_push(@y.row, y.table_len);
-        y.table_len = y.table_len + len + 2i64; // a slash and a newline
-    }
-    pass NIL;
+// The layout of s.entries as an archive of the kind s.kind, with s.places filled. False in `good` after a message.
+pub struct:Laid = {
+    bool:good;
+    Layout:layout;
 };
 
-// Fills s.places.
-pub func:lay_out = Layout(Session->:s) never fails {
-    Layout:y = Layout{ has_index: false, index_len: 0i64, symbols: 0i64, table_len: 0i64, row: raw list_init::<int64>(16i64) };
-    drop count_symbols(s, @y);
-    drop place_names(s, @y);
-    int64:at = MAGIC_LEN;
-    if (y.has_index) { at = raw place_after(at, y.index_len); }
-    if (y.table_len > 0i64) { at = raw place_after(at, y.table_len); }
-    for (int64:i in 0i64...s.entries.count) {
-        drop list_push(@s.places, Place{ header: at, contents: at + HEADER_LEN });
-        at = raw place_after(at, s.entries[i].len);
+pub func:lay_out = Laid(Session->:s) never fails {
+    Traits:t = raw traits_of(s.kind, s.opts.no_index);
+    int64:room = is (s.entries.count > 0i64) : s.entries.count : 1i64;
+    Laid:l = Laid{
+        good: true,
+        layout: Layout{ traits: t, index: raw collect_symbols(s, t), names: raw place_names(s, t), front: raw list_init::<int64>(room), stored: raw list_init::<int64>(room) }
+    };
+    if (t.index == IndexForm.Coff && s.entries.count > MOST_OF_COFF) {
+        drop say(s, ARC_TOO_MANY, s.opts.archive, "");
+        l.good = false;
+        pass l;
     }
-    pass move(y);
+    l.good = raw measure_members(s, @l.layout);
+    if (!l.good) { pass l; }
+    drop measure_index(s, @l.layout.index, false);
+    int64:last = raw place_all(s, @l.layout);
+    if (l.layout.index.there && last >= (raw wide_from())) {
+        drop measure_index(s, @l.layout.index, true);
+        discard(raw place_all(s, @l.layout));
+    }
+    pass l;
 };

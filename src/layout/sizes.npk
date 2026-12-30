@@ -1,0 +1,44 @@
+// The arithmetic of the layouts that only some kinds of archives have (plan doc 01 §3, §6, WP-17). Z3 decides what's promised here
+// for every number, together with src/contracts/ar_spec.npk (gate AT-08).
+
+mod:sizes;
+
+use "../contracts/ar_spec.npk".*;
+
+// How many bytes stand in front of the contents of a member whose header begins at `at`: its name, and as many zeros as it
+// takes for the contents to begin at a multiple of 8.
+pub func:front_len = int64(int64:at, int64:name_len) pure never fails
+    requires (at >= 0i64 && at <= PLACE_MAX / 2i64)
+    requires (name_len >= 0i64 && name_len <= PLACE_MAX / 4i64)
+    ensures (result >= old(name_len) && result <= old(name_len) + 7i64)
+    ensures ((old(at) + HEADER_LEN + result) % 8i64) == 0i64 {
+    int64:begins = at + HEADER_LEN + name_len;
+    pass name_len + ((raw align_up(begins, 8i64)) - begins);
+};
+
+pub fixed int64:BSD_NAME_LEN = 12i64; // `__.SYMDEF` with three zeros, and `__.SYMDEF_64`
+
+// The length of the index of the BSDs' form, its name included: two lengths, a pair of numbers for each symbol, the names, and zeros
+// up to where the next header begins at a multiple of 8. The index itself is the first member.
+pub func:bsd_index_len = int64(int64:symbols, int64:names_len, bool:wide) pure never fails
+    requires (symbols >= 0i64 && symbols <= COUNT_MAX)
+    requires (names_len >= 0i64 && names_len <= PLACE_MAX / 4i64)
+    ensures ((MAGIC_LEN + HEADER_LEN + result) % 8i64) == 0i64
+    ensures (old(wide) || result >= BSD_NAME_LEN + 8i64 + (8i64 * old(symbols)) + old(names_len))
+    ensures (!old(wide) || result >= BSD_NAME_LEN + 16i64 + (16i64 * old(symbols)) + old(names_len))
+    ensures (result <= BSD_NAME_LEN + 23i64 + (16i64 * old(symbols)) + old(names_len)) {
+    int64:number = is (wide) : 8i64 : 4i64;
+    int64:begins = MAGIC_LEN + HEADER_LEN + BSD_NAME_LEN + (2i64 * number) + (2i64 * number * symbols) + names_len;
+    pass (raw align_up(begins, 8i64)) - (MAGIC_LEN + HEADER_LEN);
+};
+
+// The length of the second index of Windows: two counts, a place for each member, the number of a member for each symbol, and the names.
+pub func:second_index_len = int64(int64:members, int64:symbols, int64:names_len) pure never fails
+    requires (members >= 0i64 && members <= COUNT_MAX)
+    requires (symbols >= 0i64 && symbols <= COUNT_MAX)
+    requires (names_len >= 0i64 && names_len <= PLACE_MAX / 4i64)
+    ensures (result % 2i64) == 0i64
+    ensures result >= 8i64 + (4i64 * old(members)) + (2i64 * old(symbols)) + old(names_len)
+    ensures result <= 9i64 + (4i64 * old(members)) + (2i64 * old(symbols)) + old(names_len) {
+    pass raw padded_len(8i64 + (4i64 * members) + (2i64 * symbols) + names_len);
+};

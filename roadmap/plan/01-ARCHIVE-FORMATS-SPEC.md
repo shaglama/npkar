@@ -62,7 +62,7 @@ The index says 232 (`E8`), where the header of the object begins. That already c
 
 ## 3. An index of 64 bits (`Gnu` with `wide`)
 
-If a member that's in the index begins at 4,294,967,296 or later, the index is called `/SYM64/`, and its number of symbols and all places have 64 bits (`case:index_with_64_bits`). GNU `ar` was tried with an archive of 4.3 GB and does the same. The variable `SYM64_THRESHOLD`, which `llvm-ar` has too, lowers the limit, so that tests don't need such files.
+If a member that's in the index begins at 4,294,967,296 or later, the index is called `/SYM64/`, and its number of symbols and all places have 64 bits (`case:index_with_64_bits`). It's filled with zeros to a multiple of 8. GNU `ar` was tried with four archives of 4.3 GB: a member that isn't in the index may be as far behind as it likes, and a listed one at 4,294,967,294 leaves 32 bits. For the other kinds `llvm-ar` decides: there the last member of all counts, and the length only has to be even. The variable `SYM64_THRESHOLD`, which `llvm-ar` has too, lowers the limit, so that tests don't need such files.
 
 The wider index moves all members. So: work out the places with 32 bits; if the last one that's in the index is over the limit, work them out once more with 64. They only grow, so there's no third time. If such an archive is changed and 32 bits are enough again, it gets them (`case:index_with_64_bits_isnt_kept`).
 
@@ -118,7 +118,9 @@ A new archive whose first member is a Mach-O object is of this kind, without `--
 
 - **First index**: as in §2, and there in any case. A name that several members define is in it once, for the first of them (`case:format_coff_has_a_name_once`).
 - **Second index**, of the same names, called `/` as well, with numbers from the lowest byte up: the number of members (32 bits), the place of each member's header (32 each), the number of symbols (32), for each symbol the number of its member from 1 (16 each), and the names, each with a 0, **sorted by their bytes**. The numbers are in the order of the names.
-- **Table of long names**: each row ends in a 0, not in `/` and a newline. The padding is a newline.
+- **Table of long names**: each row ends in a 0, not in `/` and a newline, and members of one name share it. The padding is a newline.
+- When a place needs 64 bits, there's only the index of §3, with each name once, and none if there's no symbol.
+- With `S` there's no index, and the rows of the table end as in §2.
 - More than 65,535 members don't fit into 16 bits and are an error (`NPKAR-ARC-011`).
 
 Without `--format`, objects of Windows get the usual kind, as from GNU `ar` (`case:index_of_windows_objects`). GNU `ld` and `lld` read both.
