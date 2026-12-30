@@ -193,8 +193,8 @@ func:check_member = NIL(Session->:s, Found->:a, SymbolsListed->:x, ByMember->:m,
     if (c.source.i == 0i64) { pass NIL; }
     int64:said = s.diags.count;
     drop forget_symbols(s);
-    bool:for_windows = s.kind == ArchiveKind.Coff;
-    ObjectKind:kind = raw symbols_of(s, c.source, c.at, c.len, for_windows);
+    bool:all_weak = raw list_all_weak(s.kind);
+    ObjectKind:kind = raw symbols_of(s, c.source, c.at, c.len, all_weak);
     bool:unsure = s.diags.count > said; // it has assembly that nobody but an assembler can read
     while (s.diags.count > said) decreases s.diags.count - said { discard(raw list_pop(@s.diags)); }
     int64:fault = raw src_fault(s, c.source);
@@ -225,7 +225,7 @@ func:check_member = NIL(Session->:s, Found->:a, SymbolsListed->:x, ByMember->:m,
         if (wrong.len > 0i64 && kind == ObjectKind.Elf && (raw difference(s, USUAL, x, m, i, false)).len == 0i64 && raw elf_has_own_code(s, c.source, c.at, c.len)) { wrong = ""; }
         if (wrong.len > 0i64 && unsure && m.first[i + 1i64] - m.first[i] > s.symbols.count) { wrong = ""; }
         if (wrong.len > 0i64 && kind == ObjectKind.Elf && raw has_machine_names(s, x, m, i, c)) { wrong = ""; }
-        if (wrong.len > 0i64 && kind == ObjectKind.Coff && !for_windows) {
+        if (wrong.len > 0i64 && kind == ObjectKind.Coff && !all_weak) { // llvm-ar lists them in these kinds too
             drop forget_symbols(s);
             discard(raw symbols_of(s, c.source, c.at, c.len, true));
             if ((raw difference(s, USUAL, x, m, i, true)).len == 0i64) { wrong = ""; }

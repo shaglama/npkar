@@ -5,6 +5,7 @@
 
 mod:symbols_of;
 
+use "../contracts/ar_spec.npk".*;
 use "../contracts/handles.npk".*;
 use "../contracts/formats.npk".*;
 use "../contracts/rows.npk".*;
@@ -53,10 +54,13 @@ pub func:looks_like = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len)
     pass ObjectKind.NoObject;
 };
 
+// GNU ar leaves a weak name of an object of Windows out of the index if it only says what to take when nobody else has it. llvm-ar, which made
+// all other kinds, lists it.
+pub func:list_all_weak = bool(ArchiveKind:k) pure never fails { pass k != ArchiveKind.Gnu && k != ArchiveKind.GnuThin; };
+
 // Puts the names that the `len` bytes at `at` of an open source offer behind s.symbols, in the object's own order.
-// NoObject if it's none, or can't be read to its end. An archive of the kind of Windows lists a few more names. s.processor says whose
-// code it is.
-pub func:symbols_of = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len, bool:for_windows) never fails {
+// NoObject if it's none, or can't be read to its end. `all_weak` is for the kinds that list_all_weak. s.processor says whose code it is.
+pub func:symbols_of = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len, bool:all_weak) never fails {
     int64:before = s.symbols.count;
     ObjectKind:kind = raw looks_like(s, src, at, len);
     bool:good = false;
@@ -67,7 +71,7 @@ pub func:symbols_of = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len,
         (ObjectKind.Bitcode)  { good = raw bitcode_symbols(s, src, at, len); },
         (ObjectKind.Macho)    { good = raw macho_symbols(s, src, at, len); },
         (ObjectKind.Import)   { good = raw import_symbols(s, src, at, len); },
-        (ObjectKind.Coff)     { good = raw coff_symbols(s, src, at, len, for_windows); }
+        (ObjectKind.Coff)     { good = raw coff_symbols(s, src, at, len, all_weak); }
     }
     if (good) { pass kind; }
     while (s.symbols.count > before) decreases s.symbols.count - before { discard(raw list_pop(@s.symbols)); }

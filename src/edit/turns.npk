@@ -1,7 +1,8 @@
 // Several npkars at one archive, as when `make -j` adds objects to a library one by one (plan doc 02 §6).
 //
 // Each one locks the archive before it reads it, and holds it until the new one is in its place. Whoever waited looks again then: what it has
-// locked isn't the archive any more. GNU ar does nothing of this kind, and members get lost.
+// locked isn't the archive any more. If there's no archive, there's nothing to lock. Then the new one gets its name only if there's still none, and
+// whoever comes too late begins again. GNU ar does nothing of this kind, and members get lost.
 
 mod:turns;
 
@@ -17,34 +18,41 @@ fixed int64:PAUSE       = 2000000i64;  // 2 ms
 fixed int64:MOST_PAUSES = 15000i64;    // half a minute. Then it goes on without: somebody may hold a lock for ever
 fixed int64:MOST_TRIES  = 1000i64;
 
-// Waits for the archive, if it's there. Gives the file that has the lock, which the end of the program opens again too, or -1.
-pub func:take_turn = int64(Session->:s) never fails {
+// Whether there's an archive is asked once, and here. Asked again later, the answer could be another one, and then the archive of somebody else would be
+// changed without a lock.
+pub struct:Turn = {
+    int64:file;          // has the lock, which the end of the program opens again too; or -1
+    bool:is_there;
+};
+
+pub func:no_turn = Turn() pure never fails { pass Turn{ file: 0i64 - 1i64, is_there: false }; };
+
+// Waits for the archive, if it's there.
+pub func:take_turn = Turn(Session->:s) never fails {
     string:path = raw name_text(s, s.opts.archive);
     int64:pauses = 0i64;
     while (pauses < MOST_PAUSES) decreases MOST_PAUSES - pauses {
         Answer:a = raw open_to_lock(path);
-        if (a.fault != 0i64) { pass 0i64 - 1i64; } // it's not there, or can't be written, and that's said later
+        if (a.fault != 0i64) { pass Turn{ file: 0i64 - 1i64, is_there: a.fault != ENOENT }; } // if it can't be written, that's said later
         int64:fault = (raw lock_file(a.value)).fault;
         if (fault == 0i64) {
             Facts:locked = raw facts_of_file(a.value);
             Facts:there = raw facts_of(path);
-            if (there.fault == 0i64 && locked.fault == 0i64 && there.inode == locked.inode && there.device == locked.device) { pass a.value; }
-        } else if (fault != EAGAIN && fault != EACCES) { pass raw give_up(a.value); } // the file system has no locks
+            if (there.fault == 0i64 && locked.fault == 0i64 && there.inode == locked.inode && there.device == locked.device) { pass Turn{ file: a.value, is_there: true }; }
+        } else if (fault != EAGAIN && fault != EACCES) { // the file system has no locks
+            discard(raw close_file(a.value));
+            break;
+        }
         else { drop sleep_for(PAUSE); }
         discard(raw close_file(a.value));
         pauses = pauses + 1i64;
     }
-    drop say(s, FILE_LOCKED, s.opts.archive, "");
-    pass 0i64 - 1i64;
+    if (pauses == MOST_PAUSES) { drop say(s, FILE_LOCKED, s.opts.archive, ""); }
+    pass Turn{ file: 0i64 - 1i64, is_there: true };
 };
 
-func:give_up = int64(int64:file) never fails {
-    discard(raw close_file(file));
-    pass 0i64 - 1i64;
-};
-
-pub func:end_turn = NIL(int64:file) never fails {
-    if (file >= 0i64) { discard(raw close_file(file)); }
+pub func:end_turn = NIL(Turn:turn) never fails {
+    if (turn.file >= 0i64) { discard(raw close_file(turn.file)); }
     pass NIL;
 };
 

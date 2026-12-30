@@ -2,6 +2,7 @@
 
 mod:second_index;
 
+use "../contracts/ar_spec.npk".*;
 use "../contracts/handles.npk".*;
 use "../contracts/formats.npk".*;
 use "../contracts/rows.npk".*;
@@ -19,10 +20,7 @@ pub struct:Listed = {
 
 // `n` in so many bytes.
 pub func:put_bytes_of = NIL(Out->:o, int64:n, int64:bytes, bool:big) never fails {
-    for (int64:i in 0i64...bytes) {
-        int64:shift = 8i64 * (is (big) : (bytes - 1i64) - i : i);
-        drop put_byte(o, ((n >> shift) & 255i64) =>! uint8);
-    }
+    for (int64:i in 0i64...bytes) { drop put_byte(o, raw index_byte(n, i, bytes, big)); }
     pass NIL;
 };
 

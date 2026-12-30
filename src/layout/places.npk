@@ -14,6 +14,7 @@ use "../contracts/session.npk".*;
 use "../io/environment.npk".*;
 use "../io/names.npk".*;
 use "../driver/messages.npk".*;
+use "../read/kind.npk".*;
 use "../read/number.npk".*;
 use "./index.npk".*;
 use "./name_places.npk".*;
@@ -30,12 +31,14 @@ pub struct:Layout = {
     List<int64>:stored;  // and the size in its header
 };
 
-// The first place that needs 64 bits. SYM64_THRESHOLD lowers it, as with llvm-ar, so that tests need no archives of 4 GB.
-func:wide_from = int64() never fails {
+// Whether the last place in the index needs 64 bits. SYM64_THRESHOLD lowers the first one that does, as with llvm-ar, so that tests need no
+// archives of 4 GB.
+func:is_wide = bool(int64:last) never fails {
+    if (raw needs_wide_index(last)) { pass true; }
     Variable:v = raw variable("SYM64_THRESHOLD");
-    if (!v.there || v.value.len > 16i64) { pass WIDE_FROM; }
+    if (!v.there || v.value.len > 16i64) { pass false; }
     Number:n = raw number_in(v.value, 10i64);
-    pass is (n.good && !n.empty && n.value >= 0i64 && n.value < WIDE_FROM) : n.value : WIDE_FROM;
+    pass n.good && !n.empty && n.value >= 0i64 && last >= n.value;
 };
 
 // Puts the places of all entries into s.places, behind an index of a certain length. Gives the last header that decides
@@ -64,12 +67,14 @@ func:measure_members = bool(Session->:s, Layout->:y) never fails {
         Entry:e = s.entries[i];
         int64:front = is (y.traits.names_in_front) : raw front_len(at, raw name_len(s, e.name)) : 0i64;
         int64:stored = front + (raw align_up(e.len, y.traits.fill));
-        if (stored > SIZE_MAX) { drop say_member(s, ARC_NUMBER_WIDE, s.opts.archive, e.name, "the size"); good = false; }
+        if (!(raw fits_field(stored, SIZE_WIDTH))) { drop say_member(s, ARC_NUMBER_WIDE, s.opts.archive, e.name, "the size"); good = false; }
         if (!(raw fits_date(e.date))) { drop say_member(s, ARC_NUMBER_WIDE, s.opts.archive, e.name, "the date"); good = false; }
-        if (e.owner > OWNER_MAX || e.group > OWNER_MAX) {
+        bool:owner_fits = raw fits_field(e.owner, OWNER_WIDTH);
+        bool:group_fits = raw fits_field(e.group, OWNER_WIDTH);
+        if (!owner_fits || !group_fits) {
             drop say_member(s, ARC_OWNER_WIDE, s.opts.archive, e.name, "");
-            if (e.owner > OWNER_MAX) { s.entries[i].owner = 0i64; }
-            if (e.group > OWNER_MAX) { s.entries[i].group = 0i64; }
+            if (!owner_fits) { s.entries[i].owner = 0i64; }
+            if (!group_fits) { s.entries[i].group = 0i64; }
         }
         drop list_push(@y.front, front);
         drop list_push(@y.stored, stored);
@@ -86,6 +91,9 @@ pub struct:Laid = {
 
 pub func:lay_out = Laid(Session->:s) never fails {
     Traits:t = raw traits_of(s.kind, s.opts.no_index);
+    // The first member of these kinds is taken for an index if it's called like one
+    bool:like_index = t.names_in_front && s.entries.count > 0i64 && raw is_index_of_bsd(raw name_text(s, s.entries[0i64].name));
+    t.always_index = t.always_index || like_index;
     int64:room = is (s.entries.count > 0i64) : s.entries.count : 1i64;
     Laid:l = Laid{
         good: true,
@@ -96,11 +104,16 @@ pub func:lay_out = Laid(Session->:s) never fails {
         l.good = false;
         pass l;
     }
+    if (like_index && s.opts.no_index) {
+        drop say_member(s, ARC_LIKE_INDEX, s.opts.archive, s.entries[0i64].name, "");
+        l.good = false;
+        pass l;
+    }
     l.good = raw measure_members(s, @l.layout);
     if (!l.good) { pass l; }
     drop measure_index(s, @l.layout.index, false);
     int64:last = raw place_all(s, @l.layout);
-    if (l.layout.index.there && last >= (raw wide_from())) {
+    if (l.layout.index.there && raw is_wide(last)) {
         drop measure_index(s, @l.layout.index, true);
         discard(raw place_all(s, @l.layout));
     }

@@ -2,7 +2,7 @@
 import model
 import objects
 from cases_kinds import FILES, NO_FORMAT, holds
-from harness import case
+from harness import LLVM_BIN, case
 from model import Member
 
 
@@ -45,6 +45,25 @@ def format_coff_for_arm64ec_lists_imports_twice(t):
     names = "__IMPORT_DESCRIPTOR_dll", "__NULL_IMPORT_DESCRIPTOR", "\x7fdll_NULL_THUNK_DATA"
     own, x64 = of(model.ARM64, "own.obj", *names, "__IMPORT_DESCRIPTOR", "f"), of(0x8664, "x64.obj", *names, "g")
     each_holds(t, [own, of(model.ARM64X, "x.obj", "h")], [x64, own], [own], [of(model.ARM64X, "x.obj", "h"), x64])
+
+
+@case(differs=NO_FORMAT)
+def format_coff_for_arm64ec_goes_by_the_triple_of_llvms_code(t):
+    """LLVM's code says for which processor and system it is. The third index has only that for x86-64 and ARM64EC, and only the code for Windows on ARM64 brings it about."""
+    x64, own = of(0x8664, "x64.obj", "g"), of(model.ARM64, "own.obj", "h")
+    triples = {
+        0x8664: ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "amd64-pc-windows-msvc", "x86_64h-apple-macosx", "arm64ec-pc-linux"],
+        model.ARM64: ["aarch64-pc-windows-msvc19.33.0", "arm64-pc-win32", "arm64e-pc-windows", "arm64x-pc-windows"],
+        model.ARM64EC: ["arm64ec-pc-windows-msvc", "arm64ec-uwp-windows"],
+        0: ["", "i686-pc-windows-msvc", "thumbv7-pc-windows-msvc", "riscv64-unknown-elf", "wasm32-unknown-unknown", "x86_64_v3-pc-linux", "aarch64-unknown-linux-gnu", "arm64-apple-macosx",
+            "aarch64-windows", "aarch64-pc-linux-windows", "aarch64_be-pc-windows", "aarch64--", "aarch64"],
+    }
+    for machine, all_of_it in triples.items():
+        for triple in all_of_it:
+            t.file("code.ll", f'target triple = "{triple}"\ndefine void @f() {{\n  ret void\n}}\n')
+            t.command([str(LLVM_BIN / "llvm-as"), "code.ll", "-o", "code.obj"])
+            code = Member("code.obj", t.bytes("code.obj"), ["f"], machine=machine)
+            each_holds(t, [code, x64], [code, own], [own, x64, code], [code])
 
 
 @case(differs={"gnu": "drops all indexes but the usual one, and no linker finds the names of ARM64EC then"})

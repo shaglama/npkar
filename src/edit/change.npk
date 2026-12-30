@@ -20,15 +20,27 @@ use "../read/thin.npk".*;
 use "./kinds.npk".*;
 use "./plan.npk".*;
 
-// Reads the symbols of the members that stay. An index that's there is never believed. False after a message.
+fixed int64:PERMISSIONS = 4095i64; // 7777 in octal
+
+// Where the contents of a file that's added are. It's open then. Without a source after a message.
+func:contents_of_file = Span(Session->:s, Entry:e) never fails {
+    int64:fault = raw src_open(s, e.source);
+    if (fault != 0i64) { drop say(s, FILE_READ, s.sources[e.source.i - 1i64].path, raw why(fault)); }
+    pass Span{ source: is (fault == 0i64) : e.source : NO_SOURCE, at: e.contents, len: e.len };
+};
+
+// Reads the symbols of the members that stay. An index that's there is never believed. The files were read when they were added, and are
+// again if the first of them has made the archive one of macOS, and that lists more. False after a message.
 func:read_old_symbols = bool(Session->:s, Found->:a) never fails {
+    bool:all_weak = raw list_all_weak(s.kind);
+    bool:files_too = all_weak && s.weak_left_out;
     for (int64:i in 0i64...s.entries.count) {
         Entry:e = s.entries[i];
-        if (e.origin != Origin.Old) { continue; }
-        Span:c = raw contents_of(s, a, e.member.i - 1i64);
+        if (e.origin == Origin.Text || (e.origin != Origin.Old && !files_too)) { continue; }
+        Span:c = is (e.origin == Origin.Old) : raw contents_of(s, a, e.member.i - 1i64) : raw contents_of_file(s, e);
         if (c.source.i == 0i64) { pass false; }
         e.first_symbol = s.symbols.count;
-        e.is_object = (raw symbols_of(s, c.source, c.at, c.len, s.kind == ArchiveKind.Coff)) != ObjectKind.NoObject;
+        e.is_object = (raw symbols_of(s, c.source, c.at, c.len, all_weak)) != ObjectKind.NoObject;
         e.processor = s.processor;
         e.symbols = s.symbols.count - e.first_symbol;
         if ((raw src_fault(s, c.source)) != 0i64) {
@@ -55,11 +67,22 @@ func:cut_old_names = NIL(Session->:s) never fails {
     pass NIL;
 };
 
+// With U, GNU ar's kinds have the whole mode of a file, which says too that it's one. llvm-ar's kinds have the permissions alone. A member that
+// was one already keeps what it has.
+func:fit_modes = NIL(Session->:s) never fails {
+    if (s.kind == ArchiveKind.Gnu || s.kind == ArchiveKind.GnuThin) { pass NIL; }
+    for (int64:i in 0i64...s.entries.count) {
+        if (s.entries[i].origin == Origin.File) { s.entries[i].mode = s.entries[i].mode & PERMISSIONS; }
+    }
+    pass NIL;
+};
+
 // Makes the archive that the plan says, in the place of the one that's there, or where there's none. False after a message, and
 // then nothing has changed.
 pub func:make_archive = bool(Session->:s, Found->:a, Plan->:p) never fails {
     drop plan_done(s, p);
     drop cut_old_names(s);
+    drop fit_modes(s);
     if (!s.opts.no_index && !(raw read_old_symbols(s, a))) { pass false; }
     if (s.kind == ArchiveKind.Darwin && !s.opts.real_data) { drop number_dates(s); }
     Laid:l = raw lay_out(s);

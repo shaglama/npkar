@@ -38,7 +38,7 @@ pub func:kind_for_new = ArchiveKind(Session->:s) never fails {
 
 // If it says none, the first member decides: an object of macOS is of no use to any linker in an archive of another kind than macOS's.
 pub func:kind_by_first = ArchiveKind(Session->:s, Entry:first) never fails {
-    if (s.opts.thin || s.opts.kind_given || first.origin != Origin.File) { pass s.kind; }
+    if (s.opts.thin || s.opts.kind_given || first.origin == Origin.Old || first.origin == Origin.Text) { pass s.kind; }
     if ((raw src_open(s, first.source)) != 0i64) { pass s.kind; } // which is going to be said when it's written
     bool:macos = (raw looks_like(s, first.source, first.contents, first.len)) == ObjectKind.Macho;
     drop src_close(s, first.source);

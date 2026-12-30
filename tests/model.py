@@ -85,6 +85,9 @@ def gnu(members, index=True, thin=False, date=0, wide=False):
     return out + front + bodies
 
 
+LIKE_INDEX = {"__.SYMDEF", "__.SYMDEF SORTED", "__.SYMDEF_64", "__.SYMDEF_64 SORTED"}  # the first member of the BSDs' kinds is one if it's called so
+
+
 def bsd(members, index=True, darwin=False, date=0, wide=False, by_name=False):
     """The kind of the BSDs, and that of macOS, which aligns the members to 8 bytes as well. With `by_name` the index is sorted, as Apple's tools
     write it: the pairs are, and the names stay where they are."""
@@ -95,7 +98,7 @@ def bsd(members, index=True, darwin=False, date=0, wide=False, by_name=False):
     called = b"__.SYMDEF" + b"_64" * wide + b" SORTED" * by_name
     called = called.ljust(20 if by_name else 12, b"\0")
     usual = wide and not darwin  # llvm-ar gives the BSDs the usual index when it needs 64 bits
-    if index and (has_index(members) or darwin):
+    if index and (has_index(members) or darwin or members and members[0].name in LIKE_INDEX):
         front = 60 + len(called) + size + 2 * size * len(symbols) + size + len(texts)
         front += -(8 + front) % 8
         if usual:

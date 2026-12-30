@@ -179,7 +179,7 @@ FAULTS = [
     ("cases", "edit/reindex.npk", "s.entries = raw list_init::<Entry>(16i64);", ""),
     ("cases", "edit/reindex.npk", "if (is_wrong && counts) { pass NIL; }", ""),
     ("cases", "driver/ranlib.npk", "raw last_part_at(path)", "0i64"),
-    ("cases", "npkar.npk", "if (s.opts.make_index) { pass raw index_archive(s); }", ""),
+    ("cases", "npkar.npk", "if (s.opts.make_index) { s.opts.operation = Operation.Index; pass raw index_archive(s); }", ""),
     # WP-23
     ("cases", "layout/name_places.npk", "raw same_text(raw text_part(name, 0i64, 9i64), \"__.SYMDEF\")", "false"),
     ("cases", "layout/name_places.npk", "(35u8) { pass !(raw same_text(raw text_part(name, 0i64, 3i64), \"#1/\")) && !(raw same_text(name, \"#1\")); }", "(35u8) { pass true; }"),
@@ -220,7 +220,7 @@ FAULTS = [
     ("cases", "driver/cli.npk", "if (s.opts.thin && s.opts.kind_given && s.opts.kind != ArchiveKind.Gnu)", "if (false)"),
     ("diff", "layout/traits.npk", "t.names_in_front = true; t.fill = 8i64;", "t.names_in_front = true; t.fill = 4i64;"),
     ("diff", "layout/traits.npk", "t.share_rows = true;", ""),
-    ("cases", "edit/add.npk", "s.kind == ArchiveKind.Coff", "false"),
+    ("cases", "edit/add.npk", "raw list_all_weak(s.kind)", "false"),
     # WP-27
     ("cases", "edit/libraries.npk", "if (plain) { e.date = 0i64; e.owner = 0i64; e.group = 0i64; e.mode = PLAIN_MODE; }", ""),
     ("cases", "edit/libraries.npk", "e.contents = c.at;", ""),
@@ -290,7 +290,7 @@ FAULTS = [
     ("rung5", "objects/macho.npk", "if ((type & N_EXT) == 0i64 ||", "if ((type & N_EXT) != 0i64 ||"),
     # The review at CP-6
     ("cases", "edit/kinds.npk", "ARC_THIN, s.opts.archive, is (thin) :", "ARC_THIN, s.opts.archive, is (!thin) :"),
-    ("stopping", "edit/turns.npk", "    drop say(s, FILE_LOCKED, s.opts.archive, \"\");\n", ""),
+    ("stopping", "edit/turns.npk", "    if (pauses == MOST_PAUSES) { drop say(s, FILE_LOCKED, s.opts.archive, \"\"); }\n", ""),
     ("cases", "driver/messages.npk", "if (!(raw may_be_written_over(raw name_text(s, s.opts.json_file)))) {", "if (false) {"),
     ("cases", "layout/index.npk", "    has_third = has_third && has_others;\n", ""),
     ("cases", "layout/index.npk", "                x.third[k].entry = i;\n", ""),
@@ -302,6 +302,26 @@ FAULTS = [
     ("cases", "check/check_index.npk", "if (!(raw only_zeros(b, name, over))) {", "if (false) {"),
     ("cases", "check/check_index.npk", " && raw elf_has_own_code(s, c.source, c.at, c.len)", " && false"),
     ("cases", "driver/cli.npk", "s.opts.operation == Operation.Check && raw changes_something(@s.opts)", "false"),
+    # What a reader found at CP-7
+    ("stopping", "npkar.npk", "drop change_once(s, o, !turn.is_there);", "drop change_once(s, o, (raw facts_of(raw name_text(s, s.opts.archive))).fault == ENOENT);"),
+    ("stopping", "edit/reindex.npk", "    if (!turn.is_there) { pass raw say(s, FILE_NO_ARCHIVE, s.opts.archive, \"\"); }\n", ""),
+    ("stopping", "driver/script.npk", "        if (!d.turn.is_there) { drop say(s, FILE_NO_ARCHIVE, archive, \"\"); pass false; }\n", ""),
+    ("stopping", "driver/script.npk", "    if (d.is_new) { d.turn = raw take_turn(s); }\n", "    if (d.is_new) { d.turn.is_there = (raw facts_of(raw name_text(s, s.opts.archive))).fault != ENOENT; }\n"),
+    ("stopping", "emit/commit.npk", "    if (good && unwritten == 0i64) { unwritten = (raw has_arrived(d.file)).fault; }\n", ""),
+    ("cases", "npkar.npk", "s.opts.operation = Operation.Index; ", ""),
+    ("cases", "read/kind.npk", "at != MAGIC_LEN && ", "false && "),
+    ("cases", "layout/places.npk", "last >= n.value", "last > n.value"),
+    ("cases", "layout/places.npk", "    t.always_index = t.always_index || like_index;\n", ""),
+    ("cases", "layout/places.npk", "if (like_index && s.opts.no_index) {", "if (false) {"),
+    ("cases", "objects/bitcode.npk", "s.processor = Processor.Indifferent;", "s.processor = Processor.Another;"),
+    ("cases", "objects/bitcode.npk", " || raw same_text(raw text_part(system, 0i64, 5i64), \"win32\")", ""),
+    ("cases", "objects/bitcode.npk", "is (windows) : Processor.Arm64ec : Processor.Another;", "Processor.Arm64ec;"),
+    ("cases", "edit/change.npk", "(e.origin != Origin.Old && !files_too)", "e.origin != Origin.Old"),
+    ("cases", "edit/change.npk", "bool:all_weak = raw list_all_weak(s.kind);", "bool:all_weak = s.kind == ArchiveKind.Coff;"),
+    ("cases", "edit/change.npk", "    drop fit_modes(s);\n", ""),
+    ("cases", "edit/change.npk", "if (s.entries[i].origin == Origin.File) { s.entries[i].mode", "if (s.entries[i].origin != Origin.Old) { s.entries[i].mode"),
+    ("cases", "driver/script.npk", "    if (raw is_archive(s, path)) { pass true; }\n", ""),
+    ("cases", "driver/script.npk", "bool:yes = (raw looks_like(s, id, 0i64, s.sources[id.i - 1i64].size)) != ObjectKind.NoObject;", "bool:yes = false;"),
 ]
 
 

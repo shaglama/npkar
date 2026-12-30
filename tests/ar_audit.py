@@ -172,7 +172,7 @@ def read(path, say, nested=False):
         archive.rules = "Coff" if archive.kind == "Gnu" and b"\0" in archive.table and b"/\n" not in archive.table else archive.kind
         read_other_names(archive, say)
     for entry in entries:  # a name in the table of long names is a member's, whatever it looks like
-        entry.special = entry.field in SPECIAL or archive.kind in ("Bsd", "Darwin") and entry.name in SPECIAL and entry.name.startswith(b"__.")
+        entry.special = entry.field in SPECIAL or archive.kind in ("Bsd", "Darwin") and entry is entries[0] and entry.name in SPECIAL and entry.name.startswith(b"__.")
     archive.members = [entry for entry in entries if not entry.special]
     archive.numbers = {member.place: number for number, member in enumerate(archive.members)}
     archive.index = entries[0] if entries and entries[0].special and entries[0].name in INDEXES | SORTED else None
@@ -344,7 +344,7 @@ def check_headers(archive, rules, say):
             form = b"" if entry.field == b"//" else b"0" if entry.special and entry.name in INDEXES and what != "date" else form
             if not re.fullmatch(rb"(?:%b) *" % form, entry.raw[at:end]):
                 say("Headers", entry.place + at, f"the {what} of {show(entry.name)} is {show(entry.raw[at:end])}")
-        if not entry.name or b"\0" in entry.name:
+        if (not entry.name or b"\0" in entry.name) and entry.inside is None:  # what a member is called in another archive is no fault of this one
             say("Names", entry.place, f"the name is {show(entry.name)}")
         slot = next((slot for slot, names in enumerate(slots) if entry.special and entry.name in names), len(slots))
         if entry.special and slot == len(slots):

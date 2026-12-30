@@ -93,7 +93,7 @@ func:put_contents_of = bool(Session->:s, Out->:o, int64:i) never fails {
     // archive that's there stays open for later ones.
     bool:goes_on = i + 1i64 < s.entries.count && (raw source_of(s, i + 1i64)).i == src.i;
     if (fault == 0i64 && !goes_on) { fault = raw src_unchanged(s, src); }
-    if (e.origin == Origin.File && !goes_on) { drop src_close(s, src); }
+    if ((e.origin == Origin.File || e.origin == Origin.Taken) && !goes_on) { drop src_close(s, src); }
     if (fault == 0i64) { pass true; }
     bool:changed = fault == SRC_CHANGED || fault == SRC_TOO_SHORT;
     drop say(s, is (changed) : FILE_CHANGED : FILE_READ, s.sources[src.i - 1i64].path, is (changed) : "" : raw why(fault));

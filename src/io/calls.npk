@@ -20,10 +20,8 @@ pub fixed int64:EINTR   = 4i64;
 pub fixed int64:EIO     = 5i64;
 pub fixed int64:EAGAIN  = 11i64;
 pub fixed int64:EACCES  = 13i64;
-pub fixed int64:EBUSY   = 16i64;
 pub fixed int64:EPERM   = 1i64;
 pub fixed int64:EEXIST  = 17i64;
-pub fixed int64:EXDEV   = 18i64;
 pub fixed int64:EISDIR  = 21i64;
 pub fixed int64:EINVAL  = 22i64;
 pub fixed int64:ENOSPC  = 28i64;
@@ -73,6 +71,7 @@ fixed int64:NR_FCNTL      = 72i64;
 fixed int64:NR_FTRUNCATE  = 77i64;
 fixed int64:F_SETFL       = 4i64;
 fixed int64:F_OFD_SETLK   = 37i64;
+fixed int64:F_DUPFD_CLOEXEC = 1030i64;
 fixed int64:NR_PREAD64    = 17i64;
 fixed int64:NR_NANOSLEEP  = 35i64;
 fixed int64:NR_SENDFILE   = 40i64;
@@ -166,6 +165,13 @@ pub func:open_nameless = Answer(string:directory, int64:mode) never fails {
 };
 
 pub func:close_file = Answer(int64:file) never fails { pass raw answer(sys(NR_CLOSE, file)); };
+
+// What closing an open file would say, without closing it. Over a network, or where there are quotas, only that tells whether all that was written
+// has found room, and the end of any descriptor asks.
+pub func:has_arrived = Answer(int64:file) never fails {
+    Answer:second = raw answer(sys(NR_FCNTL, file, F_DUPFD_CLOEXEC, 0i64));
+    pass is (second.fault != 0i64) : second : raw close_file(second.value);
+};
 
 // --- reading, writing and copying ----------------------------------------------------------------
 

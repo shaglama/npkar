@@ -1,7 +1,10 @@
 """The kinds of the BSDs, macOS and Windows, with --format. Doc 01 §6. GNU ar has no such option."""
+import dataclasses
+import os
+
 import model
 import objects
-from harness import case, same
+from harness import OLD, case, same
 from model import Member
 
 NO_FORMAT = {"gnu": "has no --format"}
@@ -173,3 +176,42 @@ def dates_of_equal_names_for_macos(t):
     t.is_archive("x.a", model.bsd([a(b"a\n", 1), Member("b", b"b\n"), a(b"2\n", 2), a(b"3\n", 3)], darwin=True))
     t.good("d", kind, "x.a", "a")
     t.is_archive("x.a", model.bsd([Member("b", b"b\n"), a(b"2\n", 1), a(b"3\n", 2)], darwin=True))
+
+
+@case(differs=NO_FORMAT)
+def modes_of_files_in_other_kinds(t):
+    """With U, the kinds of llvm-ar have a file's permissions alone, and GNU ar's also the bits that say that it's a file. What was a member already keeps its mode, also one of another archive."""
+    t.file("plain", "p\n", mode=0o664)
+    t.file("program", "x\n", mode=0o4755)
+    t.file("object.o", objects.macho("_f"), mode=0o640)
+    here = lambda m: Member(m, t.bytes(m), ["_f"] if m == "object.o" else None, date=OLD, uid=os.getuid(), gid=os.getgid(), mode=t.stat(m).st_mode & 0o7777)
+    alone = [here("plain"), here("program")]
+    whole = [dataclasses.replace(m, mode=m.mode | 0o100000) for m in alone]
+    t.file("lib.a", model.gnu(whole))
+    for kind, make in (("bsd", model.bsd), ("darwin", lambda members, **how: model.bsd(members, darwin=True, **how)), ("coff", model.coff)):
+        t.good(f"--format={kind}", "rcSU", f"{kind}.a", "plain", "program")
+        t.is_archive(f"{kind}.a", make(alone, index=False))
+        t.good(f"--format={kind}", "qcSLU", f"{kind}2.a", "lib.a")
+        t.is_archive(f"{kind}2.a", make(whole, index=False))
+        t.file(f"{kind}3.a", model.gnu(whole))
+        t.good(f"--format={kind}", "rSU", f"{kind}3.a", "plain")
+        t.is_archive(f"{kind}3.a", make([alone[0], whole[1]], index=False))
+    t.good("rcSU", "macos.a", "object.o", "plain")
+    t.is_archive("macos.a", model.bsd([here("object.o"), alone[0]], darwin=True, index=False))
+
+
+@case(differs=NO_FORMAT)
+def weak_names_of_windows_in_other_kinds(t):
+    """A weak name in an object of Windows that only says what to take if nobody else has it is listed in all kinds of llvm-ar. GNU ar leaves it out of its kinds."""
+    o = Member("o.obj", objects.coff(("maybe", 105, 0, 0, 1), "f"), ["maybe", "f"])
+    first = Member("first.o", objects.macho("_f"), ["_f"])
+    for m in (o, first):
+        t.file(m.name, m.data)
+    for kind, make in (("bsd", model.bsd), ("darwin", lambda members: model.bsd(members, darwin=True)), ("coff", model.coff)):
+        t.good(f"--format={kind}", "rc", f"{kind}.a", o.name)
+        t.is_archive(f"{kind}.a", make([o]))
+        t.good("s", f"--format={kind}", f"{kind}.a")
+        t.is_archive(f"{kind}.a", make([o]))
+    # The first member makes it one of macOS, and that's known only when all files have been read
+    t.good("rc", "macos.a", first.name, o.name)
+    t.is_archive("macos.a", model.bsd([first, o], darwin=True))

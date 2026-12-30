@@ -81,7 +81,7 @@ pub func:read_head = bool(Session->:s, SourceId:src, int64:at, Table:table, bool
     NameId:field = raw name_add_bytes(s, raw src_window(s), l.at, n); // `text` isn't used below here
 
     h.name = field;
-    h.role = raw role_of(raw name_text(s, field));
+    h.role = raw role_at(raw name_text(s, field), at);
     h.contents = at + HEADER_LEN;
     h.len = stored.value;
     if (thin && h.role == Role.Member) {
@@ -100,7 +100,7 @@ pub func:read_head = bool(Session->:s, SourceId:src, int64:at, Table:table, bool
         if (f.fault != 0i64) { h.fault = f.fault; pass false; }
         h.name = f.name;
         h.form = Form.InFront;
-        h.role = raw role_of(raw name_text(s, f.name));
+        h.role = raw role_at(raw name_text(s, f.name), at);
         h.contents = h.contents + front;
         h.len = h.len - front;
         // Only the BSDs' own index has its name there

@@ -175,15 +175,16 @@ pub func:commit_archive = bool(Session->:s, Layout->:y, int64:date, SourceId:the
     if (d.fault != 0i64) { pass raw cant_write(s, d.fault); }
     Out:o = raw out_new(d.file);
     bool:good = raw write_archive(s, @o, y, date);
-    if (!good || o.fault != 0i64) {
+    int64:unwritten = o.fault;
+    if (good && unwritten == 0i64) { unwritten = (raw has_arrived(d.file)).fault; }
+    if (!good || unwritten != 0i64) {
         discard(raw drop_draft(@d));
-        pass is (o.fault != 0i64) : (raw cant_write(s, o.fault)) : false;
+        pass is (unwritten != 0i64) : (raw cant_write(s, unwritten)) : false;
     }
     if (there.i != 0i64) { pass raw put_over(s, @d, there, dir, to); }
     int64:fault = raw put_new(@d, to);
-    int64:closed = raw drop_draft(@d);
+    discard(raw drop_draft(@d)); // it had all arrived
     s.came_late = fault == EEXIST;
     if (s.came_late) { pass false; }
-    if (fault == 0i64) { fault = closed; }
     pass is (fault == 0i64) : true : raw cant_write(s, fault);
 };

@@ -62,6 +62,7 @@ pub fixed int64:ARC_NO_NAME      = ARC + 15i64;
 pub fixed int64:ARC_CHECK        = ARC + 16i64;
 pub fixed int64:ARC_OWNER_WIDE   = ARC + 17i64;
 pub fixed int64:ARC_NO_INDEX     = ARC + 18i64;
+pub fixed int64:ARC_LIKE_INDEX   = ARC + 19i64;
 
 pub fixed int64:OBJ_ASSEMBLY     = OBJ + 1i64;
 
@@ -114,6 +115,7 @@ pub func:diag_text = string(int64:code) pure never fails {
     if (code == ARC_CHECK)        { pass "--check found a fault"; }
     if (code == ARC_OWNER_WIDE)   { pass "the owner or group doesn't fit into its field and is stored as 0"; }
     if (code == ARC_NO_INDEX)     { pass "has no index"; }
+    if (code == ARC_LIKE_INDEX)   { pass "is called like an index, and would be taken for one if none is in front of it"; }
 
     if (code == OBJ_ASSEMBLY)     { pass "holds assembly with macros or conditions, so symbols may be missing in the index"; }
 

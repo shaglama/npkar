@@ -28,7 +28,8 @@ func:touch_archive = NIL(Session->:s, Found->:a) never fails {
 
 // Makes the index of the archive s.opts.archive. The file is written also if it's right already: whoever compares dates counts on that.
 pub func:index_archive = NIL(Session->:s) never fails {
-    int64:turn = raw take_turn(s);
+    Turn:turn = raw take_turn(s);
+    if (!turn.is_there) { pass raw say(s, FILE_NO_ARCHIVE, s.opts.archive, ""); }
     Found:a = raw open_archive(s);
     if (a.source.i == 0i64) { pass raw end_turn(turn); }
     if (s.opts.touch) { drop touch_archive(s, @a); }

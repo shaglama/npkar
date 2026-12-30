@@ -160,9 +160,9 @@ Each member is written to a file of its name in the current directory, or in tha
 
 GNU `ar` writes the new archive to a temporary file, then empties the old one and copies that into it. If the disk is full or somebody presses Ctrl-C during the copy, half of a library is left. `npkar`:
 
-1. **Take a turn.** If the archive is there, it's locked before it's read (`F_OFD_SETLK`), and stays so until the new one is in its place. Another `npkar` waits for that, and then looks at the new one. So when `make -j` adds objects to a library one by one, none gets lost, and none fails: with GNU `ar`, 279 of 300 did. After half a minute it goes on without a lock, and a warning says so (`NPKAR-FILE-008`). Other programs don't notice; `flock` has locks of another kind.
+1. **Take a turn.** If the archive is there, it's locked before it's read (`F_OFD_SETLK`), and stays so until the new one is in its place. Whether it's there is asked once, by opening it for the lock: whoever found none makes a new one, also if another one appears a moment later (step 3). Another `npkar` waits for that, and then looks at the new one. So when `make -j` adds objects to a library one by one, none gets lost, and none fails: with GNU `ar`, 279 of 300 did. After half a minute it goes on without a lock, and a warning says so (`NPKAR-FILE-008`). Other programs don't notice; `flock` has locks of another kind.
 2. **Find the file.** If the archive is a symbolic link, that's followed to the end, so a link stays a link (`case:link_to_an_archive_stays_a_link`). All else of its path is left to the kernel: there's no archive at `build/` or `missing/../x.a` (`case:new_archive_at_a_path_that_isnt_there`), and it does no harm if a directory above the current one is closed (`case:archive_below_a_closed_directory`). If the archive is there, `faccessat2` with `AT_EACCESS` has to allow writing: who takes that right away means the archive, also if the directory would let a new file take its place (`case:archive_that_cant_be_written`).
-3. **Make the new one** in the same directory, without a name (`O_TMPFILE`), or where the file system can't do that, as `.npkar-PID-N`. Everything is written before the old one is touched. If somebody has changed the archive meanwhile, or put another one in its place, that's an error (`NPKAR-FILE-004`), and theirs stays. If an archive appears where there was none, all begins again with that. If nothing can be made in the directory, that's an error, as for GNU `ar`.
+3. **Make the new one** in the same directory, without a name (`O_TMPFILE`), or where the file system can't do that, as `.npkar-PID-N`. Everything is written before the old one is touched, and has arrived: over a network, or where there are quotas, only the end of a descriptor tells of an error, so a second descriptor is closed first. If somebody has changed the archive meanwhile, or put another one in its place, that's an error (`NPKAR-FILE-004`), and theirs stays. If an archive appears where there was none, all begins again with that. If nothing can be made in the directory, that's an error, as for GNU `ar`.
 4. **Give it what the old one had**: owner, group, mode (`case:archive_keeps_its_mode`), and extended attributes with the access list. What it got from its directory instead goes (`case:archive_keeps_its_attributes`). Setuid goes too, and setgid if the group may run the file, as whenever somebody writes to a file (`case:archive_loses_the_bits_that_run_it_for_others`). A new archive has 666 less the umask (`case:new_archive_obeys_the_umask`), or what its directory's access list says.
 5. **Put it in place.** Where there's no archive yet, `linkat` gives the new file its name. Where there's one, `linkat` can't replace it: the new file gets the name `.npkar-PID-N`, and `rename` moves that over the old one, which is one step for everybody who looks.
 6. **Fill the old file instead**, from the finished copy, which has the name `.npkar-PID-N` by then, if the new one can't take its place without a loss: the old one has a second name (`case:second_name_of_an_archive_sees_the_change`); its owner, group or an attribute can't be kept; or `rename` fails, as with a file that's mounted by itself in a container (`EBUSY`). That's what GNU `ar` always does, and a crash in the middle can still do harm. The copy stays until all is written, and if filling fails, it stays for good and the message says where it is (`NPKAR-FILE-007`).
@@ -192,7 +192,7 @@ The language of the MRI librarian, from standard input, which is read to its end
 | `REPLACE FILE, …` | replace all members of these names, each in its place (`case:script_replaces_neighbours`). One that isn't there is added at the end, with a warning, from the last name to the first (`case:script_takes_names_from_the_last`) |
 | `EXTRACT NAME, …` | write the first member of each name to the current directory (`case:script_extracts`), from the last name to the first. A file that's new can be one (`case:script_extracts_a_new_file`) |
 | `LIST` | `Current open archive is NAME`, then the members: as with `tv` those that come from an archive, by the path in the script those that are files yet (`case:script_lists`) |
-| `DIRECTORY FILE [(NAME, …)] [OUTPUT]` | the table of an archive, or of all members of these names, from the last name to the first, on standard output or in a file (`case:script_writes_a_directory`) |
+| `DIRECTORY FILE [(NAME, …)] [OUTPUT]` | the table of an archive, or of all members of these names, from the last name to the first, on standard output or in a file (`case:script_writes_a_directory`). An archive or an object isn't written over: in `DIRECTORY x.a foo.o` the brackets are missing (`case:script_with_a_directory_over_an_archive`) |
 | `VERBOSE` | tables of `DIRECTORY` as with `v` from here on, and `x - NAME` for `EXTRACT`; or, if that's so already, as without. `LIST` turns it on too (`case:script_shows_tables_with_v`) |
 | `CLEAR` | throw away all members, also those that were there when the archive was opened (`case:script_starts_over`, `case:script_clears_an_archive`) |
 | `SAVE` | write the archive (`case:script_changes_an_archive`), and close it (`case:script_after_save`) |
@@ -250,12 +250,13 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:script_keeps_a_thin_archive_thin` | A | makes an ordinary one of a thin archive | keeps it thin |
 | `case:number_that_is_only_partly_one` | A | takes `1x` and 4294967297 for 1, and deletes a member that nobody named | `1x` is an error, and there's no member with the other number |
 | `case:replacing_the_place_itself` | A | drops the new file, and says that it replaced the old one, if that's PLACE itself or stands right behind it with `a` | replaces it |
-| `case:replacing_two_of_one_name` | A | the same with the second of two files of one name, if the first was given without a directory | replaces both |
+| `case:replacing_two_of_one_name` | A | the same with the second of two files of one name, if the first was given without a directory and the two members are neighbours; if they aren't, moves the second member there | replaces both, each in its place |
 | `case:replacing_two_and_adding_one_of_one_path` | A | drops the third of three files of one path in a thin archive that has two of them, and says that it's in | adds it |
 | `case:changing_an_archive_for_arm64ec` | A | drops the third index of Windows too, and no linker finds the names of ARM64EC any more | makes it anew |
 | `case:name_of_15_bytes_with_a_space` | A | ends such a name at the space when it's read again, and damages the header with the next change | reads all of it |
 | `case:names_that_look_like_something_else` | A | stores `__.SYMDEF`, `#1/5` and the like in the header, and can't read the archive any more, or loses the name and a part of the contents | stores them in the table of long names |
 | `case:pipe_on_standard_input_is_no_member` | A | stores `/dev/stdin` as an empty member if it's a pipe | error |
+| `case:T_with_ts_changes_no_ordinary_archive` | A | the same with `ts` | error |
 | `case:T_changes_no_ordinary_archive` | A | makes a thin archive of it with `d`, `m` or `s`, and throws the contents of all members away | error |
 | `case:thin_archive_by_its_whole_path` | A | stores the ways to the files as they are from here, and can't find them again | stores the ways from the archive |
 | `case:opened_archive_whose_file_is_gone` | A | leaves the member out, and succeeds | error |
@@ -272,6 +273,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:script_replaces_neighbours` | A | drops all but the first of several members of one name that stand side by side, when they're replaced | replaces each |
 | `case:script_with_a_name_too_many` | B | the same | the same |
 | `case:script_that_cant_save` | B | says that it can't write the archive, and succeeds | error |
+| `case:script_with_a_directory_over_an_archive` | A | writes the table of `DIRECTORY` over an archive or an object, if one stands where the file for the table is named | error |
 | `case:script_with_a_directory_that_cant_be_written` | B | prints the table on standard output instead, and succeeds | error |
 | `case:script_adds_members_of_one_name` | B | doesn't end if a name in the list comes again | takes the next member of that name |
 | `case:script_leaves_nothing_behind` | B | leaves temporary files | leaves none |
@@ -342,6 +344,10 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:format_coff_lists_weak_names` | D | has no `--format` | has it |
 | `case:format_coff_for_arm64ec` | D | the same | |
 | `case:format_coff_for_arm64ec_lists_imports_twice` | D | the same | |
+| `case:format_coff_for_arm64ec_goes_by_the_triple_of_llvms_code` | D | the same | |
+| `case:members_called_like_the_index_of_the_bsds` | D | the same | |
+| `case:modes_of_files_in_other_kinds` | D | the same | |
+| `case:weak_names_of_windows_in_other_kinds` | D | the same | |
 | `case:format_coff_without_an_index` | D | has no `--format` | has it |
 | `case:format_of_an_archive_that_is_there` | D | has no `--format` | has it |
 | `case:only_the_usual_kind_is_thin` | D | the same | |
@@ -401,6 +407,7 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-ARC-016` | Error | `--check` found a fault |
 | `NPKAR-ARC-017` | Warning | the owner or group doesn't fit into its field and is stored as 0 |
 | `NPKAR-ARC-018` | Error | has no index |
+| `NPKAR-ARC-019` | Error | is called like an index, and would be taken for one if none is in front of it |
 | `NPKAR-OBJ-001` | Warning | holds assembly with macros or conditions, so symbols may be missing in the index |
 | `NPKAR-SCR-001` | Error | unknown command |
 | `NPKAR-SCR-002` | Error | a name is missing, or a bracket |

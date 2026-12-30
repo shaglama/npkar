@@ -179,9 +179,10 @@ pub func:index_len = int64(int64:symbols, int64:names_len, bool:wide) pure never
 // Whether the index needs 64 bits, if this is the last member that it points to.
 pub func:needs_wide_index = bool(int64:last_member) pure never fails { pass last_member >= WIDE_FROM; };
 
-// Byte `i` of a number of 4 bytes in the usual index, whose highest byte comes first.
-pub func:index_byte = uint8(int64:n, int64:i) pure never fails
-    requires (n >= 0i64 && i >= 0i64 && i < 4i64) {
-    int64:shift = 8i64 * (3i64 - i);
+// Byte `i` of a number of so many bytes. In the usual index the highest one comes first (`big`), in the others the lowest one.
+pub func:index_byte = uint8(int64:n, int64:i, int64:bytes, bool:big) pure never fails
+    requires (n >= 0i64 && i >= 0i64 && i < bytes)
+    requires (bytes == 2i64 || bytes == 4i64 || bytes == 8i64) {
+    int64:shift = 8i64 * (is (big) : (bytes - 1i64) - i : i);
     pass ((n >> shift) & 255i64) =>! uint8;
 };

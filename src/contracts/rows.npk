@@ -50,6 +50,7 @@ pub struct:Member = {
 pub enum:Origin = {
     Old;                 // a member that was there
     File;                // a file that's added
+    Taken;               // a member of another archive that's added, or in a thin archive what it stands for
     Text;                // the text of l, with a 0 behind it
 };
 
@@ -59,9 +60,9 @@ pub enum:Origin = {
 pub enum:Processor = {
     Unasked;             // it's no object of Windows, nor LLVM's code
     Arm64;               // ARM64's own, for Windows
-    Arm64Elsewhere;      // the same for another system, which only LLVM's code can be
     Arm64ec;             // ARM64 that works together with x86-64 (EC), or both in one (X)
-    Another;             // x86-64 and all others
+    Another;             // x86-64, and any other processor of an object of Windows
+    Indifferent;         // LLVM's code for any other processor, or for ARM64 and another system
 };
 
 // A member of the archive that's going to be written.
@@ -69,7 +70,7 @@ pub enum:Processor = {
 pub struct:Entry = {
     Origin:origin;
     MemberId:member;     // for Old
-    SourceId:source;     // for File
+    SourceId:source;     // for File and Taken
     NameId:name;         // to store
     NameId:known_as;     // the file's path from here. Neighbours in a thin archive with the same one share its name
     bool:ends_in_slash;  // as in Member, which matters in a thin archive only
@@ -78,7 +79,7 @@ pub struct:Entry = {
     int64:group;
     int64:mode;
     int64:len;
-    int64:contents;      // for File: where they begin in the source, which is another archive with L, and else 0
+    int64:contents;      // for Taken: where they begin in the source, which is that archive or a file; else 0
     int64:inside;        // as in Member
     bool:is_object;
     Processor:processor;

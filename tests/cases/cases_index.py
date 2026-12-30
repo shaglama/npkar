@@ -214,6 +214,10 @@ def index_with_64_bits(t):
         t.file(m.name, m.data)
     t.good("rc", "x.a", "o.o", "p.o", SYM64_THRESHOLD=1)
     t.is_archive("x.a", model.gnu(members, wide=True))
+    last = model.gnu(members).index(b"p.o/")  # the first place that's too far away counts, and not the one in front of it
+    for limit, wide in ((last, True), (last + 1, False)):
+        t.good("s", "x.a", SYM64_THRESHOLD=limit)
+        t.is_archive("x.a", model.gnu(members, wide=wide))
 
 
 @case(differs={"llvm": "goes on with 64 bits"})
