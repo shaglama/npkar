@@ -563,6 +563,9 @@ def random_objects():
     code = objects.bitcode((["foo", "bar"], "e-m:e", ""))
     broken += [objects.bitcode((["foo"], "e-m:e", ""), version=1), objects.bitcode((["foo"], "e-m:e", ""), short=1), objects.bitcode((["a", "fo\0o"], "e-m:e", "")), code[:-8], code[:4], code + b"x", code + b"text" * 9, objects.bitcode(), code[:60] + b"\xff" * 8 + code[68:]]
     broken.append(objects.elf("foo", more=[(".llvm.lto", 1, 0, code[:-8])]))
+    other = objects.Bits()
+    other.block(99, lambda: other.record(1, [2] * 20))
+    broken.append(code + bytes(other.words[:-8]))  # a block behind the names that goes on behind the end
     for i, data in enumerate([*broken, many, b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
         made[f"file{i}"] = (data, "file", [])
     return made
@@ -675,6 +678,7 @@ PLANTED = [
     ("src/objects/bit_stream.npk", "int64:to = (s.at + 31i64) & (~31i64);", "int64:to = (s.at + 31i64) & (~7i64);"),
     ("src/objects/bit_stream.npk", "shift = shift + (n - 1i64);", "shift = shift + n;"),
     ("src/objects/bit_stream.npk", "s.at = s.at + (len * 8i64);\n    pass raw align_32(s);", "s.at = s.at + (len * 8i64);\n    pass NIL;"),
+    ("src/objects/bit_stream.npk", "|| words > (s.until - s.at) / 32i64) {", ") {"),
     ("src/objects/bit_stream.npk", "int64:n = number - 4i64;", "int64:n = number - 5i64;"),
     ("src/objects/bitcode.npk", "if ((raw zero_from(b, at, at + x.len)) != at + x.len) { pass false; }", ""),
     ("src/objects/bitcode.npk", "&& linkage != 14i64", ""),

@@ -145,7 +145,6 @@ FAULTS = [
     ("symbols", "contracts/formats.npk", "MODULE_IFUNC      = 18i64;", "MODULE_IFUNC      = 15i64;"),
     ("symbols", "objects/coff.npk", "bool:for_ec = machine == 0A641hexi64 || machine == 0A64Ehexi64;", "bool:for_ec = false;"),
     ("malformed", "objects/bitcode.npk", "if ((raw zero_from(b, at, at + x.len)) != at + x.len) { pass false; }", ""),
-    ("malformed", "objects/bit_stream.npk", "|| words > (s.until - s.at) / 32i64) {", ") {"),
     ("malformed", "objects/macho.npk", "if (name >= names_len) { pass false; }", ""),
 ]
 
