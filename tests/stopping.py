@@ -9,7 +9,7 @@ Each scene is one command in a small folder. npkar runs under ptrace, so that th
 - let the call fail with each of some errors, or read and write less than was asked for;
 - change the archive, or a file that's to become a member, as another program might.
 
-And another npkar changes the archive at the same time, begun at any of these calls, and then many do at once.
+And another npkar changes the archive at the same time, begun at any of these calls, or two do, and then many at once.
 
 What's in the folder afterwards has to be what doc 02 §6 allows. A full disk and a file that's mounted by itself need a small file system
 of their own, which this mounts in a namespace of the user's.
@@ -17,6 +17,7 @@ of their own, which this mounts in a namespace of the user's.
 import argparse
 import collections
 import concurrent.futures
+import contextlib
 import ctypes
 import errno
 import os
@@ -518,6 +519,38 @@ def together(at_once=12, files=60, rounds=4):
     return wrong
 
 
+F_OFD_SETLK = 37
+
+
+def three_in_turn():
+    """What's wrong when the archive gets replaced right between the moment in which an npkar opens it and the one in which it takes the lock. It then
+    has a lock on a file that nobody asks for any more, so a third one, begun before the last step, wouldn't wait. That one's member would be lost."""
+    others = []
+
+    def another(folder, name):
+        (folder / name).write_text(name)
+        others.append(subprocess.Popen([NPKAR, "rc", "x.a", name], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE))
+
+    def at_call(call, regs, folder):
+        if call[0] == "fcntl" and regs.rsi == F_OFD_SETLK and not others:
+            another(folder, "second")
+            others[0].wait()
+        elif call[0] == "rename" and len(others) == 1:
+            another(folder, "third")
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                others[1].wait(0.5)
+    with tempfile.TemporaryDirectory(prefix="npkar-stop-") as name:
+        folder = pathlib.Path(name)
+        (folder / "x.a").write_bytes(model.gnu([Member("old", b"old")]))
+        (folder / "first").write_text("first")
+        ran = traced([NPKAR, "r", "x.a", "first"], folder, lambda call, regs: at_call(call, regs, folder))
+        said = [other.communicate()[1] for other in others]
+        got = subprocess.run([NPKAR, "t", "x.a"], cwd=folder, capture_output=True, text=True).stdout.split()
+    if len(others) == 2 and not ran.code and not any(other.returncode for other in others) and sorted(got) == ["first", "old", "second", "third"]:
+        return []
+    return [f"three in turn: there's {got} in the archive, the first one ends with {ran.code} and says {ran.err[:200]}, and the others say {said}"]
+
+
 def files_named(folder):
     return {path.name: None for path in folder.iterdir()}
 
@@ -581,7 +614,7 @@ def main():
     disk = "disk" in chosen and subprocess.Popen(["unshare", "-Urm", sys.executable, __file__, "--in-a-namespace"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     with concurrent.futures.ProcessPoolExecutor(a.j) as pool:
         said = [line for line in pool.map(one, jobs, chunksize=16) if line]
-    said += together() if "together" in chosen else []
+    said += together() + three_in_turn() if "together" in chosen else []
     if disk:
         text = disk.communicate()[0].strip()
         said += [line for line in text.splitlines()[:-1] if line] if disk.returncode == 1 else [] if disk.returncode == 0 else [f"no file system could be mounted: {text[-300:]}"]
