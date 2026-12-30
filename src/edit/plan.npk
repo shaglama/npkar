@@ -14,7 +14,7 @@ use "../read/found.npk".*;
 use "./by_name.npk".*;
 use "./select.npk".*;
 
-fixed int64:NOWHERE = -1i64;
+pub fixed int64:NOWHERE = -1i64;
 
 #[derive(Copy)]
 pub struct:Item = {
@@ -23,6 +23,7 @@ pub struct:Item = {
     NameId:key;          // and what a word is
     int64:next;          // or NOWHERE
     int64:before;
+    bool:is_file;        // from the command line or a script, and not from an archive
     bool:gone;
 };
 
@@ -64,7 +65,7 @@ pub func:plan_for = Plan(Session->:s, Found->:a) never fails {
     };
     for (int64:i in 0i64...count) {
         drop list_push(@p.items, Item{
-            entry: raw entry_of_member(s, i, a.called[i]), called: a.called[i], key: raw key_of_member(s, a.called[i]), next: is (i + 1i64 < count) : i + 1i64 : NOWHERE, before: i - 1i64, gone: false
+            entry: raw entry_of_member(s, i, a.called[i]), called: a.called[i], key: raw key_of_member(s, a.called[i]), next: is (i + 1i64 < count) : i + 1i64 : NOWHERE, before: i - 1i64, is_file: false, gone: false
         });
     }
     drop find_place(s, @p);
@@ -99,7 +100,7 @@ func:link_at_place = NIL(Session->:s, Plan->:p, int64:i) never fails {
 
 func:new_item = int64(Session->:s, Plan->:p, Entry:e, NameId:called, bool:gives_way) never fails {
     NameId:key = raw key_of_member(s, called);
-    drop list_push(@p.items, Item{ entry: e, called: called, key: key, next: NOWHERE, before: NOWHERE, gone: false });
+    drop list_push(@p.items, Item{ entry: e, called: called, key: key, next: NOWHERE, before: NOWHERE, is_file: !gives_way, gone: false });
     drop by_name_add(s, @p.picker.names, key);
     drop list_push(@p.picker.taken, !gives_way);
     p.changed = true;
@@ -110,6 +111,26 @@ func:new_item = int64(Session->:s, Plan->:p, Entry:e, NameId:called, bool:gives_
 pub func:plan_add_behind = NIL(Session->:s, Plan->:p, int64:last, Entry:e, NameId:called, bool:gives_way) never fails {
     int64:i = raw new_item(s, p, e, called, gives_way);
     pass raw link_before(p, i, p.items[last].next);
+};
+
+// Adds an entry in front of all others.
+pub func:plan_add_front = NIL(Session->:s, Plan->:p, Entry:e, NameId:called, bool:is_file) never fails {
+    int64:i = raw new_item(s, p, e, called, !is_file);
+    pass raw link_before(p, i, p.first);
+};
+
+// The items called `name`, in the order in which they came: the first one, and those behind it by plan_same. NOWHERE if there's none.
+pub func:plan_called = int64(Session->:s, Plan->:p, NameId:name) never fails {
+    int64:g = raw group_of(s, @p.picker.names, raw name_text(s, name));
+    pass is (g < 0i64) : NOWHERE : raw still_there(p, p.picker.names.groups[g].first);
+};
+
+pub func:plan_same = int64(Plan->:p, int64:i) never fails { pass raw still_there(p, p.picker.names.behind[i]); };
+
+func:still_there = int64(Plan->:p, int64:from) never fails {
+    int64:i = from;
+    while (i >= 0i64 && p.items[i].gone) decreases p.items.count - i { i = p.picker.names.behind[i]; }
+    pass is (i < 0i64) : NOWHERE : i;
 };
 
 // Adds an entry where the command says. A later file of its name takes its place only if it `gives_way`.
@@ -136,6 +157,7 @@ pub func:plan_replace = NIL(Session->:s, Plan->:p, int64:i, Entry:e, NameId:call
         pass raw plan_remove(s, p, i);
     }
     p.items[i].entry = e;
+    p.items[i].is_file = true;
     p.changed = true;
     pass NIL;
 };

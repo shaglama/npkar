@@ -190,15 +190,15 @@ def state(folder):
     return found
 
 
-def npkar(folder, words):
+def npkar(folder, words, script=None):
     """What's wrong about how npkar ended, if anything, and its exit code."""
-    with subprocess.Popen([NPKAR, *words], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={"TZ": "UTC"}) as p:
+    with subprocess.Popen([NPKAR, *words], cwd=folder, stdin=subprocess.DEVNULL if script is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={"TZ": "UTC"}) as p:
         try:
             resource.prlimit(p.pid, resource.RLIMIT_CPU, (WORK_SECONDS, WORK_SECONDS + 1))
         except ProcessLookupError:
             pass
         try:
-            out, err = p.communicate(timeout=WALL_SECONDS)
+            out, err = p.communicate(script, timeout=WALL_SECONDS)
         except subprocess.TimeoutExpired:
             p.kill()
             return "sleeps for ever", -1
@@ -232,6 +232,18 @@ CHANGES = [["r", "c.a", "one"], ["rb", "a", "c.a", "sub/three"], ["q", "c.a", "o
            ["rT", "c.a", "one", "in.a"], ["qT", "c.a", "x.a"], ["rTb", "a", "c.a", "sub/three"],
            ["r", "--format=bsd", "c.a", "one"], ["m", "--format=darwin", "c.a", "a"], ["q", "--format=coff", "c.a", "one", "sub/three"], ["s", "--format=gnu", "c.a"],
            ["qcL", "n.a", "one", "c.a"]]
+SCRIPTS = ["open c.a\nlist\naddmod one\nextract a\ndelete a\nreplace one, sub/three\nsave\n", "create n.a\naddlib c.a\ndirectory c.a (a, b.o)\nsave\n",
+           "create c.a\naddlib in.a (m)\naddlib c.a\nsave\nend\n", "createthin n.a\naddlib c.a\naddmod in.a, a\nlist\nsave", "open c.a\naddlib c.a\nreplace a\nclear\naddlib c.a (a)\nsave"]
+SCRIPT_WORDS = ["create", "open", "addmod", "addlib", "delete", "replace", "extract", "list", "directory", "verbose", "clear", "save", "end", "c.a", "n.a", "one", "a", "(", ")", ",", "+", "\n", "\n",
+                "\r\n", ";", "*", "\0", "\xff", "createthin", "sub/three", "in.a", "nonsense"]
+
+
+def faults_of(archive, words):
+    """What the audit finds in an archive that npkar has written."""
+    # A name without a letter stays as it is, and with S nobody looks whether a thin archive's member is where it's said to be
+    known = lambda f: f[0] == "Names" and ("''" in f[2] or "'#1/0'" in f[2] or "no member of" in f[2] and "S" in words[0])
+    faults = [f for f in ar_audit.audit(archive, symbols=False) if not known(f)]
+    return f"the archive that it makes isn't right: {faults[:2]}" if faults else ""
 
 
 def changed(folder, number, data, dice):
@@ -245,12 +257,30 @@ def changed(folder, number, data, dice):
     if not said and status and after != before:
         said = "it fails, and what's there has changed"
     if not said and not status and made.read_bytes() != data:
-        # A name without a letter stays as it is, and with S nobody looks whether a thin archive's member is where it's said to be
-        faults = [f for f in ar_audit.audit(made, symbols=False) if not (f[0] == "Names" and ("''" in f[2] or "'#1/0'" in f[2] or "no member of" in f[2] and "S" in words[0]))]
-        said = f"the archive that it makes isn't right: {faults[:2]}" if faults else ""
+        said = faults_of(made, words)
     copy.unlink()
     (folder / "n.a").unlink(missing_ok=True)
     return [f"input {number}: {' '.join(words)}: {said}"] if said else []
+
+
+def scripted(folder, number, data, dice):
+    """What's wrong when a script does. It may write anything here, so it has a directory of its own."""
+    desk = folder / "out/desk"
+    (desk / "sub").mkdir(parents=True)
+    there = {"c.a": data, "one": b"one", "a": b"a", "sub/three": b"three", "in.a": (folder / "in.a").read_bytes()}
+    for name, content in there.items():
+        (desk / name).write_bytes(content)
+    script = dice.choice(SCRIPTS) if dice.random() < 0.5 else " ".join(dice.choice(SCRIPT_WORDS) for _ in range(dice.randrange(40)))
+    before = state(folder)
+    said, _ = npkar(desk, ["-M"], script.encode("latin-1"))
+    if not said and state(folder) != before:
+        said = "something outside of the directory has changed"
+    for path in desk.rglob("*") if not said else ():
+        content = path.read_bytes() if path.is_file() else b""
+        if content[:8] in (model.MAGIC, model.THIN) and content not in there.values():
+            said = said or faults_of(path, ["-M"])
+    shutil.rmtree(desk)
+    return [f"input {number}: {script!r}: {said}"] if said else []
 
 
 def one(folder, number, real):
@@ -276,6 +306,7 @@ def one(folder, number, real):
     if codes["t"] != codes["tvO"] or bool(codes["t"]) > bool(codes["p"]) or (codes["p"] and not codes["t"] and data.startswith(model.MAGIC)):
         wrong.append(f"input {number}: t ends with {codes['t']}, tvO with {codes['tvO']}, p with {codes['p']}")
     wrong += changed(folder, number, data, dice)
+    wrong += scripted(folder, number, data, dice) if number % 2 else []
     out = folder / "out"
     for path, folders, _ in os.walk(out):
         for name in folders:

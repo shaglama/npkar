@@ -22,7 +22,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOME = 20
 GATES = {
-    "cases": [sys.executable, "tests/cases/run.py", "--pending", "tests/cases/pending.txt", "-j", "4"],
+    "cases": [sys.executable, "tests/cases/run.py", "-j", "4"],
     "thin": [sys.executable, "tests/thin/run.py"],
     "zones": [sys.executable, "tests/zones.py", "--zones", "60", "-j", "4"],
     "symbols": [sys.executable, "tests/symbols.py", "--random", "100"],
@@ -35,7 +35,7 @@ GATES = {
 # the gate that has to find it, the file below src/, what's there, what's put in its place
 FAULTS = [
     # WP-03
-    ("cases", "driver/cli.npk", "if (s.opts.operation != Operation.Nothing) { pass raw wrong(s, CLI_TWO, \"\"); }", ""),
+    ("cases", "driver/cli.npk", "&& s.opts.operation != Operation.Script) { pass raw wrong(s, CLI_TWO, \"\"); }", "&& false) { }"),
     ("cases", "driver/messages.npk", "s.exit_code = raw worse_exit(s.exit_code, raw diag_exit(d.code));", ""),
     ("cases", "driver/messages.npk", "if (!behind && d.file.i != 0i64) { drop put(o, raw name_text(s, d.file)); drop put(o, \": \"); }", ""),
     ("cases", "objects/elf.npk", "&& (binding == STB_GLOBAL ||", "&& (true || binding == STB_GLOBAL ||"),
@@ -86,7 +86,7 @@ FAULTS = [
     ("cases", "edit/select.npk", "is (s.opts.whole_paths) : word : raw short_form(s, word)", "raw short_form(s, word)"),
     ("cases", "edit/select.npk", "else { drop say_member(s, ARC_NO_MEMBER, s.opts.archive, s.opts.words[k], \"\"); }", ""),
     ("cases", "list/table.npk", "(SPECIAL << (2i64 - who))", "(SPECIAL << who)"),
-    ("cases", "list/table.npk", "drop put_number(o, m.len, 6i64);", "drop put_number(o, m.len, 7i64);"),
+    ("cases", "list/table.npk", "drop put_number(o, len, 6i64);", "drop put_number(o, len, 7i64);"),
     ("cases", "list/table.npk", "if (m.odd_fields) {", "if (false) {"),
     ("cases", "list/table.npk", "if (s.opts.show_places && m.contents >= 0i64)", "if (s.opts.show_places)"),
     ("cases", "list/contents.npk", "if (a.fault == EINVAL || a.fault == ENOSYS) { pass raw put_contents(s, o, c.source, c.at + done, c.len - done); }", ""),
@@ -108,11 +108,11 @@ FAULTS = [
     ("cases", "list/extract.npk", "if (path.len > 0i64 && path.ptr[0i64] == 47u8) { pass true; }", ""),
     ("cases", "list/extract.npk", "if (i - from == 2i64 &&", "if (from == 0i64 && i - from == 2i64 &&"),
     ("cases", "list/extract.npk", "if (t.len == 0i64 || ", "if ("),
-    ("cases", "list/extract.npk", "if (raw is_the_archive(s, a, text))", "if (false)"),
+    ("cases", "list/extract.npk", "if (raw is_it(s, a.source, text))", "if (false)"),
     ("cases", "list/extract.npk", "discard(raw set_mode(file, m.mode & MODE_BITS));", ""),
     ("cases", "list/extract.npk", "if (s.opts.keep_dates) {", "if (true) {"),
     ("cases", "list/extract.npk", "== TYPE_FILE) { discard(raw remove_file(text)); }", "== TYPE_FILE) { }"),
-    ("cases", "list/extract.npk", "if (!(raw extract_member(s, a, o, wanted[k]))) { pass NIL; }", "discard(raw extract_member(s, a, o, wanted[k]));"),
+    ("cases", "list/extract.npk", "if (!(raw extract_member(s, a, o, s.members[wanted[k]], a.source))) { pass NIL; }", "discard(raw extract_member(s, a, o, s.members[wanted[k]], a.source));"),
     ("cases", "emit/copy.npk", "if (a.fault != 0i64) { pass Copied{ read_fault: 0i64, write_fault: a.fault }; }", ""),
     # WP-10
     ("malformed", "list/extract.npk", "if (i - from == 2i64 &&", "if (i - from == 9i64 &&"),
@@ -223,6 +223,19 @@ FAULTS = [
     ("cases", "driver/cli.npk", "if (k == i + 2i64 && s.opts.has_libdeps) { drop add_libdeps(s); }", ""),
     ("cases", "driver/cli.npk", "taken = i + 1i64;", ""),
     ("cases", "emit/writer.npk", "drop put(o, raw name_text(s, s.opts.libdeps));\n        drop put_byte(o, 0u8);", "drop put(o, raw name_text(s, s.opts.libdeps));\n        drop put_byte(o, 10u8);"),
+    # WP-28
+    ("cases", "driver/script_words.npk", "if (c == 43u8 && raw line_ends(b, i + 1i64, until)) {", "if (false) {"),
+    ("cases", "driver/script_words.npk", "t.lines = t.lines + 1i64;\n    t.at = i + 1i64;", "t.at = i + 1i64;"),
+    ("cases", "driver/script.npk", "for (int64:i in before...s.diags.count) { s.diags[i].line = d.line; }", ""),
+    ("cases", "driver/script.npk", "taken[i] = true;", ""),
+    ("cases", "driver/script.npk", "if (!listed || count == 4i64) {", "if (!listed) {"),
+    ("cases", "driver/script.npk", "    drop close_desk(s, d);\n    pass good;", "    pass good;"),
+    ("cases", "driver/script.npk", "i = raw plan_same(@d.p, i);", "i = NOWHERE;"),
+    ("cases", "driver/script.npk", "    drop drop_letters(s);\n", ""),
+    ("cases", "driver/script.npk", "    s.opts.verbose = true;\n", ""),
+    ("cases", "list/extract.npk", "if (raw is_it(s, from, text)) {", "if (false) {"),
+    ("cases", "edit/libraries.npk", " && s.opts.operation != Operation.Script;", ";"),
+    ("cases", "driver/script.npk", "while (k != NOWHERE && !(raw same_name(s, d.p.items[k].called, name))) unbounded { k = d.p.items[k].next; }", "k = i;"),
 ]
 
 

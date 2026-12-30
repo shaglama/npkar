@@ -59,7 +59,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `cases-llvm` | AT-03 | The same for `llvm-ar`. |
 | `self-test` | AT-03 | The cases find six archivers that do something wrong. |
 | `plan` | AT-04 | The plan, the cases, the scripts and all documents agree with each other. |
-| `cases`, `cases-O0` | AT-10 | npkar does what the cases say, but for those in [`tests/cases/pending.txt`](../tests/cases/pending.txt), which it can't do yet and mustn't pass. |
+| `cases`, `cases-O0` | AT-10 | npkar does what the cases say, built for use and without optimization. |
 | `audit` | AT-11 | `tests/ar_audit.py` reads archives of every kind, and was written from the plan's document alone. It passes those of GNU `ar` and `llvm-ar` and finds 67 planted faults. The cases let it look at each archive that npkar writes. |
 | `symbols` | AT-14 | npkar finds in objects what GNU `ar`, or `llvm-ar` where that can't read them, has in its index, in the same order: some 390 objects that GCC, Clang and NASM make for 20 systems, with and without link-time optimization, and 4,000 random ones. |
 | `malformed` | AT-12 | 10,000 damaged inputs do no harm: archives, thin ones too, are listed, printed, extracted and changed without a crash, a hang, or a byte outside the directory. What npkar makes of them, and of damaged objects, is an archive that `ar_audit.py` finds right. `python3 tests/malformed.py 100000` tries more. |
@@ -75,11 +75,9 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 
 ## The cases
 
-A case is a small job whose result is known: 286 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
+A case is a small job whose result is known: 303 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
 
 Where one of the two tools does something else than the case says, the case names it in `differs`, with a reason. It then **has to** fail with that tool. So a reason can't stay when it no longer holds, and npkar can't be given an expectation that nobody else shares without a word about it.
-
-**Pending cases.** `tests/cases/pending.txt` lists what npkar can't do yet, below the package of the plan that will do it. When a case on the list passes, the gate fails until it's taken off, so the list always says how far npkar is. `python3 tests/cases/run.py WORD` runs cases with npkar whether they're on the list or not.
 
 Two modules help. Neither uses an archiver or a compiler:
 

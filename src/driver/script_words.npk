@@ -1,0 +1,80 @@
+// The lines and words of a script (plan doc 02 §7, WP-28).
+//
+// A line is a command. White space and commas part its words, and a bracket is one of its own. What begins with `*` or `;` is a comment, up to the
+// end of the line, also in the middle of a word. A `+` that stands alone at the end takes the next line in.
+
+mod:script_words;
+
+use "../contracts/handles.npk".*;
+use "../contracts/session.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/region.npk".*;
+use "./words_file.npk".*;
+
+fixed int64:MOST_TEXT = 17179869184i64;
+fixed int64:STEP      = 65536i64;
+
+pub struct:Text = {
+    Region:mem;
+    int64:at;            // where the next line begins
+    int64:lines;         // so many have been read
+    int64:fault;         // why it couldn't be read, or 0
+};
+
+// Reads all of standard input.
+pub func:text_of_input = Text() never fails {
+    Text:t = Text{ mem: raw region_reserve(MOST_TEXT), at: 0i64, lines: 0i64, fault: 0i64 };
+    while (true) unbounded { // until it ends; it's not known before how long that is
+        int64:at = raw region_room(@t.mem, STEP);
+        uint8[]:all = raw region_view(t.mem);
+        Answer:got = raw read_on(0i64, all[at...(at + STEP)]);
+        drop region_cut(@t.mem, at + (is (got.fault == 0i64) : got.value : 0i64));
+        t.fault = got.fault;
+        if (got.fault != 0i64 || got.value == 0i64) { break; }
+    }
+    pass t;
+};
+
+pub func:is_at_end = bool(Text->:t) never fails { pass t.at >= t.mem.used; };
+
+// Whether the text goes on with the end of a line at `i`, which on Windows begins with a carriage return.
+func:line_ends = bool(uint8[]:b, int64:i, int64:until) never fails {
+    if (i >= until || b[i] == 10u8) { pass true; }
+    pass b[i] == 13u8 && (i + 1i64 >= until || b[i + 1i64] == 10u8);
+};
+
+// Puts the words of the next command into `words`, and gives the number of the line where it begins. No words, if it's empty.
+pub func:next_command = int64(Session->:s, Text->:t, List<NameId>->:words) never fails {
+    uint8[]:b = raw region_view(t.mem);
+    int64:until = t.mem.used;
+    int64:line = t.lines + 1i64;
+    while (words.count > 0i64) decreases words.count { discard(raw list_pop(words)); }
+    int64:i = t.at;
+    while (i < until && b[i] != 10u8) decreases until - i {
+        uint8:c = b[i];
+        if (c == 42u8 || c == 59u8) { // a comment
+            while (i < until && b[i] != 10u8) decreases until - i { i = i + 1i64; }
+            break;
+        }
+        if (c == 43u8 && raw line_ends(b, i + 1i64, until)) { // a line that goes on
+            while (i < until && b[i] != 10u8) decreases until - i { i = i + 1i64; }
+            if (i < until) { i = i + 1i64; t.lines = t.lines + 1i64; }
+            continue;
+        }
+        if (raw is_space(c) || c == 44u8) { i = i + 1i64; continue; }
+        int64:from = i;
+        i = i + 1i64;
+        if (c != 40u8 && c != 41u8) {
+            while (i < until && raw is_part(b[i])) decreases until - i { i = i + 1i64; }
+        }
+        drop list_push(words, raw name_add_bytes(s, b, from, i - from));
+    }
+    t.lines = t.lines + 1i64;
+    t.at = i + 1i64;
+    pass line;
+};
+
+func:is_part = bool(uint8:c) never fails {
+    pass !(raw is_space(c)) && c != 44u8 && c != 40u8 && c != 41u8 && c != 42u8 && c != 59u8;
+};

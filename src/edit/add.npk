@@ -24,7 +24,7 @@ fixed int64:MOST_SECONDS = 9000000000000000000i64; // a base-th of this times th
 
 // The dates of new members with U: those of the files, or the one that SOURCE_DATE_EPOCH says.
 #[derive(Copy)]
-struct:Dates = {
+pub struct:Dates = {
     bool:fixed_one;
     int64:date;
 };
@@ -57,7 +57,7 @@ func:number_in_front = int64(string:t) never fails {
     pass is (minus) : 0i64 - n : n;
 };
 
-func:dates_by_environment = Dates() never fails {
+pub func:dates_by_environment = Dates() never fails {
     Variable:v = raw variable("SOURCE_DATE_EPOCH");
     pass Dates{ fixed_one: v.there, date: is (v.there) : raw number_in_front(v.value) : 0i64 };
 };
@@ -66,7 +66,7 @@ func:dates_by_environment = Dates() never fails {
 func:plain_name = NameId(Session->:s, NameId:path) never fails { pass is (s.opts.whole_paths) : path : raw last_part(s, path); };
 
 // What the member is called in the archive.
-func:name_to_store = NameId(Session->:s, Ways->:w, NameId:path) never fails {
+pub func:name_to_store = NameId(Session->:s, Ways->:w, NameId:path) never fails {
     if (s.kind == ArchiveKind.GnuThin) { pass raw way_to(s, w, path); }
     NameId:name = raw plain_name(s, path);
     pass is (s.opts.cut_names) : raw cut_name(s, name, SHORT_NAME_MAX) : name;
@@ -74,7 +74,7 @@ func:name_to_store = NameId(Session->:s, Ways->:w, NameId:path) never fails {
 
 // Looks at a file and makes an entry of it. Its symbols are read right away, as long as it's open. An entry without a source after
 // a message.
-func:entry_of_file = Entry(Session->:s, Ways->:w, NameId:path, Dates:dates) never fails {
+pub func:entry_of_file = Entry(Session->:s, Ways->:w, NameId:path, Dates:dates) never fails {
     SourceId:id = raw src_add(s, path);
     Entry:e = Entry{
         origin: Origin.File, member: NO_MEMBER, source: NO_SOURCE, name: NO_NAME, known_as: path, ends_in_slash: false, date: 0i64, owner: 0i64, group: 0i64,
