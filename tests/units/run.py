@@ -493,15 +493,23 @@ def random_macho(dice, most=8):
     return data, [name for name, kind, _, value in rows if kind & 1 and not kind & 0xE0 and (kind & 0x0E or value)]
 
 
-def random_gcc(dice, most=8):
-    """An ELF object with GCC's own code: its lists count, and the table of the object doesn't."""
-    rows = [[(dice.choice(["foo", "bar", "_Z1fv", "ü"]) + str(i), dice.randrange(5), dice.choice(["", "group"])) for i in range(dice.randrange(most))]
+def random_gcc(dice, most=8, packed=True):
+    """An ELF object with GCC's own code: its lists count, and the table of the object doesn't. GCC's plugin, which GNU ar asks, dies of a
+    `packed` list, that is one of which the section only has the name."""
+    rows = [[(dice.choice(["foo", "bar", "_Z1fv", "ü"]) + str(dice.randrange(most)), dice.randrange(5), dice.choice(["", "group"])) for i in range(dice.randrange(most))]
             for _ in range(dice.choice([1, 1, 2, 3]))]
-    others = [(".text.gnu", 1, 6, b"x"), (".gnu.lto_.ext_symtab.1", 1, 0, b"\1\2"), (".gnu.lto_.symtab.packed", 1, 0x800, b"packed")]
+    others = [(".text.gnu", 1, 6, b"x"), (".gnu.lto_.ext_symtab.1", 1, 0, b"\1\2"), *([(".gnu.lto_.symtab.packed", 1, 0x800, b"packed")] if packed else [])]
     lists = [objects.gcc_list(*names, part=f"{i:x}") for i, names in enumerate(rows)]
     data = objects.elf("slim", ("local", 0), bits=dice.choice([32, 64]), order=dice.choice("<>"), more=[*others, *lists], extended=dice.random() < 0.2,
                        table=dice.random() < 0.8)
-    return data, [name for names in rows for name, kind, _ in names if kind in (0, 1, 4)], "ELF"
+    # With several lists, a name counts once, where it stands first, and any of them may define it
+    found = [(name, kind in (0, 1, 4)) for names in rows for name, kind, _ in names]
+    if len(rows) > 1:
+        defined = {}
+        for name, here in found:
+            defined[name] = defined.get(name, False) or here
+        found = list(defined.items())
+    return data, [name for name, defined in found if defined], "ELF"
 
 
 def random_bitcode(dice, most=8):

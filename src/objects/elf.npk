@@ -200,9 +200,11 @@ pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) ne
     if (!(raw open_elf(s, src, base, len, @e))) { pass false; }
     if (e.count == 0i64) { pass true; }
     WithSymbols:f = raw find_sections(s, @e);
+    GccNames:g = raw gcc_names(f.gcc.count);
     for (int64:i in 0i64...f.gcc.count) {
-        if (!(raw is_inside(@e, f.gcc[i])) || !(raw gcc_symbols(s, src, base + f.gcc[i].at, f.gcc[i].len))) { pass false; }
+        if (!(raw is_inside(@e, f.gcc[i])) || !(raw read_gcc_list(s, @g, src, base + f.gcc[i].at, f.gcc[i].len))) { pass false; }
     }
+    drop offer_gcc_names(s, @g);
     if (f.gcc.count > 0i64) { pass true; }
     if (f.llvm.type != 0i64) { pass (raw is_inside(@e, f.llvm)) && raw bitcode_symbols(s, src, base + f.llvm.at, f.llvm.len); }
     if (f.table.type == 0i64) { pass true; } // an object without symbols

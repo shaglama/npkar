@@ -234,6 +234,15 @@ def index_of_gccs_own_code(t):
     t.is_archive("x.a", model.gnu([Member("o.o", t.bytes("o.o"), ["fun", "var"])]))
 
 
+@case(differs={"llvm": "lists what the first one defines"})
+def index_of_several_lists_of_gcc(t):
+    """`ld -r` puts the lists of several files with GCC's own code into one. A name counts once then, where it stands first, whichever list defines it."""
+    data = objects.elf("slim", more=[objects.gcc_list("one", ("two", 2), "three", "one", part="1"), objects.gcc_list("three", "two", ("four", 1), part="2")])
+    t.file("o.o", data)
+    t.good("rc", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([Member("o.o", data, ["one", "two", "three", "four"])]))
+
+
 @case()
 def index_of_llvms_own_code(t):
     """The same for LLVM's bitcode."""
