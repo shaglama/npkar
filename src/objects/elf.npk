@@ -10,6 +10,7 @@ mod:elf;
 use "../contracts/handles.npk".*;
 use "../contracts/formats.npk".*;
 use "../contracts/session.npk".*;
+use "../io/by_name.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "../io/region.npk".*;
@@ -160,18 +161,18 @@ func:read_table = bool(Session->:s, Elf->:e, Section:t) never fails {
     pass true;
 };
 
-// Whether an object was made of several: each brings a symbol with the name of its source.
-func:is_joined = bool(Session->:s, Elf->:e, Section:t) never fails {
+// How many objects this one was made of: each brings a symbol with the name of its source.
+func:sources_of = int64(Session->:s, Elf->:e, Section:t) never fails {
     int64:row = is (e.wide) : SYM64 : SYM32;
-    if (t.type == 0i64 || t.row != row || !(raw is_inside(e, t))) { pass false; }
+    if (t.type == 0i64 || t.row != row || !(raw is_inside(e, t))) { pass 0i64; }
     Loaded:l = raw src_load(s, e.src, e.base + t.at, t.len);
-    if (l.fault != 0i64) { pass false; }
+    if (l.fault != 0i64) { pass 0i64; }
     uint8[]:b = raw src_window(s);
     int64:sources = 0i64;
     for (int64:k in 0i64...(t.len / row)) {
         if (((raw u8_at(b, l.at + (k * row) + (is (e.wide) : 4i64 : 12i64))) & 15i64) == STT_FILE) { sources = sources + 1i64; }
     }
-    pass sources > 1i64;
+    pass sources;
 };
 
 // The sections that may have symbols: the table of the object, and those that hold a compiler's own code.
@@ -211,13 +212,16 @@ func:find_sections = WithSymbols(Session->:s, Elf->:e) never fails {
     pass f;
 };
 
-// Puts those names of the object's own table behind s.symbols that aren't in GCC's lists.
-func:offer_others = NIL(Session->:s, Elf->:e, Section:table, GccNames->:g) never fails {
+// Puts those names of the object's own table behind s.symbols that aren't there yet, from `first` on.
+func:offer_others = NIL(Session->:s, Elf->:e, Section:table, int64:first) never fails {
+    ByName:there = raw by_name_new();
     int64:kept = s.symbols.count;
+    for (int64:i in first...kept) { drop by_name_add(s, @there, s.symbols[i]); }
     if (!(raw read_table(s, e, table))) { pass NIL; }
     for (int64:i in kept...s.symbols.count) {
         NameId:name = s.symbols[i];
-        if ((raw same_text(raw name_text(s, name), "__gnu_lto_slim")) || raw is_known_to_gcc(s, g, name)) { continue; }
+        string:t = raw name_text(s, name);
+        if ((raw same_text(t, "__gnu_lto_slim")) || (raw group_of(s, @there, t)) >= 0i64) { continue; }
         s.symbols[kept] = name;
         kept = kept + 1i64;
     }
@@ -235,8 +239,9 @@ pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) ne
     if (!(raw open_elf(s, src, base, len, @e))) { pass false; }
     if (e.count == 0i64) { pass true; }
     WithSymbols:f = raw find_sections(s, @e);
+    int64:before = s.symbols.count;
     if (f.gcc.count > 0i64) {
-        GccNames:g = raw gcc_names(f.gcc.count + f.more_of_gcc + (is (f.llvm.type != 0i64) : 1i64 : 0i64));
+        GccNames:g = raw gcc_names(f.gcc.count + f.more_of_gcc);
         int64:read = 0i64;
         for (int64:i in 0i64...f.gcc.count) {
             read = read + f.gcc[i].len;
@@ -244,12 +249,12 @@ pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) ne
         }
         drop offer_gcc_names(s, @g);
         if (f.plain.type != 0i64 && raw is_inside(@e, f.plain)) { discard(raw elf_table_symbols(s, src, base + f.plain.at, f.plain.len)); }
-        // LLVM's code beside GCC's is that of another object, and has no section of its own for its names
-        if (f.plain.type == 0i64 && f.llvm.type != 0i64) { drop offer_others(s, @e, f.table, @g); }
+        // LLVM's code beside GCC's is that of another object, and has no section of its own for its names. If there are more
+        // sources than lists, another linker than GNU's has joined objects with GCC's code and others, and has made no section either
+        if (f.llvm.type != 0i64 || (f.plain.type == 0i64 && (raw sources_of(s, @e, f.table)) > f.gcc.count)) { drop offer_others(s, @e, f.table, before); }
         pass true;
     }
-    int64:before = s.symbols.count;
-    if (f.llvm.type != 0i64 && !(raw is_joined(s, @e, f.table))) {
+    if (f.llvm.type != 0i64 && (raw sources_of(s, @e, f.table)) <= 1i64) {
         if ((raw is_inside(@e, f.llvm)) && raw bitcode_symbols(s, src, base + f.llvm.at, f.llvm.len)) { pass true; }
         while (s.symbols.count > before) decreases s.symbols.count - before { discard(raw list_pop(@s.symbols)); }
     }

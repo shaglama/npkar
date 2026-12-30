@@ -1,6 +1,6 @@
 # Differences from GNU ar and llvm-ar
 
-npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 376 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
+npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 377 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
 
 - GNU `ar` [loses or damages something](#what-gnu-ar-loses);
 - it [calls a failure a success, or never ends](#what-gnu-ar-calls-a-success);
@@ -48,7 +48,7 @@ In a build that works, nothing. Else, these:
 | an archive with code for ARM64EC is changed | drops all indexes but the usual one, and no linker finds that code any more | makes them anew | `changing_an_archive_for_arm64ec` |
 | a name has exactly 15 bytes and a space in it | ends it there when it's read again, and damages the archive with the next change | reads all of it | `name_of_15_bytes_with_a_space` |
 | a file is called `__.SYMDEF`, `#1/5` or the like | writes an archive that it can't read, or loses the name | stores it so that it can be read | `names_that_look_like_something_else` |
-| a path from `P` has a newline after a slash | stores it, and reads only what's before it | stores its last part, with a warning | `path_with_a_newline_behind_a_slash` |
+| a path from `P` has a newline after a slash | stores it, and reads only what's before it | stores its last part, with a warning, or refuses it for a thin archive | `path_with_a_newline_behind_a_slash` |
 | `/dev/stdin` is added and is a pipe | adds an empty member | error | `pipe_on_standard_input_is_no_member` |
 | `T` stands with `d`, `m`, `s` or `ts`, and the archive is an ordinary one | makes a thin one of it, and throws all contents away | error | `T_changes_no_ordinary_archive`, `T_with_ts_changes_no_ordinary_archive` |
 | `DIRECTORY` in a script names an archive or an object as the file for the table | writes the table over it | error | `script_with_a_directory_over_an_archive` |
@@ -102,6 +102,7 @@ In a build that works, nothing. Else, these:
 | a file of a thin archive has another size now | cuts it, or refuses it | prints it as it is | `thin_member_is_printed_as_it_is_now` |
 | an archive in a thin one has changed | refuses the thin one | lists it, with the place for the name | `thin_member_in_an_archive_that_has_changed` |
 | `ld -r` has joined an object with LLVM's own code and others | lists the names of one part, or none | lists all | `index_of_joined_objects_with_llvms_code` |
+| `ld.lld -r` has joined objects with GCC's own code and others | lists the names in GCC's code | lists all | `index_of_objects_joined_by_lld` |
 | an import library gets an index | lists names of sections too | lists what a program can use | `index_of_an_import_library` |
 | a member is an S-record or Intel hex | makes an index for it | takes it for a file | `text_that_a_loader_reads_is_a_file` |
 | a script has tabs, quotes or letters beyond ASCII in a name | prints them, and takes them for spaces | takes tabs for spaces, and the others for a part of the name | `script_with_other_characters` |

@@ -84,9 +84,3 @@ pub func:offer_gcc_names = NIL(Session->:s, GccNames->:g) never fails {
     }
     pass NIL;
 };
-
-// Whether one of the lists defines this name.
-pub func:is_known_to_gcc = bool(Session->:s, GccNames->:g, NameId:name) never fails {
-    int64:group = raw group_of(s, @g.known, raw name_text(s, name));
-    pass group >= 0i64 && g.defined[g.known.groups[group].first];
-};

@@ -68,20 +68,24 @@ func:cut_old_names = NIL(Session->:s) never fails {
     pass NIL;
 };
 
-// A slash and a newline end a row of the table of long names. So a path with a newline behind a slash would be read as something else, and is cut there.
-func:cut_unreadable_names = NIL(Session->:s) never fails {
-    if (s.kind != ArchiveKind.Gnu && !(s.kind == ArchiveKind.Coff && s.opts.no_index)) { pass NIL; }
+// A slash and a newline end a row of the table of long names. So a path with a newline behind a slash would be read as something else there. It's cut to
+// its last part, but in a thin archive it has to lead to the file, and that's an error. False after a message.
+func:cut_unreadable_names = bool(Session->:s) never fails {
+    bool:thin = s.kind == ArchiveKind.GnuThin;
+    if (!thin && s.kind != ArchiveKind.Gnu && !(s.kind == ArchiveKind.Coff && s.opts.no_index)) { pass true; }
     for (int64:i in 0i64...s.entries.count) {
         Entry:e = s.entries[i];
         string:t = raw name_text(s, e.name);
+        if (!thin && raw is_short(t)) { continue; } // it stands in the header
         bool:ends = false;
         for (int64:k in 1i64...t.len) { ends = ends || (t.ptr[k] == 10u8 && t.ptr[k - 1i64] == 47u8); }
         if (!ends) { continue; }
+        if (thin) { drop say(s, FILE_NO_MEMBER, e.known_as, "a newline stands behind a slash in its path"); pass false; }
         drop say_member(s, ARC_NAME_CUT, s.opts.archive, e.name, "");
         e.name = raw last_part(s, e.name);
         s.entries[i] = e;
     }
-    pass NIL;
+    pass true;
 };
 
 // With U, GNU ar's kinds have the whole mode of a file, which says too that it's one. llvm-ar's kinds have the permissions alone. A member that
@@ -100,7 +104,7 @@ pub func:make_archive = bool(Session->:s, Found->:a, Plan->:p) never fails {
     drop plan_done(s, p);
     if (a.unmade.i != 0i64) { drop say_member(s, ARC_UNMADE, s.opts.archive, a.unmade, ""); }
     drop cut_old_names(s);
-    drop cut_unreadable_names(s);
+    if (!(raw cut_unreadable_names(s))) { pass false; }
     drop fit_modes(s);
     if (!s.opts.no_index && !(raw read_old_symbols(s, a))) { pass false; }
     if (s.kind == ArchiveKind.Darwin && !s.opts.real_data) { drop number_dates(s); }

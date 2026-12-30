@@ -906,7 +906,7 @@ PLANTED = [
     ("src/objects/gcc.npk", "if (group == until || until - group <= BEHIND_NAMES) { pass false; }", "if (group == until) { pass false; }"),
     ("src/objects/gcc.npk", "if (to == at || to == until) { pass false; }", "if (to == until) { pass false; }"),
     ("src/objects/elf.npk", "&& (x.flags & SHF_COMPRESSED) == 0i64) { drop list_push(@named, x); }", ") { drop list_push(@named, x); }"),
-    ("src/objects/elf.npk", "{ drop offer_others(s, @e, f.table, @g); }\n        pass true;\n", "{ drop offer_others(s, @e, f.table, @g); }\n"),
+    ("src/objects/elf.npk", "{ drop offer_others(s, @e, f.table, before); }\n        pass true;\n", "{ drop offer_others(s, @e, f.table, before); }\n"),
     ("src/objects/symbols_of.npk", "while (s.symbols.count > before)", "while (false)"),
     ("src/objects/macho.npk", "(type & N_TYPE) != 0i64 || value != 0i64", "(type & N_TYPE) != 0i64"),
     ("src/objects/macho.npk", "(type & N_STAB) != 0i64", "false"),
