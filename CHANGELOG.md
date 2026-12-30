@@ -2,7 +2,7 @@
 
 Versions are numbered as [semver.org](https://semver.org) has it. What counts is the command line, what goes to standard output, exit codes, the codes of messages, the JSON, and the bytes of archives.
 
-## 0.1.0
+## 0.1.0 (2026-12-30)
 
 The first version.
 

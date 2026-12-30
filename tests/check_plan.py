@@ -295,7 +295,7 @@ PLANTED = [
     (D5, "`tests/trophies/rung4_kernel.py`", "`tests/trophies/rung4_colonel.py`", "there's no tests/trophies/rung4_colonel.py"),
     (D5, "`PORT-01, PORT-03 -> PORT-05`", "`PORT-04, PORT-03 -> PORT-05`", "it takes PORT-04"),
     (D5, "| `WP-19` | `AT-10` |\n| `WP-21`", "| `WP-29` | `AT-10` |\n| `WP-21`", "which isn't before it"),
-    (D5, "| the ladder; version 0.1.0 | `open` |", "| the ladder; version 0.1.0 | `done` |", "not all of its packages"),
+    (D5, "| `WP-35` | 7 | `done` |", "| `WP-35` | 7 | `open` |", "not all of its packages"),
     (D5, "36 Work Packages", "35 Work Packages", "36 Work Packages"),
     (D5, "| `AT-12` | `malformed` | `WP-10` |", "| `AT-12` | `malformed` | `WP-11` |", "is made later"),
     (D5, "| `AT-04` | `plan`, `docs` |", "| `AT-04` | `plans`, `docs` |", "no gate plans"),

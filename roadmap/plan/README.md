@@ -5,7 +5,7 @@
 1. **It takes the place of GNU `ar` and `ranlib` 2.46**: the same command line, the same archives byte for byte, the same standard output, and success or failure in the same cases. A difference stays only for one of the reasons in doc 00 §2, and each has a case that shows it.
 2. **It knows the other kinds of archives too**: those of the BSDs, of macOS and of Windows, as `llvm-ar` 20.1.8 writes them, with an index of ELF, COFF and Mach-O objects and of GCC's and LLVM's own code.
 3. **It never damages what it works on.** An archive is replaced in one step when the new one is complete. A full disk or a kill leaves the old one, where GNU `ar` leaves half of a new one.
-4. **It stays quick with many members.** GNU `ar` 2.46 takes 18.9 seconds to make an archive of 10,000 small objects here, and `llvm-ar` 0.17.
+4. **It stays quick with many members.** GNU `ar` 2.46 takes 17 seconds to make an archive of 10,000 small objects here, and `llvm-ar` 0.15.
 
 ## 1. Blueprint Manifest & Reading Order
 

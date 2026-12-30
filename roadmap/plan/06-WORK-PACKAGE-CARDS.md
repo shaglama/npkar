@@ -501,6 +501,6 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** the owner has said so.
 
-**As built.** The version and `CHANGELOG.md` are there. The tag, a release and the state of this package and of checkpoint 7 wait for the owner's word.
+**As built.** The version and `CHANGELOG.md` are there. Five fresh readers looked at the program at this checkpoint, and each found something (#55, #57, #58); all gates and planted faults passed on a fresh clone. The owner said yes to the tag `v0.1.0` and to a release, which has the program and its checksum. The program comes out the same wherever it's built from the tag.
 
 **Checkpoint CP-7.** Follow doc 05 §5.5.

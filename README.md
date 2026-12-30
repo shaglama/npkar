@@ -17,7 +17,7 @@ git clone https://github.com/shaglama/npkar && cd npkar
 scripts/build.sh src/npkar.npk      # makes build/npkar
 ```
 
-The first time, this also fetches the Nitpick compiler into `.nitpick` and builds it. That takes about two minutes and 290 MB.
+The first time, this also fetches the Nitpick compiler into `.nitpick` and builds it. That takes about two minutes and 290 MB. If you'd rather not build it, the [releases](https://github.com/shaglama/npkar/releases) have the program with its checksum. A build of the same version gives the same bytes.
 
 npkar is `ar`, and called by a name with `ranlib` in it, it's `ranlib`. So links in a directory of their own are the installation. Two have the usual names, for builds, and two are for calling it by its own:
 
