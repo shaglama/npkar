@@ -229,7 +229,8 @@ def objects_of(folder, number, real):
 
 CHANGES = [["r", "c.a", "one"], ["rb", "a", "c.a", "sub/three"], ["q", "c.a", "one", "two"], ["d", "c.a", "a"], ["dN", "1", "c.a", "b.o"], ["m", "c.a"], ["ma", "a", "c.a", "b.o"],
            ["s", "c.a"], ["rf", "c.a", "a_name_with_more_than_15_bytes.o"], ["rUP", "c.a", "one", "sub/three"], ["rcS", "c.a", "one"],
-           ["rT", "c.a", "one", "in.a"], ["qT", "c.a", "x.a"], ["rTb", "a", "c.a", "sub/three"]]
+           ["rT", "c.a", "one", "in.a"], ["qT", "c.a", "x.a"], ["rTb", "a", "c.a", "sub/three"],
+           ["r", "--format=bsd", "c.a", "one"], ["m", "--format=darwin", "c.a", "a"], ["q", "--format=coff", "c.a", "one", "sub/three"], ["s", "--format=gnu", "c.a"]]
 
 
 def changed(folder, number, data, dice):

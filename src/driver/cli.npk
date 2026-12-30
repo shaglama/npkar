@@ -213,6 +213,7 @@ func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
         drop wrong(s, CLI_DOESNT_FIT, "N goes with d and x");
     }
     if (s.opts.only_newer && s.opts.operation != Operation.Replace) { drop wrong(s, CLI_DOESNT_FIT, "u goes with r"); }
+    if (s.opts.thin && s.opts.kind_given && s.opts.kind != ArchiveKind.Gnu) { drop wrong(s, CLI_DOESNT_FIT, "T goes with the usual kind"); }
     if (s.opts.only_newer && !s.opts.real_data) { drop wrong(s, CLI_U_USELESS, "without `U' new members get no date"); }
     pass NIL;
 };

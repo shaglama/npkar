@@ -1,6 +1,6 @@
 # 01 — The Kinds of Archives, Byte for Byte
 
-`tests/model.py` writes all of these, and `cases_format.py`, `cases_index.py`, `cases_thin.py` and `cases_kinds.py` hold it against GNU `ar` 2.46 and `llvm-ar` 20.1.8. Where this text and the model part, one of them is wrong: find out which by trying.
+`tests/model.py` writes all of these, and `cases_format.py`, `cases_index.py`, `cases_thin.py`, `cases_kinds.py` and `cases_windows.py` hold it against GNU `ar` 2.46 and `llvm-ar` 20.1.8. Where this text and the model part, one of them is wrong: find out which by trying.
 
 ## 1. What all kinds share
 
@@ -93,7 +93,7 @@ Magic `!<thin>\n`. Index and table are as in §2, and then come headers only (`c
 
 ## 6. The other kinds
 
-`--format` chooses one for a new archive. An archive that's there keeps its kind (`case:changing_an_archive_of_the_bsds`, `case:changing_an_archive_of_macos`, `case:changing_an_archive_of_windows`), and `--format` with another one is an error.
+`--format` chooses one. Without it, an archive that's there keeps its kind (`case:changing_an_archive_of_the_bsds`, `case:changing_an_archive_of_macos`, `case:changing_an_archive_of_windows`). With it, one that's there gets that kind as soon as something is changed (`case:format_of_an_archive_that_is_there`). Only a thin archive stays what it is, and `T` goes with the usual kind alone (`case:only_the_usual_kind_is_thin`).
 
 ### 6.1 The BSDs (`ArchiveKind.Bsd`)
 
@@ -104,13 +104,14 @@ Magic `!<thin>\n`. Index and table are as in §2, and then come headers only (`c
 
 ### 6.2 macOS (`ArchiveKind.Darwin`)
 
-As the BSDs', with two differences (`case:format_darwin`):
+As the BSDs', with some differences (`case:format_darwin`):
 
 - Contents are filled with newlines up to a multiple of 8, and the member's size **counts** these.
 - The index is there in any case, also empty (`case:format_darwin_without_objects`).
+- Members of one name have the dates 1, 2, 3 and so on without `U`, since debuggers find an object by its name and date (`case:dates_of_equal_names_for_macos`). They're numbered anew with each change. A date above the number of members is a real one, and stays.
 - When a place needs 64 bits, it's called `__.SYMDEF_64`, whose 12 bytes need no zeros, and all its numbers have 64 (`case:index_with_64_bits_of_other_kinds`).
 
-A new archive whose first member is a Mach-O object is of this kind, without `--format` (`case:objects_of_macos_get_their_own_kind`): GNU `ar` for Linux makes an archive without an index then, which is of no use to any linker.
+A new archive, or one without members, whose first member is a Mach-O object is of this kind, without `--format` (`case:objects_of_macos_get_their_own_kind`): GNU `ar` for Linux makes an archive without an index then, which is of no use to any linker.
 
 ### 6.3 Windows (`ArchiveKind.Coff`)
 
@@ -120,7 +121,7 @@ A new archive whose first member is a Mach-O object is of this kind, without `--
 - **Second index**, of the same names, called `/` as well, with numbers from the lowest byte up: the number of members (32 bits), the place of each member's header (32 each), the number of symbols (32), for each symbol the number of its member from 1 (16 each), and the names, each with a 0, **sorted by their bytes**. The numbers are in the order of the names.
 - **Table of long names**: each row ends in a 0, not in `/` and a newline, and members of one name share it. The padding is a newline.
 - When a place needs 64 bits, there's only the index of §3, with each name once, and none if there's no symbol.
-- With `S` there's no index, and the rows of the table end as in §2.
+- With `S` there's no index, and the rows of the table end as in §2 (`case:format_coff_without_an_index`). Nothing tells such an archive from a usual one, so `--format` has to be given again.
 - More than 65,535 members don't fit into 16 bits and are an error (`NPKAR-ARC-011`).
 
 Without `--format`, objects of Windows get the usual kind, as from GNU `ar` (`case:index_of_windows_objects`). GNU `ld` and `lld` read both.

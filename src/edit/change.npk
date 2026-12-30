@@ -17,18 +17,8 @@ use "../layout/places.npk".*;
 use "../objects/symbols_of.npk".*;
 use "../read/found.npk".*;
 use "../read/thin.npk".*;
+use "./kinds.npk".*;
 use "./plan.npk".*;
-
-// Whether T fits the archive that's there, and the other way round. A thin archive says so again where files are added, and an ordinary one
-// can't become thin: GNU ar throws all contents away for `sT`, `mT` and `dT`. False after a message.
-pub func:check_kind = bool(Session->:s) never fails {
-    bool:thin = s.kind == ArchiveKind.GnuThin;
-    bool:adds = s.opts.operation == Operation.Replace || s.opts.operation == Operation.Append;
-    if (s.members.count == 0i64 || thin == s.opts.thin || (thin && !adds)) { pass true; }
-    if (s.opts.operation != Operation.Index && !adds && s.opts.words.count == 0i64) { pass true; } // nothing is going to happen
-    drop say(s, ARC_THIN, s.opts.archive, "");
-    pass false;
-};
 
 // Reads the symbols of the members that stay. An index that's there is never believed. False after a message.
 func:read_old_symbols = bool(Session->:s, Found->:a) never fails {
@@ -70,6 +60,7 @@ pub func:make_archive = bool(Session->:s, Found->:a, Plan->:p) never fails {
     drop plan_done(s, p);
     drop cut_old_names(s);
     if (!s.opts.no_index && !(raw read_old_symbols(s, a))) { pass false; }
+    if (s.kind == ArchiveKind.Darwin && !s.opts.real_data) { drop number_dates(s); }
     Laid:l = raw lay_out(s);
     if (!l.good) { pass false; }
     pass raw commit_archive(s, @l.layout, is (s.opts.real_data) : raw seconds_now() : 0i64, a.source);

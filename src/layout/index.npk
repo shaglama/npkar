@@ -16,15 +16,9 @@ use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "../io/text.npk".*;
 use "../emit/header.npk".*;
+use "./second_index.npk".*;
 use "./sizes.npk".*;
 use "./traits.npk".*;
-
-// A symbol in the index, and the entry that it's from.
-#[derive(Copy)]
-pub struct:Listed = {
-    NameId:name;
-    int64:entry;
-};
 
 pub struct:Index = {
     bool:there;
@@ -95,21 +89,6 @@ pub func:len_of_index = int64(Index->:x) never fails {
 
 // --- writing it ------------------------------------------------------------------------------------------
 
-// `n` in so many bytes.
-func:put_bytes_of = NIL(Out->:o, int64:n, int64:bytes, bool:big) never fails {
-    for (int64:i in 0i64...bytes) {
-        int64:shift = 8i64 * (is (big) : (bytes - 1i64) - i : i);
-        drop put_byte(o, ((n >> shift) & 255i64) =>! uint8);
-    }
-    pass NIL;
-};
-
-func:put_zeros = NIL(Out->:o, int64:n) never fails {
-    int64:left = n;
-    while (left > 0i64) decreases left { drop put_byte(o, 0u8); left = left - 1i64; }
-    pass NIL;
-};
-
 func:put_names = NIL(Session->:s, Out->:o, Index->:x) never fails {
     for (int64:i in 0i64...x.symbols.count) {
         drop put(o, raw name_text(s, x.symbols[i].name));
@@ -149,61 +128,11 @@ func:put_bsd = NIL(Session->:s, Out->:o, Index->:x, int64:date) never fails {
     pass raw put_zeros(o, x.len - (BSD_NAME_LEN + (2i64 * number) + (2i64 * number * count) + at)); // and what stands for no names
 };
 
-// Whether the first of two texts comes first by its bytes.
-func:is_before = bool(string:a, string:b) never fails {
-    int64:n = is (a.len < b.len) : a.len : b.len;
-    for (int64:i in 0i64...n) {
-        if (a.ptr[i] != b.ptr[i]) { pass a.ptr[i] < b.ptr[i]; }
-    }
-    pass a.len < b.len;
-};
-
-// The numbers of the symbols, sorted by name: merged from runs that double in length.
-func:sorted_symbols = List<int64>(Session->:s, Index->:x) never fails {
-    int64:count = x.symbols.count;
-    List<int64>:from = raw list_init::<int64>(is (count > 0i64) : count : 1i64);
-    List<int64>:to = raw list_init::<int64>(is (count > 0i64) : count : 1i64);
-    for (int64:i in 0i64...count) { drop list_push(@from, i); drop list_push(@to, i); }
-    int64:run = 1i64;
-    while (run < count) decreases count - run {
-        int64:begins = 0i64;
-        while (begins < count) decreases count - begins {
-            int64:middle = is (begins + run < count) : begins + run : count;
-            int64:until = is (middle + run < count) : middle + run : count;
-            int64:a = begins;
-            int64:b = middle;
-            for (int64:k in begins...until) {
-                bool:first = b >= until || (a < middle && !(raw is_before(raw name_text(s, x.symbols[from[b]].name), raw name_text(s, x.symbols[from[a]].name))));
-                if (first) { to[k] = from[a]; a = a + 1i64; } else { to[k] = from[b]; b = b + 1i64; }
-            }
-            begins = until;
-        }
-        for (int64:k in 0i64...count) { from[k] = to[k]; }
-        run = run * 2i64;
-    }
-    pass from;
-};
-
-func:put_second = NIL(Session->:s, Out->:o, Index->:x, int64:date) never fails {
-    drop put_header(o, NAME_INDEX, date, 0i64, 0i64, 0i64, x.second_len);
-    drop put_bytes_of(o, s.entries.count, 4i64, false);
-    for (int64:i in 0i64...s.entries.count) { drop put_bytes_of(o, s.places[i].header, 4i64, false); }
-    int64:count = x.symbols.count;
-    drop put_bytes_of(o, count, 4i64, false);
-    List<int64>:sorted = raw sorted_symbols(s, x);
-    for (int64:i in 0i64...count) { drop put_bytes_of(o, x.symbols[sorted[i]].entry + 1i64, 2i64, false); }
-    for (int64:i in 0i64...count) {
-        drop put(o, raw name_text(s, x.symbols[sorted[i]].name));
-        drop put_byte(o, 0u8);
-    }
-    pass raw put_zeros(o, x.second_len - (8i64 + (4i64 * s.entries.count) + (2i64 * count) + x.names_len));
-};
-
 // Writes the index, once s.places has all places.
 pub func:put_index = NIL(Session->:s, Out->:o, Index->:x, int64:date) never fails {
     if (!x.there) { pass NIL; }
     if (raw is_usual(x)) { drop put_usual(s, o, x, date); }
-    else if (x.form == IndexForm.Coff) { drop put_usual(s, o, x, date); drop put_second(s, o, x, date); }
+    else if (x.form == IndexForm.Coff) { drop put_usual(s, o, x, date); drop put_second(s, o, @x.symbols, x.names_len, x.second_len, date); }
     else { drop put_bsd(s, o, x, date); }
     pass NIL;
 };

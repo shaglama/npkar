@@ -201,10 +201,20 @@ FAULTS = [
     ("cases", "edit/opened.npk", "if (c.source.i == 0i64) { pass false; }", "if (c.source.i == 0i64) { pass true; }"),
     ("cases", "edit/add.npk", "if (i > 0i64) { drop plan_add_behind(", "if (false) { drop plan_add_behind("),
     ("cases", "edit/add.npk", "inner.entries[i], inner.called[i], true); }\n        else", "inner.entries[i], inner.called[i], false); }\n        else"),
-    ("cases", "edit/change.npk", "drop say(s, ARC_THIN, s.opts.archive, \"\");\n    pass false;", "pass true;"),
+    ("cases", "edit/kinds.npk", "drop say(s, ARC_THIN, s.opts.archive, \"\");\n    pass false;", "pass true;"),
     ("cases", "edit/add.npk", "e.ends_in_slash = !s.opts.cut_names && (raw", "e.ends_in_slash = (raw"),
-    ("cases", "npkar.npk", "if (raw is_empty(@p)) { s.kind = was; }", ""),
+    ("cases", "npkar.npk", "if (s.opts.thin && raw is_empty(@p)) { s.kind = was; }", ""),
     ("diff", "edit/plan.npk", "if ((k == i || !p.picker.taken[k]) &&", "if ((k == i) &&"),
+    # WP-25, WP-26
+    ("cases", "edit/kinds.npk", "if (!thin && s.opts.kind_given) { s.kind = s.opts.kind; }", ""),
+    ("cases", "edit/kinds.npk", "if (thin && s.opts.kind_given && s.opts.kind != ArchiveKind.Gnu) {", "if (false) {"),
+    ("cases", "edit/kinds.npk", "pass is (macos) : ArchiveKind.Darwin : s.kind;", "pass s.kind;"),
+    ("cases", "edit/kinds.npk", "= is (alone) : 0i64 : so_far[g];", "= so_far[g];"),
+    ("cases", "edit/change.npk", "if (s.kind == ArchiveKind.Darwin && !s.opts.real_data) { drop number_dates(s); }", ""),
+    ("cases", "driver/cli.npk", "if (s.opts.thin && s.opts.kind_given && s.opts.kind != ArchiveKind.Gnu)", "if (false)"),
+    ("diff", "layout/traits.npk", "t.names_in_front = true; t.fill = 8i64;", "t.names_in_front = true; t.fill = 4i64;"),
+    ("diff", "layout/traits.npk", "t.share_rows = true;", ""),
+    ("cases", "edit/add.npk", "s.kind == ArchiveKind.Coff", "false"),
 ]
 
 

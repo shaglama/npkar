@@ -1,7 +1,7 @@
 """The kinds of the BSDs, macOS and Windows, with --format. Doc 01 §6. GNU ar has no such option."""
 import model
 import objects
-from harness import case
+from harness import case, same
 from model import Member
 
 NO_FORMAT = {"gnu": "has no --format"}
@@ -46,14 +46,6 @@ def format_darwin_without_objects(t):
     holds(t, "darwin", lambda m: model.bsd(m, darwin=True), FILES)
 
 
-@case(differs=NO_FORMAT)
-def format_coff(t):
-    """The kind of Windows: a second index, sorted by name, and long names that end in 0."""
-    windows = [Member("w.obj", objects.coff("zoo", "a_name_with_more_than_8", "b"), ["zoo", "a_name_with_more_than_8", "b"]),
-               Member("a_long_name_for_an_object.obj", objects.coff("aa"), ["aa"])]
-    holds(t, "coff", model.coff, windows + FILES)
-
-
 @case(differs={"gnu": "can't read these objects, and makes an archive without an index"})
 def objects_of_macos_get_their_own_kind(t):
     """If the first member is an object of macOS, a new archive is of macOS's kind."""
@@ -86,15 +78,52 @@ def index_with_64_bits_of_other_kinds(t):
 
 
 @case(differs=NO_FORMAT)
-def format_coff_has_a_name_once(t):
-    """In Windows's kind, a name that several members define is in both indexes once, for the first of them."""
-    holds(t, "coff", model.coff, [Member("v.obj", objects.coff("same", "b"), ["same", "b"]), Member("w.obj", objects.coff("a", "same"), ["a", "same"])])
-
-
-@case(differs=NO_FORMAT)
 def other_kinds_without_symbols(t):
     """If there's an object but no symbol, the names in the index of the BSDs and of macOS are three zeros."""
     members = [Member("o.o", objects.elf(("local", objects.LOCAL)), [])]
     holds(t, "bsd", model.bsd, members)
     (t.path / "x.a").unlink()
     holds(t, "darwin", lambda m: model.bsd(m, darwin=True), members)
+
+
+@case(differs={**NO_FORMAT, "llvm": "does that too if nothing else is changed"})
+def format_of_an_archive_that_is_there(t):
+    """--format makes an archive of another kind of one that's there, as soon as something is changed."""
+    for m in OBJECTS + FILES[:1]:
+        t.file(m.name, m.data)
+    t.good("rc", "x.a", *[m.name for m in OBJECTS])
+    before = t.bytes("x.a")
+    t.good("d", "--format=bsd", "x.a", "zz")
+    t.is_archive("x.a", before)
+    t.good("r", "--format=bsd", "x.a", "a.txt")
+    t.is_archive("x.a", model.bsd([*OBJECTS, FILES[0]]))
+    t.good("m", "--format=gnu", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([OBJECTS[1], FILES[0], OBJECTS[0]]))
+    t.good("d", "--format=coff", "x.a", "a.txt")
+    t.is_archive("x.a", model.coff([OBJECTS[1], OBJECTS[0]]))
+
+
+@case(differs=NO_FORMAT)
+def only_the_usual_kind_is_thin(t):
+    """There's no thin archive of another kind, and one that's there doesn't become one."""
+    t.files("ab")
+    t.refused("rcT", "--format=bsd", "x.a", "a", code="CLI-005")
+    same(t.there("x.a"), False, "whether there's an archive")
+    t.good("rcT", "--format=gnu", "x.a", "a")
+    before = t.bytes("x.a")
+    t.refused("d", "--format=darwin", "x.a", "a", code="ARC-012")
+    t.is_archive("x.a", before)
+
+
+@case(differs=NO_FORMAT)
+def dates_of_equal_names_for_macos(t):
+    """In macOS's kind, members of one name get the dates 1, 2, 3, by which debuggers know them. With U all have their own."""
+    t.files("ab")
+    t.file("some/a", "2\n")
+    t.file("more/a", "3\n")
+    kind = "--format=darwin"
+    a = lambda data, date: Member("a", data, date=date)
+    t.good("qc", kind, "x.a", "a", "b", "some/a", "more/a")
+    t.is_archive("x.a", model.bsd([a(b"a\n", 1), Member("b", b"b\n"), a(b"2\n", 2), a(b"3\n", 3)], darwin=True))
+    t.good("d", kind, "x.a", "a")
+    t.is_archive("x.a", model.bsd([Member("b", b"b\n"), a(b"2\n", 1), a(b"3\n", 2)], darwin=True))

@@ -1,0 +1,84 @@
+// The second index of an archive of Windows, with its names sorted, which lets a linker look for one by halves (plan doc 01 §6.3, WP-26).
+
+mod:second_index;
+
+use "../contracts/handles.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/names.npk".*;
+use "../io/text.npk".*;
+use "../emit/header.npk".*;
+
+// A symbol in the index, and the entry that it's from.
+#[derive(Copy)]
+pub struct:Listed = {
+    NameId:name;
+    int64:entry;
+};
+
+// `n` in so many bytes.
+pub func:put_bytes_of = NIL(Out->:o, int64:n, int64:bytes, bool:big) never fails {
+    for (int64:i in 0i64...bytes) {
+        int64:shift = 8i64 * (is (big) : (bytes - 1i64) - i : i);
+        drop put_byte(o, ((n >> shift) & 255i64) =>! uint8);
+    }
+    pass NIL;
+};
+
+pub func:put_zeros = NIL(Out->:o, int64:n) never fails {
+    int64:left = n;
+    while (left > 0i64) decreases left { drop put_byte(o, 0u8); left = left - 1i64; }
+    pass NIL;
+};
+
+// Whether the first of two texts comes first by its bytes.
+func:is_before = bool(string:a, string:b) never fails {
+    int64:n = is (a.len < b.len) : a.len : b.len;
+    for (int64:i in 0i64...n) {
+        if (a.ptr[i] != b.ptr[i]) { pass a.ptr[i] < b.ptr[i]; }
+    }
+    pass a.len < b.len;
+};
+
+// The numbers of the symbols, sorted by name: merged from runs that double in length.
+func:sorted_symbols = List<int64>(Session->:s, List<Listed>->:symbols) never fails {
+    int64:count = (<-symbols).count;
+    List<int64>:from = raw list_init::<int64>(is (count > 0i64) : count : 1i64);
+    List<int64>:to = raw list_init::<int64>(is (count > 0i64) : count : 1i64);
+    for (int64:i in 0i64...count) { drop list_push(@from, i); drop list_push(@to, i); }
+    int64:run = 1i64;
+    while (run < count) decreases count - run {
+        int64:begins = 0i64;
+        while (begins < count) decreases count - begins {
+            int64:middle = is (begins + run < count) : begins + run : count;
+            int64:until = is (middle + run < count) : middle + run : count;
+            int64:a = begins;
+            int64:b = middle;
+            for (int64:k in begins...until) {
+                bool:first = b >= until || (a < middle && !(raw is_before(raw name_text(s, (<-symbols)[from[b]].name), raw name_text(s, (<-symbols)[from[a]].name))));
+                if (first) { to[k] = from[a]; a = a + 1i64; } else { to[k] = from[b]; b = b + 1i64; }
+            }
+            begins = until;
+        }
+        for (int64:k in 0i64...count) { from[k] = to[k]; }
+        run = run * 2i64;
+    }
+    pass from;
+};
+
+// The numbers are in the order of the names, the names sorted, and `len` is that of the member. `names_len` counts the 0 behind each.
+pub func:put_second = NIL(Session->:s, Out->:o, List<Listed>->:symbols, int64:names_len, int64:len, int64:date) never fails {
+    drop put_header(o, NAME_INDEX, date, 0i64, 0i64, 0i64, len);
+    drop put_bytes_of(o, s.entries.count, 4i64, false);
+    for (int64:i in 0i64...s.entries.count) { drop put_bytes_of(o, s.places[i].header, 4i64, false); }
+    int64:count = (<-symbols).count;
+    drop put_bytes_of(o, count, 4i64, false);
+    List<int64>:sorted = raw sorted_symbols(s, symbols);
+    for (int64:i in 0i64...count) { drop put_bytes_of(o, (<-symbols)[sorted[i]].entry + 1i64, 2i64, false); }
+    for (int64:i in 0i64...count) {
+        drop put(o, raw name_text(s, (<-symbols)[sorted[i]].name));
+        drop put_byte(o, 0u8);
+    }
+    pass raw put_zeros(o, len - (8i64 + (4i64 * s.entries.count) + (2i64 * count) + names_len));
+};

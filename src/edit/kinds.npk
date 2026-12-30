@@ -1,0 +1,62 @@
+// Which kind an archive gets, and what follows from that for its members (plan doc 01 §5, §6, WP-25).
+
+mod:kinds;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/names.npk".*;
+use "../io/source.npk".*;
+use "../driver/messages.npk".*;
+use "../objects/symbols_of.npk".*;
+use "./by_name.npk".*;
+
+// Sees that the archive gets the kind that --format names, and whether T fits the one that's there. A thin archive stays one, and where files are
+// added, T says so again. An ordinary one can't become thin: GNU ar throws all contents away for `sT`, `mT` and `dT`. False after a message.
+pub func:check_kind = bool(Session->:s) never fails {
+    bool:thin = s.kind == ArchiveKind.GnuThin;
+    bool:adds = s.opts.operation == Operation.Replace || s.opts.operation == Operation.Append;
+    if (s.members.count == 0i64) { pass true; }
+    if (thin && s.opts.kind_given && s.opts.kind != ArchiveKind.Gnu) {
+        drop say(s, ARC_KIND_KEPT, s.opts.archive, "");
+        pass false;
+    }
+    if (!thin && s.opts.kind_given) { s.kind = s.opts.kind; }
+    if (thin == s.opts.thin || (thin && !adds)) { pass true; }
+    if (s.opts.operation != Operation.Index && !adds && s.opts.words.count == 0i64) { pass true; } // nothing is going to happen
+    drop say(s, ARC_THIN, s.opts.archive, "");
+    pass false;
+};
+
+// The kind for an archive that has no member yet: what the command says, or macOS's for an object of macOS, which is of no use to any linker
+// in another one.
+pub func:kind_for_new = ArchiveKind(Session->:s) never fails {
+    if (s.opts.thin) { pass ArchiveKind.GnuThin; }
+    if (s.opts.kind_given) { pass s.opts.kind; }
+    bool:adds = s.opts.operation == Operation.Replace || s.opts.operation == Operation.Append;
+    if (!adds || s.opts.words.count == 0i64) { pass s.kind; }
+    SourceId:first = raw src_add(s, s.opts.words[0i64]);
+    if ((raw src_open(s, first)) != 0i64) { pass s.kind; } // which is going to be said
+    bool:macos = (raw looks_like(s, first, 0i64, s.sources[first.i - 1i64].size)) == ObjectKind.Macho;
+    drop src_close(s, first);
+    pass is (macos) : ArchiveKind.Darwin : s.kind;
+};
+
+// Members of one name in an archive of macOS have the dates 1, 2, 3 and so on, as long as no real ones are asked for: debuggers find an object
+// again by its name and date. A date that's no such number stays.
+pub func:number_dates = NIL(Session->:s) never fails {
+    int64:most = is (s.members.count > s.entries.count) : s.members.count : s.entries.count;
+    ByName:names = raw by_name_new();
+    for (int64:i in 0i64...s.entries.count) { drop by_name_add(s, @names, s.entries[i].name); }
+    List<int64>:so_far = raw list_init::<int64>(is (names.groups.count > 0i64) : names.groups.count : 1i64);
+    for (int64:g in 0i64...names.groups.count) { drop list_push(@so_far, 0i64); }
+    for (int64:i in 0i64...s.entries.count) {
+        int64:g = raw group_of(s, @names, raw name_text(s, s.entries[i].name));
+        bool:alone = names.groups[g].first == names.groups[g].last;
+        so_far[g] = so_far[g] + 1i64;
+        if (s.entries[i].date >= 0i64 && s.entries[i].date <= most) { s.entries[i].date = is (alone) : 0i64 : so_far[g]; }
+    }
+    pass NIL;
+};

@@ -14,6 +14,7 @@ use "../driver/messages.npk".*;
 use "../read/archive.npk".*;
 use "../read/found.npk".*;
 use "./change.npk".*;
+use "./kinds.npk".*;
 use "./plan.npk".*;
 
 // Only the file's date, for ranlib -t. Some programs compared it with the date in the index once.

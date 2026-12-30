@@ -2,20 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-25 — The BSDs and macOS
-format_bsd
-format_bsd_without_objects
-format_darwin
-format_darwin_without_objects
-format_gnu
-index_with_64_bits_of_other_kinds
-objects_of_macos_get_their_own_kind
-other_kinds_without_symbols
-
-# WP-26 — Windows
-format_coff
-format_coff_has_a_name_once
-
 # WP-27 — `L`, `l` and what's left
 adding_the_members_of_an_archive
 dependencies_of_a_library
