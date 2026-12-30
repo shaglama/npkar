@@ -205,6 +205,29 @@ def number_must_be_positive(t):
     t.names("x.a", "a")
 
 
+@case(differs={"llvm": "wants nothing but digits"})
+def number_with_blanks_around_it(t):
+    """A plus in front of NUMBER and blanks around it are part of it."""
+    t.file("x.a", model.gnu([Member("a", b"1"), Member("a", b"2")]))
+    for number in ("2", "+2", " 2", "2 ", "\t02\n"):
+        t.good("xN", number, "x.a", "a")
+        same(t.bytes("a"), b"2", f"the file after xN {number!r}")
+        os.remove(t.path / "a")
+
+
+@case(differs={"llvm": "puts a file in the place of the link"})
+def new_archive_through_a_link(t):
+    """If a link leads to where there's nothing yet, the archive is made there, and the link stays one."""
+    t.files("a")
+    (t.path / "lib").mkdir()
+    os.symlink("lib/real.a", t.path / "x.a")
+    t.good("rc", "x.a", "a")
+    same(os.readlink(t.path / "x.a"), "lib/real.a", "where the link leads")
+    t.is_archive("lib/real.a", model.gnu([Member("a", b"a\n")]))
+    os.symlink("missing/real.a", t.path / "y.a")
+    t.refused("rc", "y.a", "a", about="y.a", code="FILE-002")
+
+
 @case(differs={"gnu": "takes both for 1, and deletes the member"})
 def number_that_is_only_partly_one(t):
     """1x is no number, and 2 to the 32nd and one isn't 1."""

@@ -237,6 +237,7 @@ def slugs(text):
 
 PATH = re.compile(r"(?:src|tests|scripts|docs|roadmap|\.github)/[\w./-]*")
 number = len(harness.CASES)
+SECTIONS = {path.name[:2]: re.findall(r"^#+ (\d+(?:\.\d+)?)\b", path.read_text(), re.M) for path in PLAN.glob("0*.md")}
 for name in DOCS:
     text, folder = read(name), (ROOT / name).parent
     for link in re.findall(r"\]\(([^)\s]+)\)", text):
@@ -262,6 +263,10 @@ for name in DOCS:
             if (ROOT / path).exists() or any(path == o or (o.endswith("/") and path.startswith(o)) or (path.endswith("/") and o.startswith(path)) for o in owners):
                 continue
             fault(name, f"there's no {path}, and no package makes it")
+    for other, sections in re.findall(r"\bdoc (0\d)((?:,? (?:and )?§\d+(?:\.\d+)?)+)", text):
+        for section in re.findall(r"§(\d+(?:\.\d+)?)", sections):
+            if section not in SECTIONS.get(other, ()):
+                fault(name, f"doc {other} has no §{section}")
     for said in re.findall(r"\b(\d+) cases\b", text):
         if int(said) > 100 and int(said) != number:
             fault(name, f"it says {said} cases, and there are {number}")
@@ -317,6 +322,7 @@ PLANTED = [
     ("docs/TESTING.md", "(#writing-a-case)", "(#writing-cases)", "no such heading"),
     ("README.md", "(docs/TESTING.md)", "(docs/TESTS.md)", "leads nowhere"),
     ("README.md", f"{number} cases: small jobs", f"{number - 1} cases: small jobs", f"it says {number - 1} cases"),
+    (D2, "The letters are the reasons of doc 00 §2.", "The letters are the reasons of doc 00 §22.", "doc 00 has no §22"),
     ("AGENTS.md", "`scripts/build.sh` is", "`scripts/make.sh` is", "there's no scripts/make.sh"),
     ("tests/cases/pending.txt", "# WP-28 — ", "# WP-01 — ", "below WP-01, which is done"),
     ("tests/tools.toml", 'version = "2.46"', 'version = "2.47"', "its versions"),

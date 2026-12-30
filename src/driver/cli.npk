@@ -28,11 +28,14 @@ struct:Parser = {
     List<NameId>:words;
     int64:at;            // the next word
     List<NameId>:rest;   // those that are neither options nor letters
+    bool:options;        // no `--` has ended them. In front of the operation it does nothing
     bool:has_letters;    // an operation was given, with a dash or without
     bool:index_too;      // s, which is an operation only if there's no other
     bool:by_number;      // N
     Asked:asked;
 };
+
+fixed string:JSON_OPTION = "--json-diag";
 
 func:wrong = NIL(Session->:s, int64:code, string:detail) never fails { pass raw say(s, code, NO_NAME, detail); };
 
@@ -99,11 +102,17 @@ func:next_word = NameId(Session->:s, Parser->:p, string:option) never fails {
     pass p.words[p.at - 1i64];
 };
 
-// The operation and modifiers in a word, from its letter `from` on.
+// The operation and modifiers in a word, from its letter `from` on. If the word has no dash in front, one among the letters is
+// `--`, and each letter behind it is a word with a dash of its own: `t-v` names the archive `-v`.
 func:read_letters = NIL(Session->:s, Parser->:p, NameId:word, int64:from) never fails {
     string:w = raw name_text(s, word);
     if (raw same_text(w, "-X32_64")) { pass NIL; } // AIX's, for all kinds of objects
     for (int64:i in from...w.len) {
+        if (from == 0i64 && w.ptr[i] == 45u8) {
+            p.options = !p.has_letters;
+            for (int64:k in (i + 1i64)...w.len) { drop list_push(@p.rest, raw name_add(s, string_concat("-", raw text_part(w, k, 1i64)))); }
+            pass NIL;
+        }
         int64:row = 0i64;
         while (row < p.table.count && p.table[row].letter != w.ptr[i]) decreases p.table.count - row { row = row + 1i64; }
         if (row == p.table.count) { drop wrong(s, CLI_UNKNOWN, raw text_part(w, i, 1i64)); continue; }
@@ -142,16 +151,15 @@ func:read_long = NIL(Session->:s, Parser->:p, NameId:word) never fails {
 };
 
 func:read_words = NIL(Session->:s, Parser->:p) never fails {
-    bool:options = true;
     while (p.at < p.words.count) decreases p.words.count - p.at {
         NameId:word = p.words[p.at];
         p.at = p.at + 1i64;
         string:w = raw name_text(s, word);
-        if (options && w.len > 1i64 && w.ptr[0i64] == 45u8) {
+        if (p.options && w.len > 1i64 && w.ptr[0i64] == 45u8) {
             if (w.ptr[1i64] != 45u8) { drop read_letters(s, p, word, 1i64); }
-            else if (w.len == 2i64) { options = false; }
+            else if (w.len == 2i64) { p.options = !p.has_letters; }
             else { drop read_long(s, p, word); }
-        } else if (options && !p.has_letters) {
+        } else if (p.options && !p.has_letters) {
             if (raw same_text(w, "-")) { drop wrong(s, CLI_NO_OPERATION, "a dash alone"); }
             drop read_letters(s, p, word, is (raw same_text(w, "-")) : 1i64 : 0i64);
             p.has_letters = true;
@@ -160,8 +168,14 @@ func:read_words = NIL(Session->:s, Parser->:p) never fails {
     pass NIL;
 };
 
-// A number from 1, or 0.
-func:positive = int64(string:t) never fails {
+// A number from 1, or 0. Blanks may stand around it, and a plus in front.
+func:positive = int64(string:text) never fails {
+    int64:from = 0i64;
+    int64:until = text.len;
+    while (from < until && raw is_space(text.ptr[from])) decreases until - from { from = from + 1i64; }
+    while (until > from && raw is_space(text.ptr[until - 1i64])) decreases until { until = until - 1i64; }
+    if (from < until && text.ptr[from] == 43u8) { from = from + 1i64; }
+    string:t = raw text_part(text, from, until - from);
     int64:n = 0i64;
     for (int64:i in 0i64...t.len) {
         if (t.ptr[i] < 48u8 || t.ptr[i] > 57u8 || n > COUNT_MAX) { pass 0i64; }
@@ -199,13 +213,31 @@ func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
     pass NIL;
 };
 
+// Whether the program was called by a name with `ranlib` in its last part, such as npkar-ranlib.
+func:names_ranlib = bool(string:path) never fails {
+    for (int64:i in (raw last_part_at(path))...path.len) {
+        if (raw same_text(raw text_part(path, i, 6i64), "ranlib")) { pass true; }
+    }
+    pass false;
+};
+
 // Fills s.opts, and says what's asked for.
 pub func:read_command = Asked(Session->:s, cstring[]:argv) never fails {
     Parser:p = Parser{
         table: raw option_table(), words: raw list_init::<NameId>(16i64), at: 0i64, rest: raw list_init::<NameId>(16i64),
-        has_letters: false, index_too: false, by_number: false, asked: Asked.Work
+        options: true, has_letters: false, index_too: false, by_number: false, asked: Asked.Work
     };
-    if (!(raw all_words(s, argv, @p.words))) { pass Asked.Nothing; }
+    s.opts.as_ranlib = argv.len > 0i64 && raw names_ranlib(string_from_bytes(argv[0i64].ptr, argv[0i64].len));
+    if (s.opts.as_ranlib) { pass Asked.Work; } // its options are others, and WP-21 brings them
+    if (!(raw all_words(s, argv, @p.words))) {
+        for (int64:i in 1i64...argv.len) { // what's wrong with a file of words belongs into the report too
+            string:w = string_from_bytes(argv[i].ptr, argv[i].len);
+            if (!(raw same_text(raw text_part(w, 0i64, JSON_OPTION.len), JSON_OPTION))) { continue; }
+            if (w.len == JSON_OPTION.len) { s.opts.json_messages = true; }
+            else if (w.ptr[JSON_OPTION.len] == 61u8) { drop do_option(s, @p, Does.JsonMessages, raw name_add(s, raw text_part(w, JSON_OPTION.len + 1i64, w.len))); }
+        }
+        pass Asked.Nothing;
+    }
     drop read_words(s, @p);
     if (s.exit_code != EXIT_OK) { pass Asked.Nothing; }
     if (p.asked != Asked.Work) { pass p.asked; }

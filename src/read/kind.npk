@@ -34,6 +34,7 @@ pub func:role_of = Role(string:name) never fails {
         if ((raw same_text(name, NAME_EC_SYMBOLS)) || raw same_text(name, NAME_HYBRID_MAP)) { pass Role.Other; }
         pass Role.Member;
     }
+    if (raw same_text(name, NAME_TABLE_OLD)) { pass Role.Table; }
     if (name.ptr[0i64] != 95u8) { pass Role.Member; }
     if ((raw same_text(name, NAME_BSD)) || raw same_text(name, NAME_BSD_SORTED)) { pass Role.IndexOfBsd; }
     if ((raw same_text(name, NAME_BSD_64)) || raw same_text(name, NAME_BSD_64_SORTED)) { pass Role.IndexOfMacos; }

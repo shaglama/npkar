@@ -10,8 +10,8 @@ npkar -M [< SCRIPT]
 npkar-ranlib [OPTIONS] ARCHIVE...
 ```
 
-1. **`@FILE`** is replaced by the words in the file, before anything else is looked at. White space parts them; `'…'` holds everything in it together as it stands, `"…"` all but a backslash in front of a quote or a backslash, and outside of both a backslash takes the meaning from what's behind it (`case:quotes_in_a_file_of_words`). An empty pair of quotes is an empty word. The words may name another file; 2,000 replacements are an error, so a file that names itself is found, and so is a directory in a file's place (`case:file_of_words_that_names_itself`). If there's no such file, the word stands for itself (`case:words_from_a_file`, `case:file_of_words_that_names_another`, `case:file_of_words_that_isnt_there`).
-2. **Letters.** The first word that's no option, nor the value of one, is the operation and its modifiers in any order; if it's the first word of all, it may have a dash or not (`case:letters_with_or_without_a_dash`). So `--plugin NAME rcs x.a` and `--thin rc x.a` work (`case:options_before_the_operation`), which is how `gcc-ar` calls `ar`. If the operation came with a dash, as in `-v -t`, there's no such word. All words that begin with a dash are options, wherever they stand (`case:options_behind_the_archive`), up to a `--` (`case:names_behind_two_dashes`). A long one may be cut to what still says which it is (`case:long_options_may_be_cut`, `case:long_option_that_could_be_two`). `-` alone is an error (`case:dash_alone`).
+1. **`@FILE`** is replaced by the words in the file, before anything else is looked at. White space parts them; `'…'` holds everything in it together as it stands, `"…"` all but a backslash in front of a quote or a backslash, and outside of both a backslash takes the meaning from what's behind it (`case:quotes_in_a_file_of_words`). A backslash that's the last character of the file goes. An empty pair of quotes is an empty word. The file may be a pipe (`case:words_from_a_pipe`). The words may name another file; 2,000 replacements are an error, so a file that names itself is found, and so is a directory in a file's place (`case:file_of_words_that_names_itself`). If there's no such file, the word stands for itself (`case:words_from_a_file`, `case:file_of_words_that_names_another`, `case:file_of_words_that_isnt_there`).
+2. **Letters.** The first word that's no option, nor the value of one, is the operation and its modifiers in any order; if it's the first word of all, it may have a dash or not (`case:letters_with_or_without_a_dash`). So `--plugin NAME rcs x.a` and `--thin rc x.a` work (`case:options_before_the_operation`), which is how `gcc-ar` calls `ar`. If the operation came with a dash, as in `-v -t`, there's no such word. All words that begin with a dash are options, wherever they stand (`case:options_behind_the_archive`), up to a `--` (`case:names_behind_two_dashes`). In front of the operation, `--` does nothing. A dash among letters without one in front is a `--`, and each letter behind it a word with a dash of its own (`case:dashes_around_the_letters`). A long one may be cut to what still says which it is (`case:long_options_may_be_cut`, `case:long_option_that_could_be_two`). `-` alone is an error (`case:dash_alone`).
 3. **Then**, in this order: PLACE, if `a`, `b` or `i` is given; NUMBER, if `N` is; the archive; the names.
 4. **Which program.** If the last part of the name that it's called by has `ranlib` in it, it's `ranlib` (§8).
 
@@ -40,7 +40,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `f` | cut names to 15 bytes (`case:names_cut_to_15_bytes_with_f`) | `r`, `q` |
 | `l TEXT`, `--record-libdeps=TEXT` | store TEXT as the member `__.LIBDEP` (`case:dependencies_of_a_library`) | `r`, `q` |
 | `L` | add the members of archives instead of the archives (`case:adding_the_members_of_an_archive`) | `q` |
-| `N` | the NUMBERth member of a name, from 1 (`case:number_must_be_positive`, `case:number_that_is_only_partly_one`) | `d`, `x` |
+| `N` | the NUMBERth member of a name, from 1 (`case:number_must_be_positive`, `case:number_that_is_only_partly_one`, `case:number_with_blanks_around_it`) | `d`, `x` |
 | `o` | extracted files get the member's date | `x` |
 | `O` | show where contents begin | `t` |
 | `P` | whole paths, stored, kept and compared (§2, §3) | all |
@@ -52,8 +52,8 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `h`, `--help` | print the options, and end | |
 | `--output DIR` | where to extract to. The directory has to be there | `x` |
 | `--format KIND` | `default`, `gnu`, `bsd`, `darwin` or `coff`, for a new archive (doc 01 §6) | `r`, `q` |
-| `--plugin NAME`, `--target NAME`, `-X32_64` | taken without effect: every known kind of object is read | all |
-| `--json-diag[=FILE]` | messages as JSON (§10, `case:messages_as_json`) | all |
+| `--plugin NAME`, `--target NAME`, `-X32_64` | taken without effect: every known kind of object is read (`case:target_of_another_machine`) | all |
+| `--json-diag[=FILE]` | messages as JSON (§10, `case:messages_as_json`, `case:report_with_all_parts`). FILE isn't written if it's the archive (`case:report_that_has_no_place`) | all |
 | `--json` | the list as JSON (§4.3) | `t` |
 | `--check` | look for faults in archives (§8.3) | an operation of its own |
 
@@ -136,9 +136,9 @@ One `ArchiveListingV1` on standard output: the kind, each member with its fields
 Each member is written to a file of its name in the current directory, or in that of `--output`.
 
 - **Name.** The whole stored name, directories included, with `P` or without. The directories have to be there (`case:name_with_directories`). A path that begins with a slash or has a `..` in it is cut to its last part, with a warning (`case:names_that_lead_out_of_the_directory`). If nothing is left, or `.` or `..`, that's an error (`case:names_with_nothing_left`).
-- **Writing.** An existing file is opened and emptied, and a link is followed, as by GNU `ar`. If that can't be done, the file is left alone (`case:extracting_over_a_protected_file`). The archive itself isn't written over (`case:extracting_over_the_archive_itself`). If writing fails half way, what was written is removed (`case:half_a_file_is_removed`).
+- **Writing.** An existing file is opened and emptied, and a link is followed, as by GNU `ar`. If that can't be done, the file is left alone (`case:extracting_over_a_protected_file`). The archive itself isn't written over (`case:extracting_over_the_archive_itself`). If writing fails half way, what was written is removed (`case:half_a_file_is_removed`); if the file is a link, what it leads to is emptied, and the link stays (`case:half_a_file_behind_a_link`). A link may also lead to a device or a pipe (`case:extracting_to_a_device`). A named pipe that nobody reads is an error (`case:extracting_into_a_pipe`).
 - **Mode**: the member's 12 lower bits, whatever the umask (`case:extracted_file_has_its_mode`). **Date**: now, or with `o` the member's (`case:extracted_file_has_its_date_with_o`). The owner isn't changed.
-- `v` prints `x - PATH` before each.
+- `v` prints `x - PATH` before each, where PATH begins with what `--output` says (`case:extracting_to_a_directory`).
 - Of equal names the last one stays when all are extracted (`case:extracting_equal_names`).
 - The first error ends the command; what was extracted before stays.
 
@@ -219,6 +219,8 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:table_that_cant_be_written` | B | succeeds | error |
 | `case:script_with_a_mistake` | B | goes on, writes the archive and succeeds | stops with an error |
 | `case:script_leaves_nothing_behind` | B | leaves temporary files | leaves none |
+| `case:extracting_into_a_pipe` | B | waits for somebody to read it, for ever | error |
+| `case:half_a_file_behind_a_link` | A | removes the link and leaves half of the member in the file that it led to | empties the file and leaves the link |
 | `case:pipe_in_the_place_of_a_file` | B | waits for somebody to write into it, for ever | error |
 | `case:header_that_is_cut_off` | B | ignores what's left of the archive, and succeeds | error |
 | `case:member_longer_than_the_file` | B | lists it, prints what there is, and succeeds | error |
@@ -235,10 +237,15 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:empty_fields` | C | takes digits of the next field | 0 |
 | `case:damaged_index_leaves_the_members_readable` | C | refuses the archive | reads the members |
 | `case:thin_member_whose_file_is_gone` | C | can't even list the archive | lists it, and can delete the member |
+| `case:thin_archive_prints_what_is_there` | C | can't even open the archive | prints what's there, and says what isn't |
 | `case:thin_member_is_printed_as_it_is_now` | C | prints as many bytes as it had when it was added, and refuses a file that has fewer now | prints the file |
 | `case:thin_member_in_an_archive_that_has_changed` | C | the same | lists it, and calls the member `ARCHIVE:PLACE` |
 | `case:index_of_an_import_library` | C | has names of sections in the index | has the names that a program can use |
 | `case:text_that_a_loader_reads_is_a_file` | C | makes an index for S-records and Intel hex, which no linker asks | takes them for files |
+| `case:words_from_a_pipe` | D | takes `@FILE` as it stands if that's a pipe, as from `<(...)` | reads the words from it |
+| `case:target_of_another_machine` | D | knows only the formats that it was built with | takes any, since it reads the objects of all machines |
+| `case:report_with_all_parts` | D | has no `--json-diag` | has it |
+| `case:report_that_has_no_place` | D | the same | |
 | `case:index_of_windows_objects_for_arm` | D | can't read them | has their symbols |
 | `case:index_of_macos_objects_among_others` | D | doesn't know them | has their symbols |
 | `case:script_makes_a_thin_archive` | D | doesn't know `CREATETHIN` | knows it |

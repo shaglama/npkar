@@ -27,7 +27,7 @@ Every difference has a case whose `differs` names it, and a row in doc 02 §9. `
 ## 3. The way through the program
 
 ```
-command line, @FILE, script of -M                 driver/cli, response_file, script
+command line, @FILE, script of -M                 driver/cli, words_file, script
   ▼
 what's there: the kind of the archive, its        read/archive
   members, its long names; nothing is believed

@@ -22,12 +22,18 @@ pub func:dir_of = string(string:path) never fails {
     pass raw part(path, 0i64, until);
 };
 
-// The path of `name` in a directory. What's in "." needs none, and a path from the root stays.
+// The path of `name` in a directory.
 pub func:path_in = string(string:dir, string:name) never fails {
-    if (name.len > 0i64 && name.ptr[0i64] == 47u8) { pass string_concat(name, ""); }
-    if (dir.len == 0i64 || raw same_text(dir, ".")) { pass string_concat(name, ""); }
+    if (dir.len == 0i64) { pass string_concat(name, ""); }
     if (dir.ptr[dir.len - 1i64] == 47u8) { pass string_concat(dir, name); }
     pass string_concat(dir, string_concat("/", name));
+};
+
+// The path of a file that's named from where another one is. What's in front of that one's last part stays as it was given,
+// `./` too, and a path from the root stands for itself.
+pub func:path_beside = string(string:other, string:name) never fails {
+    if (name.len > 0i64 && name.ptr[0i64] == 47u8) { pass string_concat(name, ""); }
+    pass string_concat(raw part(other, 0i64, raw last_part_at(other)), name);
 };
 
 #[derive(Copy)]

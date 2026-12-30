@@ -15,6 +15,10 @@ use "../../.nitpick/lib/nsys.npk".*;
 
 pub fixed int64:PAGE = 4096i64;
 fixed int64:STEP = 1048576i64;             // a region gets at least so much at a time
+fixed int64:LEAST = 65536i64;              // and it's of no use with less than this in all
+fixed int64:SHARES = 12i64;
+fixed int64:NR_GETRLIMIT = 97i64;
+fixed int64:RLIMIT_AS = 9i64;
 
 #[derive(Copy)]
 pub struct:Region = {
@@ -33,11 +37,21 @@ func:map_at = bool(int64:addr, int64:len, prot:pr, mflags:fl, int64->:out) never
     pass true;
 };
 
-// Reserves address space, at most `cap` bytes. If there's a limit (`ulimit -v`), it's less.
+// What a region may take of a limit on address space (`ulimit -v`). There are few of them, and the rest of the program
+// wants some of it too. Without a limit it's more than anybody asks for.
+func:share_of_limit = int64() never fails {
+    int64[2]:now = [0i64, 0i64]; // the limit that counts, and how far it may be raised
+    Result<int64>:r = sys(NR_GETRLIMIT, RLIMIT_AS, @now);
+    if (r.is_error || now[0i64] < 0i64) { pass 07FFFFFFFFFFFF000hexi64; } // -1 is none
+    pass now[0i64] / SHARES;
+};
+
+// Reserves address space, at most `cap` bytes.
 pub func:region_reserve = Region(int64:cap) never fails requires cap >= PAGE {
-    int64:room = raw page_up(cap);
+    int64:most = raw share_of_limit();
+    int64:room = raw page_up(is (cap < most) : cap : most);
     int64:at = 0i64;
-    while (room >= STEP) decreases room {
+    while (room >= LEAST) decreases room {
         if (raw map_at(0i64, room, PROT_NONE, (MAP_PRIVATE | MAP_ANONYMOUS) | MAP_NORESERVE, @at)) {
             pass Region{ base: at, cap: room, mapped: 0i64, used: 0i64 };
         }

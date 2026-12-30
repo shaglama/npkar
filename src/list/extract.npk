@@ -88,10 +88,11 @@ func:extract_member = bool(Session->:s, Found->:a, Out->:o, int64:i) never fails
         discard(raw set_mode(file, m.mode & MODE_BITS));
         if (s.opts.keep_dates) { discard(raw set_date(file, m.date)); }
     }
+    // Half a file is worse than none. One that a link leads to is emptied, and what isn't a file, such as a device, stays
+    if (fault != 0i64 || c.read_fault != 0i64) { discard(raw cut_file(file, 0i64)); }
     Answer:closed = raw close_file(file);
     if (fault == 0i64) { fault = closed.fault; }
     if (fault == 0i64 && c.read_fault == 0i64) { pass true; }
-    // Half a file is worse than none. What isn't a file, such as a device, stays
     if (((raw facts_of_link(text)).mode & TYPE_BITS) == TYPE_FILE) { discard(raw remove_file(text)); }
     if (fault != 0i64) { pass raw cant_write(s, path, raw error_words(fault)); }
     drop say(s, FILE_READ, s.opts.archive, raw why(c.read_fault));

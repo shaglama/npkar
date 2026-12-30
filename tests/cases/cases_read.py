@@ -3,7 +3,7 @@ import os
 
 import model
 import objects
-from harness import case, true
+from harness import case, same, true
 from model import MAGIC, Member, header
 
 
@@ -124,6 +124,22 @@ def table_with_other_row_ends(t):
         rows = b"one_long_name_here" + by + b"other_long_name_here" + by
         t.file("x.a", MAGIC + header("//", len(rows)) + rows + header("/0", 2) + b"1\n" + header("/19", 2) + b"2\n")
         t.names("x.a", "one_long_name_here", "other_long_name_here")
+
+
+@case(differs={"llvm": "takes it for a member, and finds no name"})
+def table_with_its_old_name(t):
+    """The table of long names was called ARFILENAMES/ once."""
+    t.file("x.a", MAGIC + header("ARFILENAMES/", 22) + b"a_member_with_a_long/\n" + header("/0", 2) + b"1\n")
+    t.names("x.a", "a_member_with_a_long")
+
+
+@case(differs={"llvm": "has the 0 in the name"})
+def zero_in_a_short_name(t):
+    """A name ends at a 0, wherever it stands."""
+    t.file("x.a", MAGIC + header(b"a\0b/", 2) + b"1\n" + header(b"c\0", 2) + b"2\n" + header("d/", 2) + b"3\n")
+    t.names("x.a", "a", "c", "d")
+    t.good("x", "x.a")
+    same(t.bytes("a") + t.bytes("c"), b"1\n2\n", "the files")
 
 
 @case(differs={"gnu": "ends the name at the newline", "llvm": "refuses it"})

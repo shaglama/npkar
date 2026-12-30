@@ -23,7 +23,7 @@
 
 ## 2. Status
 
-**The plan is ready and nothing of the program is written yet.** Doc 05 §2 has the state of each checkpoint.
+The program is being built by this plan, package by package. Doc 05 §2 has the state of each checkpoint and §3 that of each package; what a package found out stands on its card in doc 06, under *As built*.
 
 What these documents say of GNU `ar` and `llvm-ar` was tried, not remembered. `tests/cases` has it as small jobs with a known result, and CI runs them with both tools on every change. A text such as `case:replaced_member_keeps_its_place` names the job that shows what is said there. What no small job can show, such as times and archives of more than 4 GB, is in [research/](../../research/2026-12-30-reference-tools.md). What nobody has tried yet is listed in doc 05 §7.
 

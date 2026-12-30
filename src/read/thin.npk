@@ -79,9 +79,9 @@ func:look_into = NameId(Session->:s, Inner:x, int64:i) never fails {
     NameId:called = h.name;
     if (x.thin) {
         string:file = raw name_text(s, h.name);
-        m.name = raw name_add(s, raw path_in(raw dir_of(raw name_text(s, m.name)), file));
+        m.name = raw name_add(s, raw path_beside(raw name_text(s, m.name), file));
         m.inside = 0i64;
-        called = raw name_add(s, raw path_in(raw dir_of(raw name_text(s, x.path)), file));
+        called = raw name_add(s, raw path_beside(raw name_text(s, x.path), file));
     } else {
         m.source = x.source;
         m.contents = h.contents;
@@ -108,11 +108,11 @@ func:inner_at = int64(Session->:s, Found->:a, NameId:path) never fails {
 // Finds out what each member of a thin archive is called. A file or an archive that isn't there is no reason
 // to refuse the rest: a member of such an archive is called `PATH:PLACE`. False after a message.
 pub func:call_members = bool(Session->:s, Found->:a) never fails {
-    string:dir = raw dir_of(raw name_text(s, s.opts.archive));
+    string:own = raw name_text(s, s.opts.archive);
     int64:last = 0i64 - 1i64; // of a.inner; one is open at a time
     for (int64:i in 0i64...s.members.count) {
         Member:m = s.members[i];
-        string:path = raw path_in(dir, raw name_text(s, m.name));
+        string:path = raw path_beside(own, raw name_text(s, m.name));
         NameId:called = is (path.len == raw name_len(s, m.name)) : m.name : raw name_add(s, path);
         if (m.inside > 0i64) {
             int64:k = raw inner_at(s, a, called);
@@ -143,7 +143,7 @@ func:no_span = Span() never fails { pass Span{ source: NO_SOURCE, at: 0i64, len:
 pub func:contents_of = Span(Session->:s, Found->:a, int64:i) never fails {
     Member:m = s.members[i];
     if (m.source.i == 0i64 && m.inside > 0i64) {
-        Inner:x = a.inner[raw inner_at(s, a, raw name_add(s, raw path_in(raw dir_of(raw name_text(s, s.opts.archive)), raw name_text(s, m.name))))];
+        Inner:x = a.inner[raw inner_at(s, a, raw name_add(s, raw path_beside(raw name_text(s, s.opts.archive), raw name_text(s, m.name))))];
         if (x.code != 0i64) { drop say(s, x.code, x.path, is (x.code == FILE_READ) : (raw why(x.fault)) : ""); }
         else { drop say_at(s, ARC_BAD_HEADER, x.path, m.inside, "the thin archive says that a member begins there"); }
         pass raw no_span();

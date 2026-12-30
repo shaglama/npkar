@@ -84,12 +84,12 @@ Magic `!<thin>\n`. Index and table are as in §2, and then come headers only (`c
 
 - **Every name is in the table**, however short. Neighbours that were named alike on the command line share a row (`case:thin_neighbours_share_a_name`); two ways of writing one path don't.
 - **Paths start at the archive.** A path from the root is stored as it is. Any other is stored as the way from the archive's directory to the file (`case:thin_names_start_at_the_archive`): both are made absolute with all symbolic links followed, that of the file itself too, what they share at the front goes, and each directory left on the archive's side is a `..` (`case:thin_names_look_through_links`).
-- **Reading** goes back: a relative name is added to the directory of the archive as it was given. `t` shows that path (`case:thin_list_leads_from_here`).
+- **Reading** goes back: a relative name is added to the directory of the archive as it was given. What stands in front of the archive's last part stands in front of the name, `./` included. `t` shows that path (`case:thin_list_leads_from_here`, `case:thin_paths_begin_as_the_archive_was_given`).
 - **An archive as a member is opened** (`case:archive_in_a_thin_archive_is_opened`). For each member of an ordinary archive there's a header `/ROW:PLACE`: the row has the archive's path, and PLACE is where the member's header begins in it. The members of a thin archive are taken over with paths from the new archive. All of these are added, also by `r`: they replace nothing.
   Reading follows the header in the other archive: name, size and the other fields come from there. If that archive is gone, or no member begins at that place any more, the member is called `ARCHIVE:PLACE`, and only what needs its contents is an error (`case:thin_member_in_an_archive_that_has_changed`). A thin archive with a member in itself is refused (`NPKAR-ARC-009`, `case:thin_archive_that_contains_itself`).
 - **`x` is refused** (`case:thin_members_arent_extracted`).
 - **To make one of the other is refused**, both ways, if it has members (`case:ordinary_archive_doesnt_become_thin`, `case:thin_archive_needs_T_again`).
-- **A file that's gone** is no reason to refuse the archive: it can be listed, and the member deleted. To print it, or to make the index, is an error that names the file (`case:thin_member_whose_file_is_gone`).
+- **A file that's gone** is no reason to refuse the archive: it can be listed, and the member deleted. To print it, or to make the index, is an error that names the file (`case:thin_member_whose_file_is_gone`), and the others are printed all the same (`case:thin_archive_prints_what_is_there`).
 
 ## 6. The other kinds
 
@@ -138,6 +138,8 @@ The kind is found by looking, in this order: the magic; then the first special m
 | a name in the table that ends in a 0, or in a newline alone if the table has neither a 0 nor a slash and a newline | takes it (`case:table_with_other_row_ends`) |
 | a newline in a long name | is part of the name (`case:long_name_with_a_newline`) |
 | `/0             /`: a long name, and the slash of another one that old versions of GNU `ar` left there | the long name (`case:slash_left_behind_a_long_name`) |
+| a table of long names with the name `ARFILENAMES/` | the table (`case:table_with_its_old_name`) |
+| a 0 in a name in a header | the name ends there (`case:zero_in_a_short_name`) |
 | a short name without a slash | the name without the spaces at its end (`case:names_without_a_slash`) |
 | no padding behind the last member | takes it (`case:last_member_without_its_padding`) |
 | newlines behind the last member | ignores them, up to 59 (`case:newlines_behind_the_last_member`) |

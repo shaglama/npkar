@@ -20,9 +20,11 @@ func:cant_write = bool(Session->:s, int64:fault) never fails {
     pass false;
 };
 
-// Writes the archive beside its place and moves it there. False after a message.
+// Writes the archive beside its place and moves it there. If a link stands there, that's where it leads. False after a message.
 pub func:commit_archive = bool(Session->:s, Layout->:y) never fails {
-    string:to = raw name_text(s, s.opts.archive);
+    RealPath:place = raw real_path(raw name_text(s, s.opts.archive));
+    if (place.fault != 0i64) { pass raw cant_write(s, place.fault); }
+    string:to = move(place.path);
     string:beside = raw path_in(raw dir_of(to), string_concat(".npkar-", int_to_string(raw process_number())));
     Answer:made = raw open_new(beside, NEW_MODE);
     if (made.fault != 0i64) { pass raw cant_write(s, made.fault); }

@@ -21,8 +21,8 @@ It's the fifth of a family: the C compiler [npkcee](https://github.com/shaglama/
 | | |
 | :--- | :--- |
 | [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and 36 packages of work with 8 checkpoints |
-| [The cases](docs/TESTING.md#the-cases) | 235 cases: small jobs with a known result, tried with GNU `ar` and `llvm-ar`. They found 52 places where npkar will differ from GNU `ar`, each [with its reason](roadmap/plan/02-COMMAND-LINE-AND-OPERATIONS-SPEC.md#9-where-npkar-differs-from-gnu-ar-246) |
-| [The program](src/npkar.npk) | its first, small way through, in `src/` |
+| [The cases](docs/TESTING.md#the-cases) | 251 cases: small jobs with a known result, tried with GNU `ar` and `llvm-ar`. They found 59 places where npkar will differ from GNU `ar`, each [with its reason](roadmap/plan/02-COMMAND-LINE-AND-OPERATIONS-SPEC.md#9-where-npkar-differs-from-gnu-ar-246) |
+| [The program](src/npkar.npk) | the command line, readers for all kinds of archives and objects, listing, printing, extracting, and the first of writing, in `src/` |
 | [Testing](docs/TESTING.md) | how to run all of it, and how to write a case |
 | [For agents](AGENTS.md) | the rules for whoever works on this, human or not |
 

@@ -54,6 +54,7 @@ func:missing_yet = string(Session->:s) never fails {
         (Operation.Script)  { pass "-M"; },
         (Operation.Check)   { pass "--check"; }
     }
+    if (p.make_index && p.operation != Operation.Replace) { pass "s with another operation"; }
     if (p.kind_given)  { pass "--format"; }
     if (p.has_libdeps) { pass "l"; }
     if (p.cut_names && p.operation == Operation.Replace) { pass "f"; }
@@ -64,7 +65,7 @@ func:missing_yet = string(Session->:s) never fails {
 };
 
 func:run = NIL(Session->:s, Out->:o) never fails {
-    string:missing = raw missing_yet(s);
+    string:missing = is (s.opts.as_ranlib) : "ranlib" : raw missing_yet(s);
     if (missing.len > 0i64) { pass raw say(s, CLI_UNKNOWN, NO_NAME, string_concat("npkar doesn't have this yet: ", missing)); }
     if (s.opts.operation == Operation.Replace) { pass raw make_archive(s); }
     Found:a = raw open_archive(s);

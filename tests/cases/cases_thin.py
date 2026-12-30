@@ -62,6 +62,27 @@ def thin_list_leads_from_here(t):
     same(os.path.normpath(t.path / out), str(t.path / "obj/a"), "where the name leads")
 
 
+@case(differs={"llvm": "compares other paths with P"})
+def thin_paths_begin_as_the_archive_was_given(t):
+    """What stands in front of the archive's name stands in front of its members too, `./` and doubled slashes included, and with P that's
+    what a name is compared with."""
+    t.file("obj/a", "1\n")
+    t.file("x.a", model.gnu([Member("obj/a", b"1\n")], thin=True))
+    for archive, name in (("./x.a", "./obj/a"), (".//x.a", ".//obj/a"), ("obj/../x.a", "obj/../obj/a"), (f"{t.path}/x.a", f"{t.path}/obj/a")):
+        t.names(archive, name)
+        t.says("tP", archive, name, out=name + "\n")
+        t.says("p", archive, out="1\n")
+
+
+@case(differs={"gnu": "can't even open the archive", "llvm": "stops there"})
+def thin_archive_prints_what_is_there(t):
+    """If one file is missing, p says so and prints the others."""
+    t.file("b", "2\n")
+    t.file("x.a", model.gnu([Member("a", b"1\n"), Member("b", b"2\n")], thin=True))
+    ran = t.ar("p", "x.a")
+    same((ran.code > 0, ran.out, b"a" in ran.err), (True, b"2\n", True), "how it ends")
+
+
 @case()
 def thin_members_arent_extracted(t):
     """x is refused, because the files are there already."""

@@ -17,7 +17,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** all gates of Stage 0 are green on GitHub, and each was red for a planted fault.
 
-**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 235 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
+**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 251 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
 
 ---
 
@@ -71,7 +71,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** `ld.lld` links a C program from the archive, and `npkar rc` for the two example archives gives GNU `ar`'s bytes.
 
-**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 235 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
+**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 251 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
 
 ### WP-04 — Proofs and planted faults
 
@@ -317,7 +317,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Read.** Doc 04 §6. `../npkmake/tests/hashes.py` for `ptrace` in Python; `../npkcee/tests/command.py` for a small file system in a user's namespace, and `../npkcee/.github/ci/setup-tools.sh` for what GitHub's runner needs for it.
 
-**Do.** `tests/stopping.py` with the four parts of doc 04 §6. Gate `stopping`.
+**Do.** `tests/stopping.py` with the parts of doc 04 §6. Gate `stopping`. For `p` and `x` too: an archive that changes while it's read (`NPKAR-FILE-004`, which no case has yet), a read that fails in the middle, and a new file that others can read before it's done.
 
 **Done when** each system call that an `r` makes was the last one once, and the gate finds a `commit.npk` that empties the old file first.
 
@@ -394,7 +394,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Do.** `listing.npk`; `check.npk`; `tests/reports.py` with the schema, and the comparison of both with `tests/ar_audit.py`. Gate `reports`. A planted fault for `find_long` in `cli.npk`: `--json` is a whole option, though `--json-diag` begins like it.
 
-**Done when** `--check` finds the 40 planted faults of the audit, and nothing in the archives of the system.
+**Done when** `--check` finds the planted faults of the audit, and nothing in the archives of the system.
 
 ### WP-30 — Speed and memory
 
