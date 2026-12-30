@@ -44,6 +44,7 @@ gates=(
     "seed|tests/at01_seed.sh|AT-01: the compiler makes a program that works"
     "nikos|python3 tests/at02_nikos.py --self-test|AT-02: no number stops the arithmetic of the formats"
     "plan|python3 tests/check_plan.py --self-test|AT-04: plan, cases, scripts and documents agree"
+    "docs|python3 tests/check_docs.py --self-test|AT-04: the examples and tables of the documents say what npkar does"
     "speed|python3 tests/speed.py|AT-20: 10,000 members take npkar no longer than it may, and no more memory"
 )
 long=(proofs planted diff self-test malformed real links speed)

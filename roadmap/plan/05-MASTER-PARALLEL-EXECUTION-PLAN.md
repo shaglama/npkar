@@ -66,7 +66,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-29` | 6 | `done` | `src/list/listing.npk`, `src/check/check.npk`, `src/check/check_index.npk`, `src/read/symbols_listed.npk`, `tests/reports.py` | `PORT-04, PORT-05 -> NONE` | `WP-28` | `AT-10`, `AT-12`, `AT-19` |
 | `WP-30` | 6 | `done` | `tests/speed.py`, `docs/PERFORMANCE.md` | `PORT-08 -> NONE` | `WP-28` | `AT-20` |
 | `WP-31` | 6 | `done` | `tests/real.py`, `tests/links.py` | `PORT-08 -> NONE` | `WP-29` | `AT-18`, `AT-21` |
-| `WP-32` | 6 | `open` | `docs/OPTIONS.md`, `docs/DIFFERENCES.md`, `docs/DIAGNOSTICS.md`, `docs/FORMATS.md`, `docs/ARCHITECTURE.md`, `tests/check_docs.py` | `NONE -> NONE` | `WP-30`, `WP-31` | `AT-04` |
+| `WP-32` | 6 | `done` | `docs/OPTIONS.md`, `docs/DIFFERENCES.md`, `docs/DIAGNOSTICS.md`, `docs/FORMATS.md`, `docs/ARCHITECTURE.md`, `tests/check_docs.py` | `NONE -> NONE` | `WP-30`, `WP-31` | `AT-04` |
 | `WP-33` | 7 | `open` | `tests/trophies/tools.py`, `tests/trophies/rung1_itself.py`, `tests/trophies/rung2_libraries.py`, `tests/trophies/rung3_system.py`, `tests/trophies/pins.toml` | `NONE -> NONE` | `WP-32` | `AT-22` |
 | `WP-34` | 7 | `open` | `tests/trophies/rung4_kernel.py`, `tests/trophies/rung5_other_systems.py`, `tests/trophies/rung6_suite.py` | `NONE -> NONE` | `WP-33` | `AT-22` |
 | `WP-35` | 7 | `open` | `CHANGELOG.md` | `NONE -> NONE` | `WP-34` | all |
@@ -82,7 +82,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `AT-01` | `seed` | `WP-00` | the seed, built at `-O0` and `-O2` with the pinned tools, prints its line and exits 0 | the text in the fixture |
 | `AT-02` | `nikos` | `WP-00` | NIKOS shows that no number stops the arithmetic of the formats, and finds eight planted faults. Not in CI | its own reasoning |
 | `AT-03` | `cases-gnu`, `cases-llvm`, `self-test` | `WP-00` | each case holds for the reference tools, but where it says otherwise; the cases find six faulty archivers | GNU `ar`, `llvm-ar`, thinking |
-| `AT-04` | `plan` | `WP-00` | documents, cases and scripts agree: packages, paths, ports, gates, cards, differences, links. From `WP-32` also `docs`: options, codes, examples | each other |
+| `AT-04` | `plan`, `docs` | `WP-00`, `WP-32` | documents, cases and scripts agree: packages, paths, ports, gates, cards, differences, links. `docs`: every example of the documents for users prints what it says, the quick start works, and they have all options, codes and source files | each other |
 | `AT-05` | `contracts` | `WP-01` | the constants are those of the system's `ar.h` and `elf.h`; every row and enum is as the plan says | the headers |
 | `AT-06` | `units` | `WP-02` | the parts of the program that can be called alone do what their tables say, at `-O0` and `-O2` | by hand |
 | `AT-07` | `thin` | `WP-03` | the archive of doc 01 §2's example, and one of a C program's parts, are those of GNU `ar`; `ld.lld` links from it, and the program exits 7 | GNU `ar`; by hand |

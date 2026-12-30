@@ -39,6 +39,7 @@ Linux on x86-64 with the tools of [`tests/tools.toml`](../tests/tools.toml). Ubu
 | NASM 3.01 | objects of Windows and macOS | `PATH` |
 | Python 3.12 or later | all | `PATH` |
 | `unshare` with the right to make a user's namespace | `units`, `stopping` and `repeat`, for another user, a file that's mounted, a small disk, and a system without `/proc` | `PATH` |
+| CMake, Autotools with libtool, Meson, Cargo | parts of `docs`, which names what it left out | `PATH` |
 | `python3-jsonschema` | a part of `plan`, which says so if it's missing | |
 | Z3 4.16.0 | `proofs` | `Z3`, else `build/venv/bin/z3` (see below) |
 | NIKOS 2.5.2 | `nikos` | `NIKOS_BIN`, else `~/.local/nikos/bin` |
@@ -59,6 +60,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `cases-llvm` | AT-03 | The same for `llvm-ar`. |
 | `self-test` | AT-03 | The cases find six archivers that do something wrong. |
 | `plan` | AT-04 | The plan, the cases, the scripts and all documents agree with each other. |
+| `docs` | AT-04 | Every example in README.md and `docs/` prints what stands below it, npkar gets installed as the README says and builds a library with make, CMake, Autotools, Meson and Cargo, as far as these are there, and the tables have all options, codes and source files that there are. |
 | `cases`, `cases-O0` | AT-10 | npkar does what the cases say, built for use and without optimization. |
 | `audit` | AT-11 | `tests/ar_audit.py` reads archives of every kind, and was written from the plan's document alone. It passes those of GNU `ar` and `llvm-ar` and finds 67 planted faults. The cases let it look at each archive that npkar writes. |
 | `reports` | AT-19 | `t --json` lists what `ar_audit.py` lists, and `--check` finds faults where that does: in archives of the reference tools, with the audit's planted faults, and in 2,000 numbered archives, most of them damaged. In the libraries of the system it finds none. `python3 tests/reports.py 1 --from N` tries number N again. |

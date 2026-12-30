@@ -311,7 +311,7 @@ PLANTED = [
     ("docs/TESTING.md", "| `seed` | AT-01 |", "| `sead` | AT-01 |", "doesn't name the gate seed"),
     ("docs/TESTING.md", "(#writing-a-case)", "(#writing-cases)", "no such heading"),
     ("README.md", "(docs/TESTING.md)", "(docs/TESTS.md)", "leads nowhere"),
-    ("README.md", f"{number} cases: small jobs", f"{number - 1} cases: small jobs", f"it says {number - 1} cases"),
+    ("README.md", f"{number} cases, random jobs", f"{number - 1} cases, random jobs", f"it says {number - 1} cases"),
     (D2, "The letters are the reasons of doc 00 §2.", "The letters are the reasons of doc 00 §22.", "doc 00 has no §22"),
     ("AGENTS.md", "`scripts/build.sh` is", "`scripts/make.sh` is", "there's no scripts/make.sh"),
     ("tests/tools.toml", 'version = "2.46"', 'version = "2.47"', "its versions"),
