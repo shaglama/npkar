@@ -5,6 +5,7 @@
 mod:lemmas;
 
 use "../../src/contracts/ar_spec.npk".*;
+use "../../src/layout/sizes.npk".*;
 
 // The digits of a number are written by dividing it down, and read by multiplying up. What's read is
 // what was written, for all that fits into the longest field, the date's.
@@ -70,10 +71,22 @@ pub func:room_for_all = bool(int64:len) pure never fails
     pass (HEADER_LEN + (raw padded_len(len))) * 100000000i64 <= PLACE_MAX;
 };
 
+// With names in front, the contents begin at multiples of 8 counted as if there were no index (doc 01 §6.1). The index of the BSDs' form moves all
+// of them by a multiple of 8, so they do in the archive too.
+pub func:names_in_front_keep_their_places = bool(int64:symbols, int64:names_len, int64:at, int64:name_len) pure never fails
+    requires (symbols >= 0i64 && symbols <= COUNT_MAX)
+    requires (names_len >= 0i64 && names_len <= PLACE_MAX / 4i64)
+    requires (at >= 0i64 && at <= PLACE_MAX / 4i64)
+    requires (name_len >= 0i64 && name_len <= SIZE_MAX)
+    ensures result {
+    int64:next = at + HEADER_LEN + (raw bsd_index_len(symbols, names_len, false)) + HEADER_LEN + (raw front_len(at, name_len));
+    pass (next % 8i64) == ((HEADER_LEN + (raw bsd_index_len(symbols, names_len, false))) % 8i64);
+};
+
 func:main = int32(cstring[]:_~argv) {
     bool:all = (raw digits_are_read_as_written(DATE_MAX)) == DATE_MAX && (raw limits_are_those_of_fields(SIZE_MAX)) &&
                (raw wide_index_is_longer(0i64, 0i64)) &&
-               (raw places_go_up(8i64, 1i64)) && (raw room_for_all(SIZE_MAX));
+               (raw places_go_up(8i64, 1i64)) && (raw names_in_front_keep_their_places(1i64, 4i64, 8i64, 1i64)) && (raw second_index_len(1i64, 1i64, 2i64)) == 16i64 && (raw room_for_all(SIZE_MAX));
     exit is (all) : 0i32 : 1i32;
 };
 

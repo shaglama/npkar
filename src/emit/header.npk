@@ -1,4 +1,4 @@
-// The 60 bytes in front of a member (plan doc 01 §1; first version, WP-03).
+// The 60 bytes in front of a member (plan doc 01 §1, WP-18).
 
 mod:header;
 
@@ -17,6 +17,13 @@ func:put_field = NIL(Out->:o, int64:n, int64:width) never fails requires (n >= 0
     pass raw put_spaces(o, width - (raw digits_of(n)));
 };
 
+// A date may be negative, and then the minus sign takes a place.
+func:put_date = NIL(Out->:o, int64:date) never fails requires (date >= DATE_MIN && date <= DATE_MAX) {
+    if (date >= 0i64) { pass raw put_field(o, date, DATE_WIDTH); }
+    drop put_number(o, date, 0i64);
+    pass raw put_spaces(o, DATE_WIDTH - (1i64 + (raw digits_of(0i64 - date))));
+};
+
 func:put_name_and = NIL(Out->:o, string:name) never fails {
     drop put(o, name);
     pass raw put_spaces(o, NAME_WIDTH - name.len);
@@ -25,7 +32,7 @@ func:put_name_and = NIL(Out->:o, string:name) never fails {
 // A member's header. `name` is what's to stand in the field, with its slash.
 pub func:put_header = NIL(Out->:o, string:name, int64:date, int64:owner, int64:group, int64:mode, int64:size) never fails {
     drop put_name_and(o, name);
-    drop put_field(o, date, DATE_WIDTH);
+    drop put_date(o, date);
     drop put_field(o, owner, OWNER_WIDTH);
     drop put_field(o, group, GROUP_WIDTH);
     drop put_octal(o, mode);

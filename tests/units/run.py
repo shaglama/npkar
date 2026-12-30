@@ -626,10 +626,103 @@ def try_symbols(program):
         return wrong, 2 * len(made) + len(halves) + 9 + len(ASSEMBLY)
 
 
+# --- src/layout and src/emit ----------------------------------------------------------------------
+
+
+def spec_of(folder, number, kind, members, index=True, date=0, lengths=None):
+    """Writes a list of members for tests/drive/layout.npk, and gives its name. With `lengths` nothing but places is asked for."""
+    hexed = lambda text: "." + text.encode("utf-8", "surrogateescape").hex()
+    lines = [f"{kind} {int(index)} {date}"]
+    for i, m in enumerate(members):
+        path = "-"
+        if lengths is None:
+            path = f"m{number}-{i}"
+            (folder / path).write_bytes(m.data)
+        size = len(m.data) if lengths is None else lengths[i]
+        lines.append(" ".join([hexed(m.name), path, *map(str, (size, m.date, m.uid, m.gid, m.mode, m.inside, int(m.symbols is not None))), *map(hexed, m.symbols or [])]))
+    (folder / f"list{number}").write_text("\n".join(lines) + "\n")
+    return f"list{number}"
+
+
+def model_of(kind, members, index, date, wide):
+    if kind in ("Gnu", "GnuThin"):
+        return model.gnu(members, index=index, thin=kind == "GnuThin", date=date, wide=wide)
+    if kind == "Coff":
+        return model.coff(members, index=index, date=date, wide=wide)
+    return model.bsd(members, index=index, darwin=kind == "Darwin", date=date, wide=wide)
+
+
+def try_layout(program):
+    with tempfile.TemporaryDirectory(prefix="npkar-units-") as name:
+        folder = pathlib.Path(name)
+        dice, wrong, count = random.Random(2026), [], 0
+
+        def run(specs, limit=None):
+            env = {} if limit is None else {"SYM64_THRESHOLD": str(limit)}
+            r = subprocess.run([program, *specs], cwd=folder, capture_output=True, text=True, env=env, timeout=60)
+            if r.returncode:
+                wrong.append(f"the driver ends with {r.returncode}")
+            return r.stdout.splitlines()
+
+        # Whole archives of every kind, with numbers of 32 and of 64 bits in the index
+        for wide in (False, True):
+            jobs = []
+            for _ in range(1000):
+                kind = dice.choice(["Gnu", "GnuThin", "Bsd", "Darwin", "Coff"])
+                make = objects.coff if kind == "Coff" else objects.macho if kind == "Darwin" else objects.elf
+                members = some_members(dice, make, "_" if kind == "Darwin" else "")
+                if members and dice.random() < 0.3:
+                    members[-1].name = members[0].name
+                if members and dice.random() < 0.2:
+                    members[0].symbols, members[0].data = [], make()  # an object without symbols
+                if kind == "GnuThin" and members and dice.random() < 0.3:
+                    members[-1].inside = dice.randrange(8, 10 ** 9)
+                jobs.append((kind, members, dice.random() < 0.8, dice.choice([0, 1234567890])))
+            specs = [spec_of(folder, i, *job) for i, job in enumerate(jobs)]
+            said = run(specs, 0 if wide else None)
+            for spec, job, line in zip(specs, jobs, said):
+                got, want = (folder / f"{spec}.a").read_bytes(), model_of(*job, wide and any(m.symbols for m in job[1]) if job[0] in ("Gnu", "GnuThin") else wide and bool(job[1]))
+                if got != want:
+                    at = next((i for i, (a, b) in enumerate(zip(got, want)) if a != b), min(len(got), len(want)))
+                    wrong.append(f"{job[0]} with {len(job[1])} members, index {job[2]}, wide {wide}: from byte {at} on it's {got[at:at + 30]}, and should be {want[at:at + 30]}")
+            count += len(jobs)
+        # Places beyond 4 GiB, which no test can write. The index gets 64 bits if a header is at 2^32 or behind it: with GNU ar's kind one that the
+        # index lists, and with the others the last one of all.
+        members = [Member("big", b""), Member("o.o", b"", ["foo"]), Member("text", b"")]
+        for kind in ("Gnu", "Bsd", "Darwin", "Coff"):
+            def lay_out(first_len):
+                bits_and_len, headers = run([spec_of(folder, f"large{kind}", kind, members, lengths=[first_len, 0, 0])])[0].split(" | ")
+                return int(bits_and_len.split()[0]), [int(n) for n in headers.split()]
+
+            _, small = lay_out(0)
+            for number in (1, 2):
+                for away in (-8, 0, 8):
+                    bits, headers = lay_out(2 ** 32 - small[number] + away)
+                    with_32_bits = [n - (headers[0] - small[0]) for n in headers]
+                    if bits != (64 if with_32_bits[1 if kind == "Gnu" else 2] >= 2 ** 32 else 32):
+                        wrong.append(f"{kind}: with headers at {with_32_bits} the index has {bits} bits")
+                    count += 1
+        # A negative date takes a place for its sign
+        spec = spec_of(folder, "old", "Gnu", [Member("o", b"1", None, -5)])
+        run([spec])
+        if (folder / f"{spec}.a").read_bytes() != model.gnu([Member("o", b"1", None, -5)]):
+            wrong.append("a date before 1970 isn't written as it should be")
+        # What doesn't fit into a header is said before anything is written
+        one = Member("o", b"")
+        for i, (member, length, want) in enumerate(((one, 9_999_999_999, ""), (one, 10_000_000_000, "NPKAR-ARC-010"), (replace(one, date=10 ** 12), 0, "NPKAR-ARC-010"),
+                                                   (replace(one, date=-10 ** 11), 0, "NPKAR-ARC-010"), (replace(one, date=10 ** 12 - 1), 0, ""))):
+            for kind in ("Gnu", "GnuThin"):
+                said = run([spec_of(folder, f"wide{i}{kind}", kind, [member], lengths=[length])])[0]
+                if (said if said.startswith("NPKAR") else "") != want:
+                    wrong.append(f"{kind}, {member}, {length} bytes: {said}, and it should be {want or 'a layout'}")
+                count += 1
+        return wrong[:8], count
+
+
 # --- running them ------------------------------------------------------------------------------------
 
-DRIVERS = {"units/try_io": try_io, "units/try_read": try_read, "drive/symbols": try_symbols}
-DRIVER_OF = {"src/io": "units/try_io", "src/read": "units/try_read", "src/objects": "drive/symbols"}
+DRIVERS = {"units/try_io": try_io, "units/try_read": try_read, "drive/symbols": try_symbols, "drive/layout": try_layout}
+DRIVER_OF = {"src/io": "units/try_io", "src/read": "units/try_read", "src/objects": "drive/symbols", "src/layout": "drive/layout", "src/emit": "drive/layout"}
 
 # file, what's there, what's put in its place
 PLANTED = [
@@ -678,6 +771,21 @@ PLANTED = [
     ("src/objects/bit_stream.npk", "int64:to = (s.at + 31i64) & (~31i64);", "int64:to = (s.at + 31i64) & (~7i64);"),
     ("src/objects/bit_stream.npk", "shift = shift + (n - 1i64);", "shift = shift + n;"),
     ("src/objects/bit_stream.npk", "s.at = s.at + (len * 8i64);\n    pass raw align_32(s);", "s.at = s.at + (len * 8i64);\n    pass NIL;"),
+    ("src/layout/index.npk", "if (wide && x.form == IndexForm.Usual) { x.len = raw align_up(x.len, 8i64); }", ""),
+    ("src/layout/index.npk", "if ((raw group_of(s, @seen, raw name_text(s, name))) >= 0i64) { continue; }", ""),
+    ("src/layout/index.npk", "x.wide && x.form != IndexForm.Darwin", "false"),
+    ("src/layout/index.npk", "{ x.names_len = EMPTY_NAMES; }", "{ }"),
+    ("src/layout/index.npk", "pass a.ptr[i] < b.ptr[i];", "pass a.ptr[i] > b.ptr[i];"),
+    ("src/layout/index.npk", "&& x.symbols.count == 0i64) { x.there = false; }", "&& x.symbols.count == 0i64) { }"),
+    ("src/layout/name_places.npk", "if (g >= 0i64) { drop list_push(@p.row, row_of[g]); continue; }", "if (g >= 0i64 && i > 1i64) { drop list_push(@p.row, row_of[g]); continue; }"),
+    ("src/layout/places.npk", "last >= (raw wide_from())", "last > (raw wide_from())"),
+    ("src/layout/places.npk", "y.traits.last_of_all || (s.entries[i].is_object && s.entries[i].symbols > 0i64)", "true"),
+    ("src/layout/places.npk", "if (stored > SIZE_MAX)", "if (stored > SIZE_MAX + 1i64)"),
+    ("src/layout/places.npk", "int64:at = MAGIC_LEN; // as if", "int64:at = MAGIC_LEN + 4i64; // as if"),
+    ("src/layout/traits.npk", "t.names_in_front = true; t.fill = 8i64;", "t.names_in_front = true; t.fill = 2i64;"),
+    ("src/emit/writer.npk", "if (y.names.row[i] < at) { continue; }", "if (y.names.row[i] < 0i64) { continue; }"),
+    ("src/emit/writer.npk", "is (e.inside > 0i64) :", "is (false) :"),
+    ("src/emit/header.npk", "DATE_WIDTH - (1i64 + (raw", "DATE_WIDTH - (0i64 + (raw"),
     ("src/objects/bit_stream.npk", "|| words > (s.until - s.at) / 32i64) {", ") {"),
     ("src/objects/bit_stream.npk", "int64:n = number - 4i64;", "int64:n = number - 5i64;"),
     ("src/objects/bitcode.npk", "if ((raw zero_from(b, at, at + x.len)) != at + x.len) { pass false; }", ""),

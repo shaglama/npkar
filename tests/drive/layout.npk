@@ -1,0 +1,152 @@
+// Lays out and writes archives of every kind from lists of members, for tests/units/run.py (plan doc 01, WP-17).
+//
+//   layout LIST...
+//
+// Each LIST is a file. Its first line is `KIND WITH_INDEX DATE`. Each other line is a member: NAME PATH LEN DATE OWNER GROUP
+// MODE INSIDE OBJECT SYMBOL..., with names and symbols in base 16 behind a dot, OBJECT 1 or 0, and numbers in base 10. The
+// archive goes to LIST.a, and with PATH `-` for all members only places are printed: `WIDE INDEX_LEN | HEADER...`.
+// What's refused gives the code of the first message.
+
+mod:layout;
+
+use "../../src/contracts/handles.npk".*;
+use "../../src/contracts/ar_spec.npk".*;
+use "../../src/contracts/diag_catalog.npk".*;
+use "../../src/contracts/rows.npk".*;
+use "../../src/contracts/session.npk".*;
+use "../../src/emit/writer.npk".*;
+use "../../src/io/bytes.npk".*;
+use "../../src/io/calls.npk".*;
+use "../../src/io/names.npk".*;
+use "../../src/io/region.npk".*;
+use "../../src/io/source.npk".*;
+use "../../src/io/text.npk".*;
+use "../../src/layout/index.npk".*;
+use "../../src/layout/places.npk".*;
+
+func:number_of = int64(string:t) never fails {
+    int64:n = 0i64;
+    bool:minus = t.len > 0i64 && t.ptr[0i64] == 45u8;
+    for (int64:i in (is (minus) : 1i64 : 0i64)...t.len) { n = (n * 10i64) + ((t.ptr[i] - 48u8) => int64); }
+    pass is (minus) : 0i64 - n : n;
+};
+
+func:digit = uint8(uint8:c) never fails { pass is (c <= 57u8) : c - 48u8 : c - 87u8; };
+
+func:name_of = NameId(Session->:s, string:t) never fails {
+    int64:len = (t.len - 1i64) / 2i64;
+    int64:at = raw region_room(@s.name_bytes, len);
+    uint8[]:b = raw region_view(s.name_bytes);
+    for (int64:i in 0i64...len) { b[at + i] = ((raw digit(t.ptr[1i64 + (2i64 * i)])) << 4u8) | raw digit(t.ptr[2i64 + (2i64 * i)]); }
+    pass raw name_at(s, at, len);
+};
+
+func:kind_of = ArchiveKind(string:t) never fails {
+    ArchiveKind[5]:kinds = [ArchiveKind.Gnu, ArchiveKind.GnuThin, ArchiveKind.Bsd, ArchiveKind.Darwin, ArchiveKind.Coff];
+    for (int64:i in 0i64...5i64) {
+        if (raw same_text(raw kind_name(kinds[i]), t)) { pass kinds[i]; }
+    }
+    !!! OutOfBounds;
+};
+
+func:words_of = List<string>(string:line) never fails {
+    List<string>:words = raw list_init::<string>(16i64);
+    int64:from = 0i64;
+    for (int64:i in 0i64...(line.len + 1i64)) {
+        if (i < line.len && line.ptr[i] != 32u8) { continue; }
+        if (i > from) { drop list_push(@words, string_concat(raw text_part(line, from, i - from), "")); }
+        from = i + 1i64;
+    }
+    pass words;
+};
+
+func:add_member = NIL(Session->:s, string:line) never fails {
+    List<string>:w = raw words_of(line);
+    SourceId:src = NO_SOURCE;
+    if (!(raw same_text(w[1i64], "-"))) { src = raw src_add(s, raw name_add(s, w[1i64])); }
+    int64:first = s.symbols.count;
+    for (int64:i in 9i64...w.count) { drop list_push(@s.symbols, raw name_of(s, w[i])); }
+    drop list_push(@s.entries, Entry{
+        origin: Origin.File, member: NO_MEMBER, source: src, name: raw name_of(s, w[0i64]), date: raw number_of(w[3i64]), owner: raw number_of(w[4i64]),
+        group: raw number_of(w[5i64]), mode: raw number_of(w[6i64]), len: raw number_of(w[2i64]), inside: raw number_of(w[7i64]),
+        is_object: raw same_text(w[8i64], "1"), first_symbol: first, symbols: s.symbols.count - first
+    });
+    pass NIL;
+};
+
+func:do_list = NIL(Session->:s, Out->:o, string:path) never fails {
+    s.entries = raw list_init::<Entry>(16i64);
+    s.symbols = raw list_init::<NameId>(16i64);
+    s.places = raw list_init::<Place>(16i64);
+    s.diags = raw list_init::<Diag>(4i64);
+    SourceId:src = raw src_add(s, raw name_add(s, path));
+    if ((raw src_open(s, src)) != 0i64) { !!! OutOfBounds; }
+    int64:size = s.sources[src.i - 1i64].size;
+    Loaded:l = raw src_load(s, src, 0i64, size);
+    string:text = raw text_of(raw src_window(s), l.at, size);
+    drop src_close(s, src);
+    int64:date = 0i64;
+    bool:only_places = false;
+    int64:from = 0i64;
+    for (int64:i in 0i64...size) {
+        if (text.ptr[i] != 10u8) { continue; }
+        string:line = raw text_part(text, from, i - from);
+        if (from == 0i64) {
+            List<string>:w = raw words_of(line);
+            s.kind = raw kind_of(w[0i64]);
+            s.opts.no_index = raw same_text(w[1i64], "0");
+            date = raw number_of(w[2i64]);
+        } else {
+            drop add_member(s, line);
+            only_places = s.entries[s.entries.count - 1i64].source.i == 0i64;
+        }
+        from = i + 1i64;
+    }
+    Laid:laid = raw lay_out(s);
+    if (!laid.good) { drop put(o, raw diag_code_text(s.diags[0i64].code)); pass raw put(o, "\n"); }
+    if (only_places) {
+        drop put(o, is (laid.layout.index.wide) : "64 " : "32 ");
+        drop put_number(o, laid.layout.index.len, 0i64);
+        drop put(o, " |");
+        for (int64:i in 0i64...s.places.count) { drop put(o, " "); drop put_number(o, s.places[i].header, 0i64); }
+        pass raw put(o, "\n");
+    }
+    Answer:made = raw open_to_fill(string_concat(path, ".a"), 420i64);
+    if (made.fault != 0i64) { !!! OutOfBounds; }
+    Out:archive = raw out_new(made.value);
+    bool:good = raw write_archive(s, @archive, @laid.layout, date);
+    discard(raw close_file(made.value));
+    if (good && archive.fault == 0i64) { pass raw put(o, "written\n"); }
+    pass raw put(o, "not written\n");
+};
+
+func:main = int32(cstring[]:argv) {
+    Session:s = raw session_init();
+    s.opts.archive = raw name_add(@s, "it");
+    Out:o = raw out_new(1i64);
+    for (int64:i in 1i64...argv.len) { drop do_list(@s, @o, string_from_bytes(argv[i].ptr, argv[i].len)); }
+    drop out_flush(@o);
+    exit is (o.fault == 0i64) : 0i32 : 2i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (RequiresViolated)  { exit 91i32; },
+        (EnsuresViolated)   { exit 92i32; },
+        (LimitViolated)     { exit 93i32; },
+        (DecreasesViolated) { exit 94i32; },
+        (IntOverflow)       { exit 95i32; },
+        (OutOfBounds)       { exit 96i32; },
+        (ShiftRange)        { exit 97i32; },
+        (DivByZero)         { exit 97i32; },
+        (DivOverflow)       { exit 97i32; },
+        (HeapOom)           { exit 98i32; },
+        (HeapBadRequest)    { exit 98i32; },
+        (WildLeak)          { exit 98i32; },
+        (Unreachable)       { exit 98i32; },
+        (StackExhausted)    { exit 98i32; },
+        (MachineFault)      { exit 98i32; },
+        (*)                 { exit 99i32; }
+    }
+    exit 99i32;
+};

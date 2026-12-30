@@ -1,0 +1,43 @@
+// What's special to each kind of archive (plan doc 01 §2 to §6, WP-17). Everything else in the layout and in the writer is
+// the same for all of them.
+
+mod:traits;
+
+use "../contracts/ar_spec.npk".*;
+
+#[derive(Copy)]
+pub enum:IndexForm = {
+    Usual;               // `/`, or `/SYM64/` if places need 64 bits
+    Bsd;                 // `__.SYMDEF`, or the usual one with 64 bits
+    Darwin;              // `__.SYMDEF`, or `__.SYMDEF_64`
+    Coff;                // two of the usual name, of which the second one is sorted, or `/SYM64/` alone
+};
+
+#[derive(Copy)]
+pub struct:Traits = {
+    IndexForm:index;
+    bool:always_index;   // also without any object
+    bool:last_of_all;    // the index needs 64 bits if the last member of all is beyond 32, and not only if one is that it lists
+    bool:names_in_front; // of the contents, and else in the header or the table
+    bool:names_in_table; // all of them, also short ones
+    bool:share_rows;     // equal names have one row there, wherever they stand
+    int64:row_end;       // how many bytes end a row of the table: a slash and a newline, or a 0
+    int64:fill;          // contents are filled up to a multiple of this, and the size counts it
+    bool:only_headers;   // the contents are elsewhere
+};
+
+// Without its indexes, an archive of the kind of Windows has rows like a usual one: that's what llvm-ar writes with S.
+pub func:traits_of = Traits(ArchiveKind:kind, bool:no_index) never fails {
+    Traits:t = Traits{
+        index: IndexForm.Usual, always_index: false, last_of_all: false, names_in_front: false, names_in_table: false, share_rows: false,
+        row_end: 2i64, fill: 1i64, only_headers: false
+    };
+    pick (kind) {
+        (ArchiveKind.Gnu)     { },
+        (ArchiveKind.GnuThin) { t.names_in_table = true; t.only_headers = true; },
+        (ArchiveKind.Bsd)     { t.index = IndexForm.Bsd; t.last_of_all = true; t.names_in_front = true; },
+        (ArchiveKind.Darwin)  { t.index = IndexForm.Darwin; t.always_index = true; t.last_of_all = true; t.names_in_front = true; t.fill = 8i64; },
+        (ArchiveKind.Coff)    { t.index = IndexForm.Coff; t.always_index = true; t.last_of_all = true; t.share_rows = true; t.row_end = is (no_index) : 2i64 : 1i64; }
+    }
+    pass t;
+};

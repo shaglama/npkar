@@ -1,0 +1,209 @@
+// The index of symbols of every kind of archive (plan doc 01 §2, §3, §6, doc 03 §8, WP-17): which symbols it lists, how
+// long it is, and its bytes.
+//
+// Its length follows from the number of symbols and the length of their names. So it's known before any place is, and the places
+// that it lists can be worked out behind it.
+
+mod:index;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../edit/by_name.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/text.npk".*;
+use "../emit/header.npk".*;
+use "./sizes.npk".*;
+use "./traits.npk".*;
+
+// A symbol in the index, and the entry that it's from.
+#[derive(Copy)]
+pub struct:Listed = {
+    NameId:name;
+    int64:entry;
+};
+
+pub struct:Index = {
+    bool:there;
+    bool:wide;           // its numbers have 64 bits
+    IndexForm:form;
+    List<Listed>:symbols;
+    int64:names_len;     // of all names, with the 0 behind each
+    int64:len;           // of the member, padding included, without its header
+    int64:second_len;    // of the second one of Windows, or 0
+};
+
+fixed int64:EMPTY_NAMES = 3i64;     // what an index of the BSDs' form has for names if there's no symbol
+
+// All symbols of the entries that are objects. An index of the Windows kind has each name once, for the first that has it.
+pub func:collect_symbols = Index(Session->:s, Traits:t) never fails {
+    Index:x = Index{
+        there: false, wide: false, form: t.index, symbols: raw list_init::<Listed>(64i64), names_len: 0i64, len: 0i64, second_len: 0i64
+    };
+    if (s.opts.no_index) { pass x; }
+    bool:once = t.index == IndexForm.Coff;
+    bool:objects = false;
+    ByName:seen = raw by_name_new();
+    for (int64:i in 0i64...s.entries.count) {
+        Entry:e = s.entries[i];
+        if (!e.is_object) { continue; }
+        objects = true;
+        for (int64:k in e.first_symbol...(e.first_symbol + e.symbols)) {
+            NameId:name = s.symbols[k];
+            if (once) {
+                if ((raw group_of(s, @seen, raw name_text(s, name))) >= 0i64) { continue; }
+                drop by_name_add(s, @seen, name);
+            }
+            drop list_push(@x.symbols, Listed{ name: name, entry: i });
+            x.names_len = x.names_len + (raw name_len(s, name)) + 1i64;
+        }
+    }
+    x.there = t.always_index || objects;
+    if (x.names_len == 0i64 && objects && (t.index == IndexForm.Bsd || t.index == IndexForm.Darwin)) { x.names_len = EMPTY_NAMES; }
+    pass x;
+};
+
+// With 64 bits, the BSDs and Windows have the usual index.
+pub func:is_usual = bool(Index->:x) never fails { pass x.form == IndexForm.Usual || (x.wide && x.form != IndexForm.Darwin); };
+
+// Works out how long the index is, with numbers of 32 or 64 bits.
+pub func:measure_index = NIL(Session->:s, Index->:x, bool:wide) never fails {
+    x.wide = wide;
+    if (wide && x.form == IndexForm.Coff && x.symbols.count == 0i64) { x.there = false; } // llvm-ar makes the usual one only for symbols
+    int64:count = x.symbols.count;
+    if (raw is_usual(x)) {
+        x.len = raw index_len(count, x.names_len, wide);
+        if (wide && x.form == IndexForm.Usual) { x.len = raw align_up(x.len, 8i64); } // GNU ar does, and llvm-ar doesn't
+    } else if (x.form == IndexForm.Coff) {
+        x.len = raw index_len(count, x.names_len, false);
+    } else {
+        x.len = raw bsd_index_len(count, x.names_len, wide);
+    }
+    x.second_len = is (x.form == IndexForm.Coff && !wide) : raw second_index_len(s.entries.count, count, x.names_len) : 0i64;
+    pass NIL;
+};
+
+// All that stands in front of the members or the table of long names, but for the magic.
+pub func:len_of_index = int64(Index->:x) never fails {
+    if (!x.there) { pass 0i64; }
+    int64:len = HEADER_LEN + (raw padded_len(x.len));
+    pass is (x.second_len > 0i64) : len + HEADER_LEN + x.second_len : len;
+};
+
+// --- writing it ------------------------------------------------------------------------------------------
+
+// `n` in so many bytes.
+func:put_bytes_of = NIL(Out->:o, int64:n, int64:bytes, bool:big) never fails {
+    for (int64:i in 0i64...bytes) {
+        int64:shift = 8i64 * (is (big) : (bytes - 1i64) - i : i);
+        drop put_byte(o, ((n >> shift) & 255i64) =>! uint8);
+    }
+    pass NIL;
+};
+
+func:put_zeros = NIL(Out->:o, int64:n) never fails {
+    int64:left = n;
+    while (left > 0i64) decreases left { drop put_byte(o, 0u8); left = left - 1i64; }
+    pass NIL;
+};
+
+func:put_names = NIL(Session->:s, Out->:o, Index->:x) never fails {
+    for (int64:i in 0i64...x.symbols.count) {
+        drop put(o, raw name_text(s, x.symbols[i].name));
+        drop put_byte(o, 0u8);
+    }
+    pass NIL;
+};
+
+func:put_usual = NIL(Session->:s, Out->:o, Index->:x, int64:date) never fails {
+    int64:number = is (x.wide) : 8i64 : 4i64;
+    if (x.wide) { drop put_header(o, NAME_INDEX_WIDE, date, 0i64, 0i64, 0i64, x.len); }
+    else { drop put_header(o, NAME_INDEX, date, 0i64, 0i64, 0i64, x.len); }
+    drop put_bytes_of(o, x.symbols.count, number, true);
+    for (int64:i in 0i64...x.symbols.count) { drop put_bytes_of(o, s.places[x.symbols[i].entry].header, number, true); }
+    drop put_names(s, o, x);
+    pass raw put_zeros(o, x.len - ((number * (x.symbols.count + 1i64)) + (is (x.names_len > 0i64 && x.symbols.count == 0i64) : 0i64 : x.names_len)));
+};
+
+func:put_bsd = NIL(Session->:s, Out->:o, Index->:x, int64:date) never fails {
+    int64:number = is (x.wide) : 8i64 : 4i64;
+    drop put_header(o, "#1/12", date, 0i64, 0i64, 0i64, x.len);
+    if (x.wide) { drop put(o, NAME_BSD_64); }
+    else {
+        drop put(o, NAME_BSD);
+        drop put_zeros(o, BSD_NAME_LEN - NAME_BSD.len);
+    }
+    int64:count = x.symbols.count;
+    drop put_bytes_of(o, 2i64 * number * count, number, false);
+    int64:at = 0i64;
+    for (int64:i in 0i64...count) {
+        drop put_bytes_of(o, at, number, false);
+        drop put_bytes_of(o, s.places[x.symbols[i].entry].header, number, false);
+        at = at + (raw name_len(s, x.symbols[i].name)) + 1i64;
+    }
+    drop put_bytes_of(o, x.names_len, number, false);
+    drop put_names(s, o, x);
+    pass raw put_zeros(o, x.len - (BSD_NAME_LEN + (2i64 * number) + (2i64 * number * count) + at)); // and what stands for no names
+};
+
+// Whether the first of two texts comes first by its bytes.
+func:is_before = bool(string:a, string:b) never fails {
+    int64:n = is (a.len < b.len) : a.len : b.len;
+    for (int64:i in 0i64...n) {
+        if (a.ptr[i] != b.ptr[i]) { pass a.ptr[i] < b.ptr[i]; }
+    }
+    pass a.len < b.len;
+};
+
+// The numbers of the symbols, sorted by name: merged from runs that double in length.
+func:sorted_symbols = List<int64>(Session->:s, Index->:x) never fails {
+    int64:count = x.symbols.count;
+    List<int64>:from = raw list_init::<int64>(is (count > 0i64) : count : 1i64);
+    List<int64>:to = raw list_init::<int64>(is (count > 0i64) : count : 1i64);
+    for (int64:i in 0i64...count) { drop list_push(@from, i); drop list_push(@to, i); }
+    int64:run = 1i64;
+    while (run < count) decreases count - run {
+        int64:begins = 0i64;
+        while (begins < count) decreases count - begins {
+            int64:middle = is (begins + run < count) : begins + run : count;
+            int64:until = is (middle + run < count) : middle + run : count;
+            int64:a = begins;
+            int64:b = middle;
+            for (int64:k in begins...until) {
+                bool:first = b >= until || (a < middle && !(raw is_before(raw name_text(s, x.symbols[from[b]].name), raw name_text(s, x.symbols[from[a]].name))));
+                if (first) { to[k] = from[a]; a = a + 1i64; } else { to[k] = from[b]; b = b + 1i64; }
+            }
+            begins = until;
+        }
+        for (int64:k in 0i64...count) { from[k] = to[k]; }
+        run = run * 2i64;
+    }
+    pass from;
+};
+
+func:put_second = NIL(Session->:s, Out->:o, Index->:x, int64:date) never fails {
+    drop put_header(o, NAME_INDEX, date, 0i64, 0i64, 0i64, x.second_len);
+    drop put_bytes_of(o, s.entries.count, 4i64, false);
+    for (int64:i in 0i64...s.entries.count) { drop put_bytes_of(o, s.places[i].header, 4i64, false); }
+    int64:count = x.symbols.count;
+    drop put_bytes_of(o, count, 4i64, false);
+    List<int64>:sorted = raw sorted_symbols(s, x);
+    for (int64:i in 0i64...count) { drop put_bytes_of(o, x.symbols[sorted[i]].entry + 1i64, 2i64, false); }
+    for (int64:i in 0i64...count) {
+        drop put(o, raw name_text(s, x.symbols[sorted[i]].name));
+        drop put_byte(o, 0u8);
+    }
+    pass raw put_zeros(o, x.second_len - (8i64 + (4i64 * s.entries.count) + (2i64 * count) + x.names_len));
+};
+
+// Writes the index, once s.places has all places.
+pub func:put_index = NIL(Session->:s, Out->:o, Index->:x, int64:date) never fails {
+    if (!x.there) { pass NIL; }
+    if (raw is_usual(x)) { drop put_usual(s, o, x, date); }
+    else if (x.form == IndexForm.Coff) { drop put_usual(s, o, x, date); drop put_second(s, o, x, date); }
+    else { drop put_bsd(s, o, x, date); }
+    pass NIL;
+};

@@ -29,7 +29,7 @@ pub func:commit_archive = bool(Session->:s, Layout->:y) never fails {
     Answer:made = raw open_new(beside, NEW_MODE);
     if (made.fault != 0i64) { pass raw cant_write(s, made.fault); }
     Out:o = raw out_new(made.value);
-    bool:good = raw write_archive(s, @o, y);
+    bool:good = raw write_archive(s, @o, y, 0i64);
     int64:fault = o.fault;
     Answer:closed = raw close_file(made.value);
     if (fault == 0i64) { fault = closed.fault; }
