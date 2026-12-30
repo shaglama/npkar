@@ -77,3 +77,8 @@ scripts/toolchain.sh # which checks the commit, the compiler's code and the runt
 got=$(sha256_of .nitpick/build/npkc)
 [ "$got" = "$NPKC_SHA256" ] || die ".nitpick/build/npkc has digest $got, and $NPKC_SHA256 is pinned"
 echo "the compiler is as pinned"
+
+# 4. Z3
+python3 -m venv build/venv
+build/venv/bin/pip install -q --disable-pip-version-check --no-deps --only-binary=:all: --require-hashes -r .github/ci/requirements.txt
+is_version z3 build/venv/bin/z3 --version

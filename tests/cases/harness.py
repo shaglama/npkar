@@ -5,7 +5,9 @@ See docs/TESTING.md for how to write one.
 import os
 import pathlib
 import re
+import resource
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -16,7 +18,9 @@ import model  # noqa: E402, F401 (its users get it from here)
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 LLVM_BIN = pathlib.Path(os.environ.get("LLVM_BIN", "/usr/lib/llvm-20/bin"))
 OLD = 1_000_000_000  # what every file is dated, so that no case hangs on the clock: 2001-09-09 01:46:40 UTC
-SECONDS = 10  # more than this for one command is a hang
+# A command that takes longer hangs. What goes round and round is found by the processor's time, however busy the
+# machine is; what sleeps, by the clock.
+WORK_SECONDS, WALL_SECONDS = 4, 90
 
 CASES = {}
 
@@ -129,13 +133,23 @@ class Dir:
                 link.symlink_to(run[1])
             run = [str(link), *run[2:]]
         try:
-            r = subprocess.run(run, cwd=self.path / folder, input=given, capture_output=True, env=settings, umask=umask, timeout=SECONDS)
-        except subprocess.TimeoutExpired:
-            raise Wrong(f"$ {' '.join(run)}\n  doesn't end") from None
+            with subprocess.Popen(run, cwd=self.path / folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  env=settings, umask=umask) as process:
+                try:
+                    resource.prlimit(process.pid, resource.RLIMIT_CPU, (WORK_SECONDS, WORK_SECONDS + 1))
+                except ProcessLookupError:
+                    pass  # it has ended already
+                try:
+                    out, err = process.communicate(given, timeout=WALL_SECONDS)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    raise Wrong(f"$ {' '.join(run)}\n  sleeps for ever") from None
         finally:
             if name == "npkar-ranlib":
                 link.unlink()
-        ran = Ran(run, r.returncode, r.stdout, r.stderr)
+        if process.returncode in (-signal.SIGXCPU, -signal.SIGKILL):
+            raise Wrong(f"$ {' '.join(run)}\n  doesn't end")
+        ran = Ran(run, process.returncode, out, err)
         self.log.append(str(ran))
         return ran
 
@@ -156,13 +170,17 @@ class Dir:
         """Runs the archiver, which has to succeed and print just this."""
         same(self.good(*words, **how).out, out.encode() if isinstance(out, str) else out, f"what {' '.join(words)} prints")
 
-    def refused(self, *words, about="", ranlib=False, **how):
-        """Runs the archiver, which has to fail with a message that has `about` in it."""
+    def refused(self, *words, about="", code="", ranlib=False, **how):
+        """Runs the archiver, which has to fail with a message that has `about` in it. `code` is npkar's code
+        for what's wrong, such as ARC-004, and says nothing to the others."""
         ran = self.ranlib(*words, **how) if ranlib else self.ar(*words, **how)
         if ran.code <= 0 or not ran.err:
             raise Wrong(f"this should fail with a message:\n{ran}")
         if about and about not in ran.err.decode(errors="replace"):
             raise Wrong(f"the message should name {about!r}:\n{ran}")
+        # self_test.py puts GNU ar in npkar's place, which has no codes
+        if code and self.which == "npkar" and "NPKAR_HAS_NO_CODES" not in os.environ and f"NPKAR-{code} ".encode() not in ran.err:
+            raise Wrong(f"the message should have the code NPKAR-{code}:\n{ran}")
         return ran
 
     def names(self, archive, *want):

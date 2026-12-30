@@ -76,13 +76,13 @@ pub func:seed_checks_hold = bool() never fails {
 // of no interest here.
 pub func:any_number_holds = bool(int64:n, int64:m, int64:last) never fails {
     if (n < 0i64 || n > PLACE_MAX / 2i64 || m < 0i64 || m > COUNT_MAX) { pass false; }
-    int64:sum = (raw digits_of(n)) + (raw octal_digits_of(n)) + (raw digit_at(n, 0i64)) + (raw digit_at(n, 12i64));
+    int64:sum = (raw digits_of(n)) + (raw octal_digits_of(n));
     bool:fits = (raw fits_field(last, SIZE_WIDTH)) || (raw fits_date(last)) || (raw stands_in_header(last)) || (raw needs_wide_index(last));
     int64:place = raw place_after(n, m);
     int64:room = (raw align_up(n, 8i64)) + (raw align_up(m, 1i64)) + (raw index_len(m, n, false)) + (raw index_len(m, n, true));
     uint8:high = raw index_byte(n, 0i64);
     uint8:low = raw index_byte(n, 3i64);
-    pass fits || sum > 4i64 || place > n || room > m || high == low;
+    pass fits || sum > 2i64 || place > n || room > m || high == low;
 };
 
 func:main = int32(cstring[]:_~argv) {

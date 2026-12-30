@@ -56,39 +56,40 @@ def header_that_is_cut_off(t):
     whole = model.gnu([Member("a", b"1\n"), Member("b", b"2\n")])
     for size in (8 + 60 + 2 + 20, 8 + 30):
         t.file("x.a", whole[:size])
-        t.refused("t", "x.a", about="x.a")
+        t.refused("t", "x.a", about="x.a", code="ARC-003")
 
 
 @case()
 def header_without_its_end(t):
     """The last two bytes of a header are fixed. If they're others, the archive is refused, and by name."""
     t.file("x.a", MAGIC + header("a/", 2).replace(b"`\n", b"xx") + b"1\n")
-    t.refused("t", "x.a", about="x.a")
+    t.refused("t", "x.a", about="x.a", code="ARC-004")
 
 
 @case(differs={"gnu": "reads the digits in front"})
 def size_that_is_no_number(t):
     """A size with anything but digits in it is refused."""
-    for size in (b"2x", b"-2", b"", b"0x2", b"1 2"):
+    for size in (b"2x", b"-2", b"", b"0x2", b"0 2", b" 2"):
         t.file("x.a", MAGIC + header("a/", 2).replace(b"2         ", size.ljust(10)) + b"1\n")
-        t.refused("t", "x.a", about="x.a")
+        t.refused("t", "x.a", about="x.a", code="ARC-004")
 
 
 @case(differs={"gnu": "lists it, and prints what there is", "llvm": "doesn't say which archive it is"})
 def member_longer_than_the_file(t):
     """A member that ends behind the end of the file is refused."""
     t.file("x.a", MAGIC + header("a/", 400) + b"1\n")
-    t.refused("t", "x.a", about="x.a")
-    t.refused("p", "x.a", about="x.a")
+    t.refused("t", "x.a", about="x.a", code="ARC-003")
+    t.refused("p", "x.a", about="x.a", code="ARC-003")
 
 
 @case(differs={"gnu": "shows an empty name", "llvm": "doesn't say which archive it is"})
 def long_name_without_a_table(t):
     """A member whose long name can't be found is refused."""
     t.file("x.a", MAGIC + header("/0", 2) + b"1\n")
-    t.refused("t", "x.a", about="x.a")
-    t.file("y.a", MAGIC + header("//", 4) + b"xy/\n" + header("/99", 2) + b"1\n")
-    t.refused("t", "y.a", about="y.a")
+    t.refused("t", "x.a", about="x.a", code="ARC-004")
+    for name in ("/99", "/x"):
+        t.file("y.a", MAGIC + header("//", 4) + b"xy/\n" + header(name, 2) + b"1\n")
+        t.refused("t", "y.a", about="y.a", code="ARC-004")
 
 
 @case(differs={"gnu": "joins the owner's number with the group's when it fills its field"})

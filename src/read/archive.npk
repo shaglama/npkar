@@ -57,7 +57,7 @@ func:refuse = bool(Session->:s, int64:code, int64:at, string:detail) never fails
 // The name in the row of the table of long names that begins at `at`: up to a slash and a newline.
 func:long_name = NameId(Session->:s, NameId:table, int64:at) never fails {
     string:rows = raw name_text(s, table);
-    if (at < 0i64 || at >= rows.len) { pass NO_NAME; }
+    if (at < 0i64) { pass NO_NAME; }
     int64:i = at;
     while (i < rows.len) decreases rows.len - i {
         if (rows.ptr[i] == 10u8 && i > at && rows.ptr[i - 1i64] == 47u8) { pass raw name_part(s, table, at, (i - 1i64) - at); }
@@ -115,8 +115,7 @@ pub func:read_archive = bool(Session->:s, SourceId:src) never fails {
                 odd_fields: date < 0i64 || owner < 0i64 || group < 0i64 || mode < 0i64
             });
         }
-        int64:next = raw place_after(at, len);
-        at = is (next > size) : size : next; // the last padding may be missing
+        at = raw place_after(at, len); // that's behind the end if the last padding is missing
     }
     pass true;
 };

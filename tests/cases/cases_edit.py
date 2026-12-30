@@ -261,7 +261,7 @@ def missing_file_changes_nothing(t):
     made(t, "ab")
     before = t.bytes("x.a")
     t.files("c")
-    t.refused("r", "x.a", "c", "missing", about="missing")
+    t.refused("r", "x.a", "c", "missing", about="missing", code="FILE-001")
     t.is_archive("x.a", before)
     t.refused("rc", "new.a", "c", "missing", about="missing")
     true(not t.there("new.a"), "a new archive shouldn't be left behind")
@@ -271,7 +271,7 @@ def missing_file_changes_nothing(t):
 def directory_is_no_member(t):
     """A directory can't be added."""
     t.file("dir/a", "x")
-    t.refused("rc", "x.a", "dir", about="dir")
+    t.refused("rc", "x.a", "dir", about="dir", code="FILE-003")
     true(not t.there("x.a"), "there should be no archive")
 
 
