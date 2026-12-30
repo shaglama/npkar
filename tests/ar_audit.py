@@ -146,7 +146,7 @@ def follow_thin(archive, say):
         if inner and inner.size == member.size:
             member.data, member.start, member.length = inner.data, inner.start, inner.length
     for member in archive.members:  # doc 01 §5: GNU ar leaves the slash of a name of 15 bytes there, but for f. An archive that's gone doesn't tell
-        if member.name is not None and (member.inside is None or member.origin) and member.slash and len(member.name.rstrip(b"/").rsplit(b"/", 1)[-1]) != 15:
+        if member.name is not None and (member.inside is None or member.origin) and member.slash and 15 not in (len(member.name), len(member.name.rstrip(b"/").rsplit(b"/", 1)[-1])):
             say("Names", member.place, f"the header of {show(member.name)} has a slash at its end")
 
 
