@@ -40,7 +40,7 @@ func:word_at = Word(string:t, int64:at, int64:until) never fails {
     int64:i = from;
     if (from < until && t.ptr[from] == 34u8) {
         i = from + 1i64;
-        while (i < until && t.ptr[i] != 34u8) decreases until - i { i = i + 1i64; }
+        while (i < until && t.ptr[i] != 34u8 && t.ptr[i] != 0u8) decreases until - i { i = i + 1i64; } // no name has a 0
         pass Word{ from: from + 1i64, to: i, behind: is (i < until) : i + 1i64 : until };
     }
     while (i < until && raw is_letter(t.ptr[i])) decreases until - i { i = i + 1i64; }

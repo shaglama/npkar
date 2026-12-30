@@ -71,7 +71,7 @@ BIGOBJ_CLASS = bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8")
 def coff(*symbols, machine=0x8664, big=False):
     """A Windows object. A symbol: (name, storage class=2, section=1, value=0, records=0). Class 2 is global, 3 is
     static, 105 is weak; an undefined symbol has the section 0, and with a value it's a common one. So many
-    `records` that say more about it stand behind it. `big` is the form for many sections (/bigobj)."""
+    `records` that say more about it stand behind it; the first one of a weak symbol says that it's another name (3). `big` is the form for many sections (/bigobj)."""
     rows = [(s,) if isinstance(s, str) else s for s in symbols]
     rows = [(*r, *(2, 1, 0, 0)[len(r) - 1:]) for r in rows]
     strings, table = bytearray(), bytearray()
@@ -80,7 +80,8 @@ def coff(*symbols, machine=0x8664, big=False):
         short = name.ljust(8, b"\0") if len(name) <= 8 else struct.pack("<II", 0, 4 + len(strings))
         strings += b"" if len(name) <= 8 else name + b"\0"
         table += short + struct.pack("<IiHBB" if big else "<IhHBB", value, section, 0, storage, records)
-        table += b"\1\2\3\4moretextbehind"[:20 if big else 18].ljust(20 if big else 18, b"\7") * records
+        more = (struct.pack("<II", 0, 3) if storage == 105 else b"\1\2\3\4more").ljust(20 if big else 18, b"\7")
+        table += more * records
     text = b"\xc3\0\0\0"
     count, start = len(table) // (20 if big else 18), 56 if big else 20
     head = struct.pack("<HHIIIHH", machine, 1, 0, start + 40 + len(text), count, 0, 0)
@@ -184,9 +185,10 @@ FUNCTION, VARIABLE, ALIAS, IFUNC = 8, 7, 14, 18
 INTERNAL_LINKAGE, PRIVATE_LINKAGE, AVAILABLE_ELSEWHERE = 3, 9, 12
 
 
-def bitcode(*modules, wrapper=False, forms=False, version=2, short=0):
+def bitcode(*modules, wrapper=False, forms=False, version=2, short=0, away=0):
     """LLVM's own code. A module: (symbols, layout of data, assembly). A symbol: (name, record=FUNCTION, linkage=0, defined=True).
-    With `forms` records have forms of their own instead of the plain one. The table of names is `short` of so many bytes."""
+    With `forms` records have forms of their own instead of the plain one. The table of names is `short` of so many bytes, or the
+    names are said to stand so many bytes further on (`away`)."""
     bits, table = Bits(), bytearray()
     bits.words += b"BC\xc0\xde"
     bits.block(13, lambda: bits.record(1, list(b"LLVM20.1.8"), width=5), width=5)
@@ -212,7 +214,7 @@ def bitcode(*modules, wrapper=False, forms=False, version=2, short=0):
         if assembly:
             bits.record(4, list(assembly.encode()))
         for name, record, linkage, defined in symbols:
-            at, size = len(table), len(name.encode())
+            at, size = len(table) + away, len(name.encode())
             table.extend(name.encode())
             if record == FUNCTION and forms:
                 bits.fixed(5, 4)

@@ -48,7 +48,10 @@ pub fixed int64:SHT_LLVM_LTO = 06FFF4C0Chexi64;
 pub fixed int64:SHF_COMPRESSED = 2048i64;
 pub fixed int64:SHN_UNDEF    = 0i64;
 pub fixed int64:SHN_XINDEX   = 65535i64;
-pub fixed int64:STB_LOCAL    = 0i64;
+pub fixed int64:SHN_COMMON   = 0FFF2hexi64;
+pub fixed int64:STB_GLOBAL   = 1i64;
+pub fixed int64:STB_WEAK     = 2i64;
+pub fixed int64:STB_GNU_UNIQUE = 10i64;
 
 // The sizes of its records, by class.
 pub fixed int64:EHDR32 = 52i64;
@@ -78,7 +81,7 @@ pub fixed int64:BIGOBJ_SYMBOL  = 20i64;
 pub fixed int64:IMPORT_HEADER  = 20i64;
 pub fixed int64:COFF_EXTERNAL  = 2i64;           // storage classes
 pub fixed int64:COFF_WEAK      = 105i64;
-pub fixed int64:COFF_WEAK_AWAY = 4i64;           // of a weak one: the name is another symbol's, and not to be looked for here
+pub fixed int64:COFF_WEAK_ALIAS = 3i64;          // of a weak one: it stands for the other symbol if nobody else has the name
 pub fixed int64:IMPORT_DATA    = 1i64;           // the kind of a short import object, in its lowest two bits
 
 // The class ID of an object with many sections, as four numbers of 32 bits. It can't be a string:

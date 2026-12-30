@@ -445,13 +445,14 @@ def said_of(name, kind, symbols):
     return "\n".join([f"{name}: {kind}", *[". " + s.encode().hex() for s in (symbols if kind != "file" else [])]])
 
 
-def random_elf(dice, most=8):
+def random_elf(dice, most=8, types=range(11)):
     """An ELF object of any width and order, and the names that it offers."""
-    rows = [(dice.choice(["foo", "bar", "a_longer_name", "", "ü", "g@@V1"]) + str(i), dice.choice([0, 1, 1, 2, 10]), dice.choice([0, 1, 1, 0xFFF1, 0xFFF2]),
-             dice.randrange(4), dice.randrange(11)) for i in range(dice.randrange(most))]
+    rows = [(dice.choice(["foo", "bar", "a_longer_name", "", "ü", "g@@V1"]) + str(i), dice.choice([0, 1, 1, 2, 10, 13]), dice.choice([0, 1, 1, 0xFFF1, 0xFFF2]),
+             dice.randrange(4), dice.choice(types)) for i in range(dice.randrange(most))]
     data = objects.elf(*rows, bits=dice.choice([32, 64]), order=dice.choice("<>"), machine=dice.randrange(300), extra=dice.randbytes(dice.randrange(100)),
                        extended=dice.random() < 0.2)
-    return data, [name for name, binding, section, *_ in rows if binding and section]
+    rows.sort(key=lambda row: row[1] != 0)  # local ones come first
+    return data, [name for name, binding, section, *_ in rows if binding in (1, 2, 10) and section or section == 0xFFF2]
 
 
 def elsewhere(data, section, by):
@@ -465,12 +466,13 @@ def elsewhere(data, section, by):
     return bytes(data)
 
 
-def random_coff(dice, most=8, windows=False):
+def random_coff(dice, most=8, windows=False, sections=(0, 0, 1, 1, -1, -2, 77), names=("foo", "exactly8", "longer_than_8", "", "ü"),
+                records=(0, 0, 0, 1, 3), machines=(0x14C, 0x8664, 0x1C0, 0x1C2, 0x1C4, 0xAA64, 0xA641, 0xA64E)):
     """The same for Windows. An archive of the kind of Windows lists weak symbols that are elsewhere too."""
     big = dice.random() < 0.4
-    rows = [(dice.choice(["foo", "exactly8", "longer_than_8", "", "ü"]) + (str(i) if i % 3 else ""), dice.choice([2, 2, 2, 105, 3, 6, 0, 103]),
-             dice.choice([0, 0, 1, 1, -1, -2, 77]), dice.choice([0, 0, 16]), dice.choice([0, 0, 0, 1, 3])) for i in range(dice.randrange(most))]
-    data = objects.coff(*rows, machine=dice.choice([0x14C, 0x8664, 0x1C0, 0x1C2, 0x1C4, 0xAA64, 0xA641, 0xA64E]), big=big)
+    rows = [(dice.choice(names) + (str(i) if i % 3 else ""), dice.choice([2, 2, 2, 105, 3, 6, 0, 103]),
+             dice.choice(sections), dice.choice([0, 0, 16]), dice.choice(records)) for i in range(dice.randrange(most))]
+    data = objects.coff(*rows, machine=dice.choice(machines), big=big)
     return data, [name for name, storage, section, value, _ in rows if storage in (2, 105) and (section not in (0, 77) or value or (windows and storage == 105))]
 
 
@@ -535,7 +537,7 @@ ASSEMBLY = [
     (".comm only,4\n.weak wcomm\n.comm wcomm,4\n.globl later\n.set later, nowhere\n.globl dot\ndot = .\n.symver nowhere, nowhere@V2\n.globl a$b.c_d\na$b.c_d:",
      ["wcomm", "later", "dot", "a$b.c_d"]),
     (".globl _a1, _a2\n_a1: ## c\n_a2: nop ## .globl no\n.zerofill __DATA,__common,_zf,4,2\n.globl _zf\n.weak_definition _wd\n.globl _wd\n_wd:", ["_a1", "_a2", "_zf", "_wd"]),
-    (".symver first,first@@V1\n.globl first", ["first@@V1"]), (".globl u\n.symver u,u@V2", []), (".string \"a\\\"; .globl no; no: \"", []), ("", []), ("/* never ends", []), (".globl", []), (".globl x\nx:\n.string \"", ["x"]), (".symver a", []),
+    (".symver first,first@@V1\n.globl first", ["first@@V1"]), (".globl u\n.symver u,u@V2", []), ('.globl "a\0b"\n"a\0b":', []), (".string \"a\\\"; .globl no; no: \"", []), ("", []), ("/* never ends", []), (".globl", []), (".globl x\nx:\n.string \"", ["x"]), (".symver a", []),
 ]
 
 RANDOM_OBJECTS = {"bitcode": random_bitcode, "GCC": random_gcc, "Mach-O": random_macho, "ELF": random_elf, "COFF": random_coff, "import": random_import}
@@ -559,8 +561,11 @@ def random_objects():
     lists.append(objects.gcc_list("one", ("", 0, "group")))
     broken = [objects.elf("foo", more=[lists[0], wrong]) for wrong in lists[1:]]
     code = objects.bitcode((["foo", "bar"], "e-m:e", ""))
-    broken += [objects.bitcode((["foo"], "e-m:e", ""), version=1), objects.bitcode((["foo"], "e-m:e", ""), short=1), code[:-8], code[:4], code + b"x", code + b"text" * 9, objects.bitcode(), code[:60] + b"\xff" * 8 + code[68:]]
+    broken += [objects.bitcode((["foo"], "e-m:e", ""), version=1), objects.bitcode((["foo"], "e-m:e", ""), short=1), objects.bitcode((["foo"], "e-m:e", ""), away=2 ** 40), objects.bitcode((["a", "fo\0o"], "e-m:e", "")), code[:-8], code[:4], code + b"x", code + b"text" * 9, objects.bitcode(), code[:60] + b"\xff" * 8 + code[68:]]
     broken.append(objects.elf("foo", more=[(".llvm.lto", 1, 0, code[:-8])]))
+    other = objects.Bits()
+    other.block(99, lambda: other.record(1, [2] * 20))
+    broken.append(code + bytes(other.words[:-8]))  # a block behind the names that goes on behind the end
     for i, data in enumerate([*broken, many, b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
         made[f"file{i}"] = (data, "file", [])
     return made
@@ -589,6 +594,11 @@ def try_symbols(program):
             (folder / f"w{i}").write_bytes(data)
             listed.append(said_of(f"w{i}", "COFF", symbols))
         compare_all(["+", *[f"w{i}" for i in range(100)]], listed)
+        for how in range(6):  # only 3 says that the symbol is another name for something
+            data = objects.coff(("weak", 105, 0, 0, 1), ("weak_here", 105, 1, 0, 1), "b")
+            (folder / f"how{how}").write_bytes(data.replace(struct.pack("<II", 0, 3), struct.pack("<II", 0, how)))
+        compare_all(["+", *[f"how{how}" for how in range(6)]], [said_of(f"how{how}", "COFF", ["weak", "weak_here", "b"] if how == 3 else ["b"]) for how in range(6)])
+        compare_all([f"how{how}" for how in range(6)], [said_of(f"how{how}", "COFF", ["weak_here", "b"]) for how in range(6)])
         for i, (text, _) in enumerate(ASSEMBLY):
             (folder / f"s{i}").write_bytes(objects.bitcode((["first"], "e-m:e", text)))
         compare_all([f"s{i}" for i in range(len(ASSEMBLY))], [said_of(f"s{i}", "bitcode", ["first", *names]) for i, (_, names) in enumerate(ASSEMBLY)])
@@ -668,7 +678,9 @@ PLANTED = [
     ("src/objects/bit_stream.npk", "int64:to = (s.at + 31i64) & (~31i64);", "int64:to = (s.at + 31i64) & (~7i64);"),
     ("src/objects/bit_stream.npk", "shift = shift + (n - 1i64);", "shift = shift + n;"),
     ("src/objects/bit_stream.npk", "s.at = s.at + (len * 8i64);\n    pass raw align_32(s);", "s.at = s.at + (len * 8i64);\n    pass NIL;"),
+    ("src/objects/bit_stream.npk", "|| words > (s.until - s.at) / 32i64) {", ") {"),
     ("src/objects/bit_stream.npk", "int64:n = number - 4i64;", "int64:n = number - 5i64;"),
+    ("src/objects/bitcode.npk", "if ((raw zero_from(b, at, at + x.len)) != at + x.len) { pass false; }", ""),
     ("src/objects/bitcode.npk", "&& linkage != 14i64", ""),
     ("src/objects/bitcode.npk", "r, r.numbers[4i64] != 0i64, 5i64); } // the number", "r, true, 5i64); } // the number"),
     ("src/objects/bitcode.npk", "(m.for_x86_windows && b[at] == 63u8)", "false"),
@@ -695,8 +707,8 @@ PLANTED = [
     ("src/objects/macho.npk", "at = at + len_here;", "at = at + 8i64;"),
     ("src/objects/coff.npk", "i = i + 1i64 + records;", "i = i + 1i64;"),
     ("src/objects/coff.npk", "if (section > h.sections && section <", "if (false && section <"),
-    ("src/objects/coff.npk", "section != 0i64 || value != 0i64 ||", "section != 0i64 ||"),
-    ("src/objects/coff.npk", "(for_windows && class == COFF_WEAK && how != COFF_WEAK_AWAY)", "false"),
+    ("src/objects/coff.npk", "section != 0i64 || value != 0i64;", "section != 0i64;"),
+    ("src/objects/coff.npk", "if (for_windows && class == COFF_WEAK) { pass !has_record || how == COFF_WEAK_ALIAS; }", ""),
     ("src/objects/coff.npk", "int64:until = at + 8i64;", "int64:until = at + 7i64;"),
     ("src/objects/coff.npk", "from = is (place < 4i64) : until : texts + place;", "from = texts + place;"),
     ("src/objects/coff.npk", "if (!data) { drop add_name(s, \"\", plain); }", "drop add_name(s, \"\", plain);"),

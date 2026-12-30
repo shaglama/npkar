@@ -65,7 +65,7 @@ What doc 02 §9 lists isn't generated, but for one job in ten, where `npkar`'s w
 
 **Zones** (`tests/zones.py`, `AT-13`). `tv` against GNU `ar` for all zones of `/usr/share/zoneinfo`, as many rules and made-up files, and dates at each change of the clock from 1900 to 2400.
 
-**Symbols** (`tests/symbols.py`, `AT-14`). For objects of GCC, Clang, NASM, `npkcee` and `npkasm` in all formats, and 5,000 random ones of `tests/objects.py`, the index has what `nm` and `llvm-nm` show by the rules of doc 03.
+**Symbols** (`tests/symbols.py`, `AT-14`). For some 390 objects of GCC, Clang and NASM in all formats, and 4,000 random ones of `tests/objects.py`, npkar finds the names that GNU `ar`, or `llvm-ar` where that can't read them, has in its index.
 
 **The same bytes** (`tests/repeat.py`, `AT-17`). The same command in another directory, with another environment, umask, user and time gives the same archive. `-O0` and `-O2` give the same too.
 

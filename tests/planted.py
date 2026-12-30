@@ -25,6 +25,7 @@ GATES = {
     "cases": [sys.executable, "tests/cases/run.py", "--pending", "tests/cases/pending.txt", "-j", "4"],
     "thin": [sys.executable, "tests/thin/run.py"],
     "zones": [sys.executable, "tests/zones.py", "--zones", "60", "-j", "4"],
+    "symbols": [sys.executable, "tests/symbols.py", "--random", "100"],
     "malformed": [sys.executable, "tests/malformed.py", "2000", "-j", "4"],
 }
 
@@ -34,8 +35,8 @@ FAULTS = [
     ("cases", "driver/cli.npk", "if (s.opts.operation != Operation.Nothing) { pass raw wrong(s, CLI_TWO, \"\"); }", ""),
     ("cases", "driver/messages.npk", "s.exit_code = raw worse_exit(s.exit_code, raw diag_exit(d.code));", ""),
     ("cases", "driver/messages.npk", "if (!behind && d.file.i != 0i64) { drop put(o, raw name_text(s, d.file)); drop put(o, \": \"); }", ""),
-    ("cases", "objects/elf.npk", "== STB_LOCAL) { continue; }", "== STB_LOCAL) { }"),
-    ("cases", "objects/elf.npk", "if ((raw u16_at(b, at + section, e.big)) == SHN_UNDEF) { continue; }", ""),
+    ("cases", "objects/elf.npk", "&& (binding == STB_GLOBAL ||", "&& (true || binding == STB_GLOBAL ||"),
+    ("cases", "objects/elf.npk", "pass section != SHN_UNDEF &&", "pass"),
     ("cases", "objects/elf.npk", "if (f.table.type == 0i64) { pass true; }", "if (f.table.type == 0i64) { pass false; }"),
     ("cases", "edit/add.npk", "if (type == TYPE_DIRECTORY || type == TYPE_PIPE)", "if (type == TYPE_PIPE)"),
     ("cases", "edit/add.npk", "name: raw last_part(s, path),", "name: path,"),
@@ -140,6 +141,11 @@ FAULTS = [
     ("cases", "read/kind.npk", "if (raw same_text(name, NAME_TABLE_OLD)) { pass Role.Table; }", ""),
     ("cases", "read/names_gnu.npk", "if (zero < n) { x.name = raw name_part(s, field, 0i64, zero); }\n    else if (ends)", "if (ends)"),
     ("zones", "list/clock.npk", "is (folder.value.len > 0i64) : move(folder.value) : \"/usr/share/zoneinfo\"", "\"/usr/share/zoneinfo\""),
+    # WP-16
+    ("symbols", "contracts/formats.npk", "MODULE_IFUNC      = 18i64;", "MODULE_IFUNC      = 15i64;"),
+    ("symbols", "objects/coff.npk", "bool:for_ec = machine == 0A641hexi64 || machine == 0A64Ehexi64;", "bool:for_ec = false;"),
+    ("malformed", "objects/bitcode.npk", "if ((raw zero_from(b, at, at + x.len)) != at + x.len) { pass false; }", ""),
+    ("malformed", "objects/macho.npk", "if (name >= names_len) { pass false; }", ""),
 ]
 
 

@@ -4,7 +4,7 @@
 
 An archiver for static libraries, `ar` and `ranlib` in one program, written in [Nitpick](https://github.com/alternative-intelligence-cp/nitpick).
 
-> **Not ready for use.** npkar reads archives of every kind: it lists, prints and extracts them as GNU `ar` does. It can make a new one of ELF objects and other files, byte for byte that of GNU `ar`, and can't change one yet. [The plan](roadmap/plan/05-MASTER-PARALLEL-EXECUTION-PLAN.md#2-checkpoints) says how far it is, and [the list of pending cases](tests/cases/pending.txt) what's missing.
+> **Not ready for use.** npkar reads archives of every kind: it lists, prints and extracts them as GNU `ar` does. It can make a new one, byte for byte that of GNU `ar`, with an index of all kinds of objects, and can't change one yet. [The plan](roadmap/plan/05-MASTER-PARALLEL-EXECUTION-PLAN.md#2-checkpoints) says how far it is, and [the list of pending cases](tests/cases/pending.txt) what's missing.
 
 ## What it's going to be
 

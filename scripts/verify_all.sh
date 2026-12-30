@@ -28,6 +28,7 @@ gates=(
     "cases-llvm|python3 tests/cases/run.py --tool llvm|AT-03: what they say of llvm-ar is so"
     "cases-O0|env NPKAR=build/npkar-O0 python3 tests/cases/run.py --pending tests/cases/pending.txt|AT-10: the same with npkar built at -O0"
     "cases|python3 tests/cases/run.py --pending tests/cases/pending.txt|AT-10: npkar does what the cases say, but for those that are pending"
+    "symbols|python3 tests/symbols.py|AT-14: npkar finds in objects what GNU ar and llvm-ar have in their indexes"
     "malformed|python3 tests/malformed.py|AT-12: damaged input does no harm"
     "zones|python3 tests/zones.py|AT-13: tv shows the dates that GNU ar shows, in every time zone"
     "thin|python3 tests/thin/run.py|AT-07: the shortest way through, up to a program that runs"
