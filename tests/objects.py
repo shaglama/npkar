@@ -1,0 +1,94 @@
+"""Small objects with chosen symbols, made without a compiler, so that their bytes never change.
+
+A symbol is a name, or a tuple of its name and what's special about it (see each function).
+"""
+import struct
+
+LOCAL, GLOBAL, WEAK, UNIQUE = 0, 1, 2, 10
+UNDEF, ABS, COMMON, XINDEX = 0, 0xFFF1, 0xFFF2, 0xFFFF
+DEFAULT, INTERNAL, HIDDEN, PROTECTED = 0, 1, 2, 3
+EM_386, EM_PPC64, EM_X86_64, EM_AARCH64 = 3, 21, 62, 183
+
+
+def elf(*symbols, bits=64, order="<", machine=EM_X86_64, extra=b"", table=True):
+    """An ELF object. A symbol: (name, binding=GLOBAL, section=1, visibility=DEFAULT, type=0).
+    `extra` stands in .text, and without `table` there's no symbol table."""
+    rows = [(s,) if isinstance(s, str) else s for s in symbols]
+    rows = [(*r, *(GLOBAL, 1, DEFAULT, 0)[len(r) - 1:]) for r in rows]
+    rows.sort(key=lambda r: r[1] != LOCAL)
+    wide = bits == 64
+    strtab, entries = b"\0", [bytes(24 if wide else 16)]
+    for name, binding, section, visibility, kind in rows:
+        at, info = len(strtab), binding << 4 | kind
+        strtab += name.encode() + b"\0"
+        entries.append(struct.pack(order + "IBBHQQ", at, info, visibility, section, 0, 0) if wide else
+                       struct.pack(order + "IIIBBH", at, 0, 0, info, visibility, section))
+    symtab = b"".join(entries)
+    names = b"\0.text\0.symtab\0.strtab\0.shstrtab\0"
+    text = (b"\xc3" + extra).ljust(8, b"\0")
+    start = 64 if wide else 52
+    parts, places = b"", []
+    for part in (text, symtab, strtab, names):
+        parts += b"\0" * (-len(parts) % 8)
+        places.append((start + len(parts), len(part)))
+        parts += part
+    parts += b"\0" * (-len(parts) % 8)
+    first_global = 1 + sum(r[1] == LOCAL for r in rows)
+    entry = len(entries[0])
+    section = lambda name, kind, flags, place, link=0, info=0, align=1, size=0: struct.pack(
+        order + ("IIQQQQIIQQ" if wide else "IIIIIIIIII"), name, kind, flags, 0, *place, link, info, align, size)
+    sections = [section(0, 0, 0, (0, 0), align=0), section(1, 1, 6, places[0], align=8)]
+    if table:
+        sections += [section(7, 2, 0, places[1], 3, first_global, 8, entry), section(15, 3, 0, places[2])]
+    sections.append(section(23, 3, 0, places[3]))
+    ident = b"\x7fELF" + bytes([2 if wide else 1, 1 if order == "<" else 2, 1]) + bytes(9)
+    head = ident + struct.pack(order + ("HHIQQQIHHHHHH" if wide else "HHIIIIIHHHHHH"), 1, machine, 1, 0, 0, start + len(parts), 0,
+                               start, 0, 0, 64 if wide else 40, len(sections), len(sections) - 1)
+    return head + parts + b"".join(sections)
+
+
+def coff(*symbols, machine=0x8664):
+    """A Windows object. A symbol: (name, storage class=2, section=1, value=0). Class 2 is global, 3 is
+    static, 105 is weak; an undefined symbol has the section 0, and with a value it's a common one."""
+    rows = [(s,) if isinstance(s, str) else s for s in symbols]
+    rows = [(*r, *(2, 1, 0)[len(r) - 1:]) for r in rows]
+    strings, table = b"", b""
+    for name, storage, section, value in rows:
+        name = name.encode()
+        short = name.ljust(8, b"\0") if len(name) <= 8 else struct.pack("<II", 0, 4 + len(strings))
+        strings += b"" if len(name) <= 8 else name + b"\0"
+        table += short + struct.pack("<IhHBB", value, section, 0, storage, 0)
+    text = b"\xc3\0\0\0"
+    head = struct.pack("<HHIIIHH", machine, 1, 0, 20 + 40 + len(text), len(rows), 0, 0)
+    section = struct.pack("<8sIIIIIIHHI", b".text", 0, 0, len(text), 60, 0, 0, 0, 0, 0x60500020)
+    return head + section + text + table + struct.pack("<I", 4 + len(strings)) + strings
+
+
+def coff_import(name, library="some.dll", data=False, machine=0x8664, kind=1):
+    """The short form of a member of an import library: `name` of a DLL, as code or as data. `kind` says how the
+    DLL calls it: 1 as it stands, 2 without what's in front, 3 without what's behind the @ either."""
+    texts = name.encode() + b"\0" + library.encode() + b"\0"
+    return struct.pack("<HHHHIIHH", 0, 0xFFFF, 0, machine, 0, len(texts), 0, (1 if data else 0) | kind << 2) + texts
+
+
+def macho(*symbols, bits=64):
+    """An object of macOS. A symbol: (name, type=0x0f, section=1, value=0). 0x0f is external and in a
+    section, 0x01 external and undefined (with a value, common), 0x0e local, 0x1f private external."""
+    rows = [(s,) if isinstance(s, str) else s for s in symbols]
+    rows = [(*r, *(0x0F, 1, 0)[len(r) - 1:]) for r in rows]
+    wide = bits == 64
+    strings, table = b"\0", b""
+    for name, kind, section, value in rows:
+        table += struct.pack("<IBBHQ" if wide else "<IBBHI", len(strings), kind, section, 0, value)
+        strings += name.encode() + b"\0"
+    text = b"\xc3" + bytes(7)
+    segment, sect = (72, 80) if wide else (56, 68)
+    start = (32 if wide else 28) + segment + sect + 24
+    head = struct.pack("<IIIIIII", 0xFEEDFACF if wide else 0xFEEDFACE, 0x01000007 if wide else 7, 3, 1, 2, segment + sect + 24, 0)
+    head += bytes(4) if wide else b""
+    head += struct.pack("<II16s" + ("QQQQ" if wide else "IIII") + "IIII", 0x19 if wide else 1, segment + sect, b"",
+                        0, len(text), start, len(text), 7, 7, 1, 0)
+    head += struct.pack("<16s16s" + ("QQ" if wide else "II") + "IIIIIII" + ("I" if wide else ""), b"__text", b"__TEXT",
+                        0, len(text), start, 0, 0, 0, 0x80000000, 0, 0, *([0] if wide else []))
+    head += struct.pack("<IIIIII", 2, 24, start + len(text), len(rows), start + len(text) + len(table), len(strings))
+    return head + text + table + strings

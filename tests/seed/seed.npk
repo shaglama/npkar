@@ -1,0 +1,141 @@
+// The seed: the arithmetic of an archive's headers, before there is any npkar (plan doc 05 §6,
+// gates AT-01 and AT-02). It shows that the pinned compiler, LLVM and runtime work together.
+//
+// - a number in a field: how many digits it has, whether it fits, written and read again;
+// - the byte behind a member of odd length, and which names stand in a header;
+// - the four bytes of a number in the index, and when 32 bits aren't enough.
+//
+// It prints one line that says what was tried and exits 0. Each check that fails has an exit code
+// of its own, 81 to 83. WP-01 moves the functions to src/contracts/ar_spec.npk, and the seed uses
+// them from there.
+
+mod:seed;
+
+use "../../.nitpick/lib/nio.npk".*;
+
+error:E9;
+
+pub fixed int64:HEADER_LEN = 60i64;
+pub fixed int64:SIZE_WIDTH = 10i64;            // of the field for a member's size
+pub fixed int64:SIZE_MAX   = 9999999999i64;    // the largest number that fits there
+pub fixed int64:WIDE_FROM  = 4294967296i64;    // a member that begins here needs an index of 64 bits
+
+// How many decimal digits a number has.
+pub func:digits_of = int64(int64:n) pure never fails requires n >= 0i64 {
+    int64:left = n;
+    int64:count = 1i64;
+    while (left >= 10i64) decreases left {
+        left = left / 10i64;
+        count = count + 1i64;
+    }
+    pass count;
+};
+
+pub func:fits_field = bool(int64:n, int64:width) pure never fails {
+    pass n >= 0i64 && (raw digits_of(n)) <= width;
+};
+
+// The size of a member with the newline that may stand behind it.
+pub func:padded_len = int64(int64:n) pure never fails requires (n >= 0i64 && n <= SIZE_MAX) {
+    pass n + (n % 2i64);
+};
+
+// A name and the slash behind it have 16 bytes in the header.
+pub func:stands_in_header = bool(int64:name_len) pure never fails {
+    pass name_len >= 1i64 && name_len <= 15i64;
+};
+
+// Byte `i` of a number in the index, whose highest byte comes first.
+pub func:index_byte = uint8(int64:n, int64:i) pure never fails requires (n >= 0i64 && i >= 0i64 && i < 4i64) {
+    int64:shift = 8i64 * (3i64 - i);
+    pass ((n >> shift) & 255i64) =>! uint8;
+};
+
+pub func:needs_wide_index = bool(int64:last_member) pure never fails { pass last_member >= WIDE_FROM; };
+
+// Write `n` into a field of ten bytes, digits first and spaces behind, and read it again. -1 if it
+// can't be read.
+func:through_field = int64(int64:n) never fails requires (n >= 0i64 && n <= SIZE_MAX) {
+    uint8[10]:field = [32u8, 32u8, 32u8, 32u8, 32u8, 32u8, 32u8, 32u8, 32u8, 32u8];
+    int64:left = n;
+    int64:at = raw digits_of(n);
+    while (at > 0i64) decreases at {
+        at = at - 1i64;
+        field[at] = (48i64 + (left % 10i64)) =>! uint8;
+        left = left / 10i64;
+    }
+    int64:value = 0i64;
+    bool:over = false;
+    for (int64:i in 0i64...SIZE_WIDTH) {
+        uint8:c = field[i];
+        if (c == 32u8) { over = true; continue; }
+        if (over || c < 48u8 || c > 57u8) { pass 0i64 - 1i64; }
+        value = (value * 10i64) + ((c - 48u8) => int64);
+    }
+    pass value;
+};
+
+func:check_fields = bool() never fails {
+    int64[8]:tried = [0i64, 9i64, 10i64, 99i64, 100i64, 4294967295i64, 9999999998i64, SIZE_MAX];
+    int64[8]:digits = [1i64, 1i64, 2i64, 2i64, 3i64, 10i64, 10i64, 10i64];
+    for (int64:i in 0i64...8i64) {
+        if ((raw digits_of(tried[i])) != digits[i]) { pass false; }
+        if ((raw through_field(tried[i])) != tried[i]) { pass false; }
+    }
+    if (!(raw fits_field(SIZE_MAX, SIZE_WIDTH)) || (raw fits_field(SIZE_MAX + 1i64, SIZE_WIDTH))) { pass false; }
+    if (!(raw fits_field(999999i64, 6i64)) || (raw fits_field(1000000i64, 6i64))) { pass false; }
+    pass !(raw fits_field(0i64 - 1i64, SIZE_WIDTH));
+};
+
+func:check_places = bool() never fails {
+    if ((raw padded_len(0i64)) != 0i64 || (raw padded_len(1i64)) != 2i64 || (raw padded_len(2i64)) != 2i64) { pass false; }
+    if ((raw padded_len(SIZE_MAX)) != 10000000000i64) { pass false; }
+    if ((raw stands_in_header(0i64)) || !(raw stands_in_header(1i64))) { pass false; }
+    if (!(raw stands_in_header(15i64)) || (raw stands_in_header(16i64))) { pass false; }
+    // The first member of an archive without tables begins at 8, and the next one behind 5 bytes at 74.
+    pass 8i64 + HEADER_LEN + (raw padded_len(5i64)) == 74i64;
+};
+
+func:check_index = bool() never fails {
+    int64:n = 305419896i64; // 12 34 56 78, hexadecimal
+    if ((raw index_byte(n, 0i64)) != 012hexu8 || (raw index_byte(n, 1i64)) != 034hexu8) { pass false; }
+    if ((raw index_byte(n, 2i64)) != 056hexu8 || (raw index_byte(n, 3i64)) != 078hexu8) { pass false; }
+    if ((raw index_byte(4294967295i64, 0i64)) != 255u8) { pass false; }
+    pass !(raw needs_wide_index(4294967295i64)) && (raw needs_wide_index(WIDE_FROM));
+};
+
+// What NIKOS looks at.
+pub func:seed_checks_hold = bool() never fails {
+    pass (raw check_fields()) && (raw check_places()) && (raw check_index());
+};
+
+func:main = int32(cstring[]:_~argv) {
+    if (!(raw check_fields())) { exit 81i32; }
+    if (!(raw check_places())) { exit 82i32; }
+    if (!(raw check_index())) { exit 83i32; }
+    NioW:out = raw nio_stdout();
+    nio_line(@out, "npkar seed: 8 numbers through a field, 5 limits of fields, padding, names of 15 bytes, index bytes") ?! E9;
+    nio_end(@out) ?! E9;
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (E9)                { exit 84i32; },
+        (RequiresViolated)  { exit 85i32; },
+        (IntOverflow)       { exit 86i32; },
+        (OutOfBounds)       { exit 87i32; },
+        (DecreasesViolated) { exit 88i32; },
+        (ShiftRange)        { exit 89i32; },
+        (DivByZero)         { exit 90i32; },
+        (DivOverflow)       { exit 91i32; },
+        (HeapOom)           { exit 92i32; },
+        (HeapBadRequest)    { exit 93i32; },
+        (Unreachable)       { exit 94i32; },
+        (WildLeak)          { exit 95i32; },
+        (StackExhausted)    { exit 96i32; },
+        (MachineFault)      { exit 97i32; },
+        (*)                 { exit 99i32; }
+    }
+    exit 99i32;
+};

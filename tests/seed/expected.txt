@@ -1,0 +1,1 @@
+npkar seed: 8 numbers through a field, 5 limits of fields, padding, names of 15 bytes, index bytes

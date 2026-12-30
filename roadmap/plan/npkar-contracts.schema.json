@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nitpick.dev/schemas/npkar-contracts.schema.json",
+  "title": "npkar Contracts Schema v1",
+  "$defs": {
+    "Severity": { "type": "string", "enum": ["Note", "Warning", "Error", "Fatal"] },
+    "ArchiveKind": { "type": "string", "enum": ["Gnu", "GnuThin", "Bsd", "Darwin", "Coff"] },
+    "Count": { "type": "integer", "minimum": 0 },
+    "DiagnosticReportV1": {
+      "description": "What --json-diag writes: everything that was said during one command.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["archiverVersion", "exitCode", "diagnostics"],
+      "properties": {
+        "archiverVersion": { "type": "string", "minLength": 1 },
+        "archive": { "type": "string", "minLength": 1 },
+        "operation": { "type": "string", "enum": ["Replace", "Append", "Delete", "Move", "List", "Print", "Extract", "Index", "Script", "Check"] },
+        "exitCode": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "severity", "message"],
+            "properties": {
+              "code": { "type": "string", "pattern": "^NPKAR-(CLI|FILE|ARC|OBJ|SCR|GEN)-[0-9]{3}$" },
+              "severity": { "$ref": "#/$defs/Severity" },
+              "message": { "type": "string", "minLength": 1 },
+              "file": { "type": "string", "minLength": 1 },
+              "member": { "type": "string" },
+              "offset": { "$ref": "#/$defs/Count" },
+              "line": { "description": "Of a script or a file of words.", "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "ArchiveListingV1": {
+      "description": "What t --json and tests/ar_audit.py write about one archive.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["archive", "kind", "size", "members", "index"],
+      "properties": {
+        "archive": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/ArchiveKind" },
+        "size": { "$ref": "#/$defs/Count" },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "header", "size", "date", "owner", "group", "mode"],
+            "properties": {
+              "name": { "description": "Bytes that are no UTF-8 stand as \\udc80 to \\udcff.", "type": "string" },
+              "header": { "$ref": "#/$defs/Count" },
+              "contents": { "description": "Not in a thin archive.", "$ref": "#/$defs/Count" },
+              "path": { "description": "Of a member of a thin archive, from the current directory.", "type": "string" },
+              "inside": { "description": "Where its header is in the archive at path.", "type": "integer", "minimum": 8 },
+              "size": { "$ref": "#/$defs/Count" },
+              "date": { "type": "integer" },
+              "owner": { "$ref": "#/$defs/Count" },
+              "group": { "$ref": "#/$defs/Count" },
+              "mode": { "description": "In octal, as in the archive.", "type": "string", "pattern": "^[0-7]{1,8}$" }
+            }
+          }
+        },
+        "index": {
+          "description": "null if there's none.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["bits", "symbols"],
+              "properties": {
+                "bits": { "enum": [32, 64] },
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "member"],
+                    "properties": {
+                      "name": { "type": "string" },
+                      "member": { "description": "Its place in members, from 0.", "$ref": "#/$defs/Count" }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "WorkspaceConfigV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workspace_config"],
+      "properties": {
+        "workspace_config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project", "toolchain", "references", "defaults"],
+          "properties": {
+            "project": { "const": "npkar" },
+            "toolchain": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["llvm", "primary_triple", "z3", "nikos"],
+              "properties": {
+                "llvm": { "type": "string" },
+                "primary_triple": { "const": "x86_64-unknown-linux-gnu" },
+                "z3": { "type": "string" },
+                "nikos": { "type": "string" }
+              }
+            },
+            "references": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["gnu_ar", "llvm_ar"],
+              "properties": { "gnu_ar": { "type": "string" }, "llvm_ar": { "type": "string" } }
+            },
+            "defaults": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "deterministic", "index"],
+              "properties": {
+                "kind": { "$ref": "#/$defs/ArchiveKind" },
+                "deterministic": { "type": "boolean" },
+                "index": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "anyOf": [
+    { "$ref": "#/$defs/DiagnosticReportV1" },
+    { "$ref": "#/$defs/ArchiveListingV1" },
+    { "$ref": "#/$defs/WorkspaceConfigV1" }
+  ]
+}

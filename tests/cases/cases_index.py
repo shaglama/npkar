@@ -1,0 +1,279 @@
+"""The index of symbols, and what gets into it: doc 01 §3 and doc 03."""
+import model
+import objects
+from harness import LLVM_BIN, OLD, case, same, true
+from model import Member
+from objects import ABS, COMMON, HIDDEN, INTERNAL, LOCAL, PROTECTED, UNDEF, UNIQUE, WEAK
+
+
+def holds(t, members, *how):
+    """An archive of these members has the bytes of the model."""
+    for m in members:
+        t.file(m.name, m.data)
+    t.good("rc", *how, "x.a", *[m.name for m in members])
+    t.is_archive("x.a", model.gnu(members))
+
+
+@case()
+def index_of_two_objects(t):
+    """The index has each symbol with the place of its member, in the order of members and symbols."""
+    holds(t, [Member("o.o", objects.elf("foo", "bar"), ["foo", "bar"]), Member("p.o", objects.elf("a", "zz"), ["a", "zz"])])
+
+
+@case()
+def index_has_a_symbol_twice(t):
+    """Two members that define one name are both in the index, the first one first."""
+    holds(t, [Member("o.o", objects.elf("foo"), ["foo"]), Member("p.o", objects.elf("foo", "b"), ["foo", "b"])])
+
+
+@case()
+def index_of_every_kind_of_symbol(t):
+    """What's defined and not local is in the index: weak, unique, common and absolute symbols too, whatever
+    their visibility. What's undefined isn't."""
+    one = objects.elf("global", ("local", LOCAL), ("undefined", 1, UNDEF), ("common", 1, COMMON), ("weak", WEAK),
+                      ("weak_undefined", WEAK, UNDEF), ("absolute", 1, ABS), ("unique", UNIQUE), ("hidden", 1, 1, HIDDEN),
+                      ("internal", 1, 1, INTERNAL), ("protected", 1, 1, PROTECTED), ("thread", 1, 1, 0, 6), ("ifunc", 1, 1, 0, 10))
+    holds(t, [Member("o.o", one, ["global", "common", "weak", "absolute", "unique", "hidden", "internal", "protected", "thread", "ifunc"])])
+
+
+@case()
+def index_of_other_processors(t):
+    """Objects with 32 or 64 bits, of either byte order and of any processor, share one index."""
+    made = [("x86.o", dict(bits=32, machine=objects.EM_386)), ("arm.o", dict(machine=objects.EM_AARCH64)),
+            ("ppc.o", dict(order=">", machine=objects.EM_PPC64)), ("old.o", dict(order=">", bits=32, machine=20))]
+    holds(t, [Member(name, objects.elf("in_" + name[:3], **how), ["in_" + name[:3]]) for name, how in made])
+
+
+@case(differs={"llvm": "pads an index without symbols to 8 bytes"})
+def index_without_symbols(t):
+    """If there's an object but no symbol, the index says 0 and nothing else."""
+    holds(t, [Member("o.o", objects.elf(("local", LOCAL)), []), Member("a.txt", b"x")])
+
+
+@case(differs={"llvm": "pads an index without symbols to 8 bytes"})
+def index_of_a_stripped_object(t):
+    """An object without a table of symbols is an object still."""
+    holds(t, [Member("o.o", objects.elf(table=False), [])])
+
+
+@case()
+def no_index_without_objects(t):
+    """If no member is an object, s makes no index."""
+    t.file("a.txt", "x")
+    t.good("rcs", "x.a", "a.txt")
+    t.is_archive("x.a", model.gnu([Member("a.txt", b"x")]))
+
+
+@case()
+def index_left_out_with_S(t):
+    """S leaves the index out, s adds it later, and the archive is the same as with it from the start."""
+    member = Member("o.o", objects.elf("foo"), ["foo"])
+    t.file("o.o", member.data)
+    t.good("rcS", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([member], index=False))
+    t.good("s", "x.a")
+    t.is_archive("x.a", model.gnu([member]))
+
+
+@case()
+def index_is_dropped_with_S(t):
+    """S takes away an index that was there."""
+    members = [Member("o.o", objects.elf("foo"), ["foo"]), Member("p.o", objects.elf("bar"), ["bar"])]
+    for m in members:
+        t.file(m.name, m.data)
+    t.good("rc", "x.a", "o.o")
+    t.good("rS", "x.a", "p.o")
+    t.is_archive("x.a", model.gnu(members, index=False))
+
+
+@case()
+def index_follows_every_change(t):
+    """Replacing, moving and deleting members make the index anew, without s."""
+    one, two, new = (Member(n, objects.elf(s), [s]) for n, s in (("o.o", "foo"), ("p.o", "bar"), ("o.o", "newer_name")))
+    for m in (one, two):
+        t.file(m.name, m.data)
+    t.good("rc", "x.a", "o.o", "p.o")
+    t.good("m", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([two, one]))
+    t.file("o.o", new.data)
+    t.good("r", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([two, new]))
+    t.good("d", "x.a", "p.o")
+    t.is_archive("x.a", model.gnu([new]))
+    t.good("d", "x.a", "o.o")
+    t.is_archive("x.a", b"!<arch>\n")
+
+
+@case()
+def ranlib_adds_an_index(t):
+    """ranlib does what s does, without a word."""
+    member = Member("o.o", objects.elf("foo"), ["foo"])
+    t.file("o.o", member.data)
+    t.good("rcS", "x.a", "o.o")
+    ran = t.ranlib("x.a")
+    same((ran.code, ran.out, ran.err), (0, b"", b""), "how ranlib ends")
+    t.is_archive("x.a", model.gnu([member]))
+
+
+@case()
+def ranlib_twice_changes_nothing(t):
+    """An archive whose index is right has the same bytes afterwards."""
+    member = Member("o.o", objects.elf("foo"), ["foo"])
+    t.file("o.o", member.data)
+    t.good("rc", "x.a", "o.o")
+    t.ranlib("x.a")
+    t.ranlib("-D", "x.a")
+    t.is_archive("x.a", model.gnu([member]))
+
+
+@case()
+def ranlib_takes_several_archives(t):
+    """Each archive that's named gets its index."""
+    member = Member("o.o", objects.elf("foo"), ["foo"])
+    t.file("o.o", member.data)
+    for name in ("x.a", "y.a"):
+        t.good("rcS", name, "o.o")
+    same(t.ranlib("x.a", "y.a").code, 0, "the exit code")
+    for name in ("x.a", "y.a"):
+        t.is_archive(name, model.gnu([member]))
+
+
+@case()
+def ranlib_refuses_what_is_no_archive(t):
+    """A missing file, an object, and no name at all are errors."""
+    t.file("o.o", objects.elf("foo"))
+    t.refused("missing.a", ranlib=True, about="missing.a")
+    t.refused("o.o", ranlib=True, about="o.o")
+    t.refused(ranlib=True)
+
+
+@case(differs={"gnu": "has no such variable"})
+def index_with_64_bits(t):
+    """When a member stands beyond what 32 bits can say, the index is /SYM64/ with 64 bits. SYM64_THRESHOLD
+    lowers that limit, for tests."""
+    members = [Member("o.o", objects.elf("foo", "bar"), ["foo", "bar"]), Member("p.o", objects.elf("b"), ["b"])]
+    for m in members:
+        t.file(m.name, m.data)
+    t.good("rc", "x.a", "o.o", "p.o", SYM64_THRESHOLD=1)
+    t.is_archive("x.a", model.gnu(members, wide=True))
+
+
+@case(differs={"llvm": "goes on with 64 bits"})
+def index_with_64_bits_isnt_kept(t):
+    """An archive with such an index is read, and gets the usual one when it's changed, if that's enough."""
+    one, two = Member("o.o", objects.elf("foo", "bar"), ["foo", "bar"]), Member("p.o", objects.elf("b"), ["b"])
+    t.file("x.a", model.gnu([one], wide=True))
+    t.file("p.o", two.data)
+    t.names("x.a", "o.o")
+    t.good("r", "x.a", "p.o")
+    t.is_archive("x.a", model.gnu([one, two]))
+
+
+@case(differs={"llvm": "makes an archive of the kind of Windows"})
+def index_of_windows_objects(t):
+    """In the usual kind of archive, Windows objects have their external and common symbols in the index."""
+    one = objects.coff("short", "a_name_with_more_than_8", ("static", 3), ("undefined", 2, 0), ("common", 2, 0, 16), ("weak", 105, 0))
+    holds(t, [Member("w.obj", one, ["short", "a_name_with_more_than_8", "common"]), Member("v.obj", objects.coff("b", machine=0x14C), ["b"])])
+
+
+@case(differs={"gnu": "has the names of sections in the index too", "llvm": "makes an archive of the kind of Windows"})
+def index_of_an_import_library(t):
+    """A short import object has the name with __imp_ in front in the index, and for code the name itself too."""
+    holds(t, [Member("f.obj", objects.coff_import("func"), ["__imp_func", "func"]),
+              Member("s.obj", objects.coff_import("_func@4", kind=3), ["__imp__func@4", "_func@4"]),
+              Member("d.obj", objects.coff_import("data", data=True), ["__imp_data"])])
+
+
+@case(differs={"gnu": "takes it for an object without symbols, and its plugin complains on standard output", "llvm": "refuses it"})
+def broken_object_is_just_a_file(t):
+    """What begins like an object but isn't one goes into the archive like any file."""
+    holds(t, [Member("cut.o", objects.elf("foo")[:40]), Member("a.txt", b"x")])
+
+
+@case(differs={"llvm": "has only the name that GCC marks such objects with"})
+def index_of_gccs_own_code(t):
+    """An object that GCC wrote for its link-time optimization has the symbols of the code in it in the index."""
+    t.compiled("gcc", "o.o", "-flto", "-O1")
+    t.good("rc", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([Member("o.o", t.bytes("o.o"), ["fun", "var"])]))
+
+
+@case()
+def index_of_llvms_own_code(t):
+    """The same for LLVM's bitcode."""
+    t.compiled(str(LLVM_BIN / "clang"), "o.o", "-flto", "-O1")
+    t.good("rc", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([Member("o.o", t.bytes("o.o"), ["fun", "var"])]))
+
+
+@case(differs={"llvm": "takes the symbols that the machine code has"})
+def index_of_gccs_code_beside_machine_code(t):
+    """If an object has both, the symbols of GCC's own code count, in their order."""
+    source = "int second; int first(void) { return second; }\nint third = 3;\n"
+    t.file("source.c", source)
+    t.command(["gcc", "-c", "-flto", "-ffat-lto-objects", "-O0", "source.c", "-o", "o.o"])
+    t.good("rc", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([Member("o.o", t.bytes("o.o"), ["first", "second", "third"])]))
+
+
+@case()
+def index_of_assembly_in_llvms_code(t):
+    """LLVM's code may hold assembly, whose symbols count too. They come last."""
+    t.file("source.c", 'asm(".globl from_asm\\nfrom_asm: ret\\n"); int var; int fun(void) { return var; }\n')
+    t.command([str(LLVM_BIN / "clang"), "-c", "-flto", "source.c", "-o", "o.o"])
+    t.good("rc", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([Member("o.o", t.bytes("o.o"), ["fun", "var", "from_asm"])]))
+
+
+@case(differs={"gnu": "can't read objects for ARM", "llvm": "makes an archive of the kind of Windows"})
+def index_of_windows_objects_for_arm(t):
+    """Windows objects count whatever their processor."""
+    holds(t, [Member("w.obj", objects.coff("foo", machine=0xAA64), ["foo"])])
+
+
+@case(differs={"llvm": "makes an archive of the kind of Windows"})
+def index_of_weak_windows_symbols(t):
+    """A weak external of Windows is in the index if it has a section."""
+    holds(t, [Member("w.obj", objects.coff("a", ("weak_here", 105, 1), ("weak_elsewhere", 105, 0)), ["a", "weak_here"])])
+
+
+@case(differs={"gnu": "takes it for an object, and makes an empty index"})
+def text_that_a_loader_reads_is_a_file(t):
+    """S-records and Intel hex are text, and have no symbols."""
+    t.file("a.srec", "S0030000FC\nS1050000C30037\nS9030000FC\n")
+    t.file("a.hex", ":01000000C33C\n:00000001FF\n")
+    t.good("rc", "x.a", "a.srec", "a.hex")
+    t.is_archive("x.a", model.gnu([Member(n, t.bytes(n)) for n in ("a.srec", "a.hex")]))
+
+
+@case()
+def ranlib_stops_at_an_error(t):
+    """If one of several archives is none, those behind it aren't done."""
+    member = Member("o.o", objects.elf("foo"), ["foo"])
+    for name in ("x.a", "y.a"):
+        t.file(name, model.gnu([member], index=False))
+    t.files("b")
+    t.refused("x.a", "b", "y.a", ranlib=True, about="b")
+    t.is_archive("x.a", model.gnu([member]))
+    t.is_archive("y.a", model.gnu([member], index=False))
+
+
+@case(differs={"gnu": "says so, makes the index and succeeds"})
+def ranlib_with_an_unknown_option(t):
+    """An option that ranlib doesn't know is an error."""
+    t.file("x.a", model.gnu([Member("o.o", objects.elf("foo"), ["foo"])], index=False))
+    before = t.bytes("x.a")
+    t.refused("-c", "x.a", ranlib=True)
+    t.is_archive("x.a", before)
+
+
+@case(differs={"llvm": "has no -t"})
+def ranlib_gives_the_date_of_now(t):
+    """-t sets the date of the file and leaves what's in it alone. Without an index it's an error."""
+    one = Member("o.o", objects.elf("foo"), ["foo"])
+    t.file("x.a", model.gnu([one]))
+    same(t.ranlib("-t", "x.a").code, 0, "the exit code")
+    t.is_archive("x.a", model.gnu([one]))
+    true(t.stat("x.a").st_mtime > OLD + 1000, "the date should be now")
+    t.file("y.a", model.gnu([one], index=False))
+    t.refused("-t", "y.a", ranlib=True)

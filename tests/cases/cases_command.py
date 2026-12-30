@@ -1,0 +1,134 @@
+"""The command line. Doc 02 §1 and §2."""
+import model
+from harness import case, same, true
+from model import Member
+
+
+@case()
+def letters_with_or_without_a_dash(t):
+    """The first word may begin with a dash, the letters stand in any order, and options may be words of their own."""
+    t.files("a")
+    want = model.gnu([Member("a", b"a\n")])
+    for i, words in enumerate((["rc"], ["-rc"], ["cr"], ["crs"], ["-r", "-c"], ["r", "-c"])):
+        t.good(*words, f"x{i}.a", "a")
+        t.is_archive(f"x{i}.a", want)
+
+
+@case()
+def options_before_the_operation(t):
+    """Options may come first, and then the letters need no dash. gcc-ar calls ar so."""
+    t.files("a")
+    t.good("--thin", "rc", "x.a", "a")
+    t.is_archive("x.a", model.gnu([Member("a", b"a\n")], thin=True))
+
+
+@case()
+def letters_that_builds_use(t):
+    """What libtool, CMake, Meson, Cargo and the kernel's build pass is taken."""
+    t.files("a")
+    for i, letters in enumerate(("cru", "cr", "qc", "csrD", "csrDT", "cDPrST", "rcs", "qcsD", "rcsDP")):
+        ran = t.ar(letters, f"x{i}.a", "a")
+        same((ran.code, ran.out), (0, b""), f"how {letters} ends")
+        t.names(f"x{i}.a", "a")
+
+
+@case()
+def options_behind_the_archive(t):
+    """Long options may stand anywhere."""
+    t.files("a")
+    t.good("rc", "x.a", "--thin", "a")
+    t.is_archive("x.a", model.gnu([Member("a", b"a\n")], thin=True))
+
+
+@case()
+def wrong_command_lines(t):
+    """No operation, two of them, an unknown letter or option, and a missing archive are errors."""
+    t.files("a")
+    for words in ([], ["r"], ["rd", "x.a", "a"], ["z", "x.a"], ["rz", "x.a", "a"], ["c", "x.a", "a"], ["--nonsense", "x.a"]):
+        ran = t.ar(*words)
+        true(ran.code > 0 and ran.err, f"this should fail with a message:\n{ran}")
+    true(not t.there("x.a"), "there should be no archive")
+
+
+@case()
+def modifiers_that_dont_fit(t):
+    """N goes with d and x, and u with r."""
+    t.files("a")
+    t.good("rc", "x.a", "a")
+    for words in (["tN", "1", "x.a", "a"], ["pN", "1", "x.a", "a"], ["qu", "x.a", "a"], ["du", "x.a", "a"]):
+        t.refused(*words)
+
+
+@case()
+def words_from_a_file(t):
+    """@FILE stands for the words in the file, which quotes and backslashes may hold together."""
+    t.files("ab")
+    t.file("with space", "x")
+    t.file("words", "rc x.a a\n 'with space'\t\"b\"\n")
+    t.good("@words")
+    t.names("x.a", "a", "with space", "b")
+    t.file("more", "a with\\ space")
+    t.good("rc", "y.a", "@more", "b")
+    t.names("y.a", "a", "with space", "b")
+
+
+@case()
+def file_of_words_that_names_another(t):
+    """A file of words may name another one."""
+    t.files("ab")
+    t.file("one", "a @two")
+    t.file("two", "b")
+    t.good("rc", "x.a", "@one")
+    t.names("x.a", "a", "b")
+
+
+@case()
+def file_of_words_that_isnt_there(t):
+    """If there's no such file, the word stands for itself."""
+    t.file("@a", "x")
+    t.good("rc", "x.a", "@a")
+    t.names("x.a", "@a")
+
+
+@case()
+def many_words_from_a_file(t):
+    """2,000 words are no trouble."""
+    names = [f"f{i:04}" for i in range(2000)]
+    data = model.gnu([Member(n, b"") for n in names[:-1]])
+    t.file("x.a", data)
+    t.file(names[-1])
+    t.file("words", "\n".join(names))
+    t.good("q", "x.a", names[-1])
+    same(t.good("t", "x.a", "@words").out.decode().split(), names, "the members")
+
+
+@case()
+def last_of_D_and_U_counts(t):
+    """If both are there, the last one counts."""
+    t.files("a")
+    t.good("rcUD", "x.a", "a")
+    t.is_archive("x.a", model.gnu([Member("a", b"a\n")]))
+    t.good("rcDU", "y.a", "a")
+    true(t.bytes("y.a") != t.bytes("x.a"), "the second archive should have the file's own data")
+
+
+@case()
+def version_and_help(t):
+    """--version, V and --help print to standard output and succeed."""
+    for words in (["--version"], ["V"], ["--help"], ["-h"]):
+        ran = t.ar(*words)
+        same((ran.code, ran.err, bool(ran.out)), (0, b"", True), f"how {words[0]} ends")
+
+
+@case(differs={"gnu": "waits for a script, for ever"})
+def dash_alone(t):
+    """A dash without letters is an error, like no operation."""
+    t.refused("-", "x.a")
+
+
+@case()
+def standard_output_that_is_full(t):
+    """If what's printed can't be written, that's an error."""
+    t.file("x.a", model.gnu([Member("a", b"x" * 100000)]))
+    ran = t.command(["sh", "-c", 'exec "$@" > /dev/full', "sh", *t.archiver, "p", "x.a"])
+    true(ran.code > 0, f"this should fail:\n{ran}")

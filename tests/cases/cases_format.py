@@ -1,0 +1,154 @@
+"""The bytes of ordinary archives: doc 01 §1 to §4."""
+import os
+import time
+
+import model
+import objects
+from harness import OLD, case, same, true
+from model import Member
+
+
+@case()
+def empty_archive(t):
+    """An archive without members is its first eight bytes."""
+    t.good("rc", "x.a")
+    t.is_archive("x.a", b"!<arch>\n")
+
+
+@case()
+def headers_say_nothing_of_the_machine(t):
+    """By default a member has no date, no owner and the mode 644, whatever its file had."""
+    t.file("a.txt", "hello\n", mode=0o755)
+    t.good("rc", "x.a", "a.txt")
+    t.is_archive("x.a", model.gnu([Member("a.txt", b"hello\n")]))
+
+
+@case(differs={"llvm": "leaves the type out of the mode"})
+def headers_with_the_files_own_data(t):
+    """With U there are the date, the owner and the whole mode of the file, its type included."""
+    t.file("a.txt", "hello\n", mode=0o750)
+    t.good("rcU", "x.a", "a.txt")
+    t.is_archive("x.a", model.gnu([Member("a.txt", b"hello\n", date=OLD, uid=os.getuid(), gid=os.getgid(), mode=0o100750)]))
+
+
+@case()
+def odd_member_is_padded(t):
+    """Behind a member of odd length stands a newline, also at the end, and its size doesn't count it."""
+    t.file("a", "1")
+    t.file("b", "333")
+    t.good("rc", "x.a", "a", "b")
+    t.is_archive("x.a", model.gnu([Member("a", b"1"), Member("b", b"333")]))
+    true(t.bytes("x.a").endswith(b"333\n"), "the archive should end in a newline")
+
+
+@case()
+def names_up_to_15_bytes_stand_in_the_header(t):
+    """A name of 15 bytes and its slash fill the field; one of 16 goes to the table of long names."""
+    members = [Member("n" * k, b"x") for k in (14, 15, 16, 17, 100)]
+    for m in members:
+        t.file(m.name, m.data)
+    t.good("rc", "x.a", *[m.name for m in members])
+    t.is_archive("x.a", model.gnu(members))
+    t.names("x.a", *[m.name for m in members])
+
+
+@case(differs={"llvm": "stores each long name once"})
+def each_long_name_has_a_row_of_its_own(t):
+    """A long name that's there twice stands in the table twice."""
+    one, two = "a_name_with_some_length.o", "another_name_with_length.o"
+    for name in (one, two):
+        t.file(name, name[0])
+    order = [one, one, two, one]
+    t.good("qc", "x.a", *order)
+    t.is_archive("x.a", model.gnu([Member(name, name[0].encode()) for name in order]))
+
+
+@case()
+def names_may_have_any_bytes(t):
+    """Spaces, also at the end, a newline, and bytes that are no ASCII are part of a name."""
+    members = [Member(name, b"x") for name in ("with space", "end ", "ü.txt", "two\nlines", "\udcff\udcfe")]
+    for m in members:
+        t.file(m.name, m.data)
+    t.good("rc", "x.a", *[m.name for m in members])
+    t.is_archive("x.a", model.gnu(members))
+
+
+@case()
+def only_the_last_part_of_a_path_is_stored(t):
+    """A member is called like its file without the directories."""
+    t.file("some/where/a.txt", "x")
+    t.good("rc", "x.a", "some/where/a.txt")
+    t.is_archive("x.a", model.gnu([Member("a.txt", b"x")]))
+
+
+@case(differs={"llvm": "stores the last part only"})
+def full_paths_with_P(t):
+    """With P the path is stored as it was given."""
+    t.file("dir/a.txt", "x")
+    t.file("dir/deeper/and/longer.txt", "y")
+    t.good("rcP", "x.a", "dir/a.txt", "dir/deeper/and/longer.txt")
+    t.is_archive("x.a", model.gnu([Member("dir/a.txt", b"x"), Member("dir/deeper/and/longer.txt", b"y")]))
+
+
+@case(differs={"gnu": "cuts a path that stands in the header at its first slash", "llvm": "stores the last part only"})
+def full_paths_are_read_again(t):
+    """A path that P has stored is read as a whole, wherever it stands."""
+    for name in ("dir/a.txt", "dir/deeper/and/longer.txt", "./b"):
+        t.file(name, "x")
+    t.good("rcP", "x.a", "dir/a.txt", "dir/deeper/and/longer.txt", "./b")
+    t.names("x.a", "dir/a.txt", "dir/deeper/and/longer.txt", "./b")
+
+
+@case(differs={"llvm": "has no f"})
+def names_cut_to_15_bytes_with_f(t):
+    """With f a longer name is cut to 15 bytes, and there's no table."""
+    t.file("a_very_long_name.o", "x")
+    t.good("rcf", "x.a", "a_very_long_name.o")
+    t.is_archive("x.a", model.gnu([Member("a_very_long_nam", b"x")]))
+
+
+@case()
+def order_of_the_special_members(t):
+    """First the index, then the long names, then the members."""
+    one = objects.elf("foo")
+    t.file("an_object_with_a_long_name.o", one)
+    t.file("a.txt", "x")
+    t.good("rc", "x.a", "a.txt", "an_object_with_a_long_name.o")
+    t.is_archive("x.a", model.gnu([Member("a.txt", b"x"), Member("an_object_with_a_long_name.o", one, ["foo"])]))
+
+
+@case(differs={"llvm": "gives the index the date 0 with U too"})
+def index_has_the_time_with_U(t):
+    """With U the index has the time of now, but neither owner nor mode."""
+    one = objects.elf("foo")
+    t.file("o.o", one)
+    before = int(time.time())
+    t.good("rcU", "x.a", "o.o")
+    after = int(time.time())
+    date = int(t.bytes("x.a")[24:36])
+    true(before <= date <= after, f"the index is dated {date}, and it was made from {before} to {after}")
+    member = Member("o.o", one, ["foo"], OLD, os.getuid(), os.getgid(), 0o100644)
+    t.is_archive("x.a", model.gnu([member], date=date))
+
+
+@case()
+def same_inputs_same_bytes(t):
+    """Dates, owners and modes of the files, the directory and the time don't show."""
+    for folder, mode, date in (("one", 0o600, OLD), ("two/deeper", 0o755, OLD + 12345)):
+        t.file(f"{folder}/o.o", objects.elf("foo"), mode=mode, date=date)
+        t.good("rcs", "x.a", "o.o", folder=folder)
+    same(t.bytes("one/x.a"), t.bytes("two/deeper/x.a"), "the second archive")
+
+
+@case()
+def worked_example(t):
+    """The example of the plan, doc 01 §2, with its places."""
+    t.file("a.txt", "x")
+    t.file("an_object_with_a_long_name.o", objects.elf("foo"))
+    t.good("rc", "x.a", "a.txt", "an_object_with_a_long_name.o")
+    got = t.bytes("x.a")
+    for at, want in ((0, b"!<arch>\n"), (8, b"/ "), (56, b"12 "), (68, b"\0\0\0\1\0\0\0\xe8foo\0"), (80, b"// "), (128, b"30 "),
+                     (140, b"an_object_with_a_long_name.o/\n"), (170, b"a.txt/ "), (218, b"1 "), (230, b"x\n"), (232, b"/0 "),
+                     (280, b"488 "), (292, b"\x7fELF")):
+        same(got[at:at + len(want)], want, f"what stands at {at}")
+    same(len(got), 780, "the length")
