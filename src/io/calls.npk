@@ -397,9 +397,14 @@ pub func:process_number = int64() never fails { pass (raw answer(sys(raw SYS_GET
 pub func:own_user = int64() never fails { pass (raw answer(sys(NR_GETEUID))).value; };
 pub func:own_group = int64() never fails { pass (raw answer(sys(NR_GETEGID))).value; };
 
-// The seconds since 1970 began.
-pub func:seconds_now = int64() never fails {
+func:seconds_of = int64(int64:clock) never fails {
     int64[2]:now = [0i64, 0i64];
-    Answer:a = raw answer(sys(NR_CLOCK_GETTIME, 0i64, @now));
+    Answer:a = raw answer(sys(NR_CLOCK_GETTIME, clock, @now));
     pass is (a.fault == 0i64) : now[0i64] : 0i64;
 };
+
+// The seconds since 1970 began.
+pub func:seconds_now = int64() never fails { pass raw seconds_of(0i64); };
+
+// The seconds of a clock that nobody sets, to measure how long something takes.
+pub func:seconds_running = int64() never fails { pass raw seconds_of(1i64); };

@@ -293,11 +293,11 @@ def options_with_POSIXLY_CORRECT(t):
 
 @case(differs={"llvm": "takes no such letters with s"})
 def letters_without_a_meaning_for_s(t):
-    """u and N mean nothing with s, and there's no NUMBER then."""
+    """u and N mean nothing with s and with ts, and there's no NUMBER then."""
     t.files("a")
     t.good("rc", "x.a", "a")
-    t.good("su", "x.a")
-    t.good("sN", "x.a")
+    for letters in ("su", "sN", "tsu", "tNs"):
+        t.good(letters, "x.a")
 
 
 @case(differs={"gnu": "waits for a script, for ever"})
@@ -360,7 +360,9 @@ def letters_with_a_dash_among_them(t):
     t.names("x.a", "a")
     t.says("O-t", "x.a", out="a 0x44\n")
     t.says("--", "c", "-t", "x.a", out="a\n")
-    for words in (("c", "lib-foo.a", "a"), ("v", "lib-foo.a"), ("cv", "lib-foo.a", "a"), ("c-c",), ("c-c", "x.a", "a")):
+    t.file("words", "c" + "-" * 30_000)
+    t.refused("@words", code="CLI-001")
+    for words in (("c", "lib-foo.a", "a"), ("v", "lib-foo.a"), ("cv", "lib-foo.a", "a"), ("c-c",), ("c-c", "x.a", "a"), ("--version", "x.a"), ("-h", "x.a")):
         t.refused(*words)
     true(not t.there("lib-foo.a"), "there should be no archive")
 

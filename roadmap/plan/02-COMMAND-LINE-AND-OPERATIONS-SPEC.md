@@ -57,7 +57,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `--json` | the list as JSON (§4.3) | `t` alone; with others, or with `s`, it's an error (`case:json_goes_with_t`) |
 | `--check` | look for faults in archives (§8.3) | an operation of its own, and modifiers that change something are an error with it (`case:check_goes_with_nothing_else`) |
 
-`N` with another operation than `d` and `x`, and `u` with another than `r`, are errors (`case:modifiers_that_dont_fit`). With `s` they mean nothing (`case:letters_without_a_meaning_for_s`). **`mc` is `r`** (`case:moving_with_c_is_replacing`). Other modifiers that don't fit have no effect, as with GNU `ar`.
+`N` with another operation than `d` and `x`, and `u` with another than `r`, are errors (`case:modifiers_that_dont_fit`). With `s` and `ts` they mean nothing (`case:letters_without_a_meaning_for_s`). **`mc` is `r`** (`case:moving_with_c_is_replacing`). Other modifiers that don't fit have no effect, as with GNU `ar`.
 
 The help has `[D]`, `[T]` and `@<` in it: Meson finds out by these what an archiver can do (`case:help_that_builds_read`). If the variable `POSIXLY_CORRECT` is there, the first word that's no option ends the options (`case:options_with_POSIXLY_CORRECT`).
 
@@ -257,7 +257,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:changing_an_archive_for_arm64ec` | A | drops the third index of Windows too, and no linker finds the names of ARM64EC any more | makes it anew |
 | `case:name_of_15_bytes_with_a_space` | A | ends such a name at the space when it's read again, and damages the header with the next change | reads all of it |
 | `case:names_that_look_like_something_else` | A | stores `__.SYMDEF`, `#1/5` and the like in the header, and can't read the archive any more, or loses the name and a part of the contents | stores them in the table of long names |
-| `case:path_with_a_newline_behind_a_slash` | A | stores a path that has a newline behind a slash, and ends it there when it reads it again | cuts it to its last part, with a warning |
+| `case:path_with_a_newline_behind_a_slash` | A | stores a path that has a newline behind a slash, and ends it there when it reads it again | cuts it to its last part, with a warning. In a thin archive it's an error |
 | `case:pipe_on_standard_input_is_no_member` | A | stores `/dev/stdin` as an empty member if it's a pipe | error |
 | `case:T_with_ts_changes_no_ordinary_archive` | A | the same with `ts` | error |
 | `case:T_changes_no_ordinary_archive` | A | makes a thin archive of it with `d`, `m` or `s`, and throws the contents of all members away | error |
@@ -309,6 +309,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:thin_member_is_printed_as_it_is_now` | C | prints as many bytes as it had when it was added, and refuses a file that has fewer now | prints the file |
 | `case:thin_member_in_an_archive_that_has_changed` | C | the same | lists it, and calls the member `ARCHIVE:PLACE` |
 | `case:index_of_joined_objects_with_llvms_code` | C | has the names of one part of what `ld -r` has joined, or none, and no linker finds the others | has all |
+| `case:index_of_objects_joined_by_lld` | C | has only the names in GCC's code of what `ld.lld -r` has joined | has all |
 | `case:index_of_an_import_library` | C | has names of sections in the index | has the names that a program can use |
 | `case:windows_name_with_a_newline_behind_a_slash` | C | ends such a name at the slash | reads all of it |
 | `case:text_that_a_loader_reads_is_a_file` | C | makes an index for S-records and Intel hex, which no linker asks | takes them for files |

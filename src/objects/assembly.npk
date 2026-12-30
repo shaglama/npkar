@@ -128,6 +128,8 @@ func:make_plain = NIL(uint8[]:b, int64:from, int64:until, Dialect:d) never fails
     int64:i = from;
     int64:start = from;
     int64:word = from;   // where the word at hand begins
+    bool:asked = false;  // whether this statement is a .symver, and the answer
+    bool:has_version = false;
     bool:is_new = true;  // nothing in this statement so far. There `#` begins a comment for all
     while (i < until) unbounded { // each round takes a character at least
         uint8:c = b[i];
@@ -142,7 +144,11 @@ func:make_plain = NIL(uint8[]:b, int64:from, int64:until, Dialect:d) never fails
         if (!in_word) { word = i; }
         bool:in_name = in_word && !(b[word] >= 48u8 && b[word] <= 57u8); // and not in a number
         bool:is_comment = c == d.comment && c != 0u8;
-        if (is_comment && c == 64u8 && in_word) { is_comment = !(raw is_directive(raw first_word(b, start, i), ".symver")); } // `name@V1`
+        if (is_comment && c == 64u8 && in_word) { // `name@V1`
+            if (!asked) { has_version = raw is_directive(raw first_word(b, start, i), ".symver"); }
+            asked = true;
+            is_comment = !has_version;
+        }
         if (is_comment || (c == 35u8 && is_new) || (c == 47u8 && next == 47u8)) {
             while (i < until && b[i] != 10u8 && b[i] != 13u8) decreases until - i { b[i] = 32u8; i = i + 1i64; }
             continue;
@@ -152,6 +158,7 @@ func:make_plain = NIL(uint8[]:b, int64:from, int64:until, Dialect:d) never fails
             b[i] = 10u8;
             if (two) { i = i + 1i64; b[i] = 10u8; }
             is_new = true;
+            asked = false;
             i = i + 1i64;
             start = i;
             continue;

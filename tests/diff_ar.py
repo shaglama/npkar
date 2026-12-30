@@ -216,14 +216,14 @@ def goes_wrong(words, archive):
     """Whether GNU ar does something that doc 02 §9 lists. It loses the new file, or puts it elsewhere, when it replaces a member that's PLACE itself, or
     stands right behind it with a, or if one of the same name has just been replaced by a file without a path. It stores an archive in
     itself that isn't there yet. It throws the contents of an ordinary archive away if d, m or s come with T. And it reads a path in a header up to
-    its first slash, where only P and f together can put it here."""
+    its first slash. P and f together put one there, or P in an archive that isn't thin, though the command before had T, because it has no members."""
     letters = words[1].lstrip("-")
     if words[0] == "ar" and "T" in letters and set("dms") & set(letters) and not set("rqtpx") & set(letters) and archive.exists() and archive.read_bytes()[:8] == b"!<arch>\n" and archive.stat().st_size > 8:
         return True
     if "x.a" in words[words.index("x.a") + 1:] and not archive.exists():
         return True
     called = lambda: subprocess.run([NPKAR, "t", archive.name], cwd=archive.parent, capture_output=True, text=True).stdout.splitlines()
-    if {"P", "f"} <= set(letters) and any("/" in name for name in called()):
+    if archive.exists() and archive.read_bytes()[:8] == b"!<arch>\n" and any("/" in name and len(os.fsencode(name)) < 16 for name in called()):
         return True
     if words[0] != "ar" or "r" not in letters and not ("q" in letters and set("sS") & set(letters)) and not ("m" in letters and "c" in letters):
         return False

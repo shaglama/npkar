@@ -195,9 +195,12 @@ func:read_words = NIL(Session->:s, Parser->:p) never fails {
 // letters too, as in `ar c r x.a a.o`.
 func:find_operation = NIL(Session->:s, Parser->:p) never fails {
     // Each round takes the first word. A dash in the middle of its letters makes words of the rest, which have one letter and no such dash
-    while (s.opts.operation == Operation.Nothing && !s.opts.make_index && p.asked == Asked.Work && s.exit_code == EXIT_OK && p.rest.count > 0i64) unbounded {
+    while (s.opts.operation == Operation.Nothing && !s.opts.make_index && s.exit_code == EXIT_OK && p.rest.count > 0i64) unbounded {
         List<NameId>:words = raw list_init::<NameId>(p.rest.count);
-        for (int64:i in 0i64...p.rest.count) { drop list_push(@words, p.rest[i]); }
+        // Of several `--` in front, each would take a round and do nothing
+        int64:from = 0i64;
+        while (from < p.rest.count && raw same_text(raw name_text(s, p.rest[from]), "--")) decreases p.rest.count - from { from = from + 1i64; }
+        for (int64:i in from...p.rest.count) { drop list_push(@words, p.rest[i]); }
         p.rest = raw list_init::<NameId>(16i64);
         p.words = move(words);
         p.at = 0i64;
@@ -264,8 +267,11 @@ func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
     if (s.opts.json_list && (s.opts.operation != Operation.List || s.opts.make_index)) { pass raw wrong(s, CLI_DOESNT_FIT, "--json goes with t alone"); }
     if (s.opts.operation == Operation.Check && raw changes_something(@s.opts)) { pass raw wrong(s, CLI_DOESNT_FIT, "--check looks at archives and takes no other letters than v"); }
     if (s.opts.operation == Operation.Script) { pass NIL; }
-    if (s.opts.operation == Operation.Index) { p.by_number = false; s.opts.only_newer = false; } // they mean nothing there
-    if (s.opts.operation == Operation.Index || (s.opts.operation == Operation.List && s.opts.make_index)) { s.opts.position = Where.AtEnd; } // nor does PLACE
+    if (s.opts.operation == Operation.Index || (s.opts.operation == Operation.List && s.opts.make_index)) { // N, u and PLACE mean nothing there
+        p.by_number = false;
+        s.opts.only_newer = false;
+        s.opts.position = Where.AtEnd;
+    }
     if (s.opts.open_archives && s.opts.operation != Operation.Append) { drop wrong(s, CLI_DOESNT_FIT, "L goes with q"); }
     bool:is_r = (s.opts.make_index || s.opts.no_index) && !s.opts.open_archives; // qs and qS are r
     if (s.opts.operation == Operation.Append && is_r) { s.opts.operation = Operation.Replace; }

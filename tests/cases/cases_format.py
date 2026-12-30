@@ -243,8 +243,14 @@ def names_with_digits_left_behind(t):
 
 @case(differs={"gnu": "ends the name at the slash when it reads it again", "llvm": "the same"})
 def path_with_a_newline_behind_a_slash(t):
-    """A slash and a newline end a row of the table of long names. So a path that has both in it can't be stored, and is cut to its last part, with a warning."""
+    """A slash and a newline end a row of the table of long names. So a path that has both in it can't be stored there, and is cut to its last part, with a warning. In a thin archive it has to lead to the file, and is an error. A short one stands in the header."""
     path = t.file("d/\na_name_with_more_than_15", "x")
     ran = t.ar("rcP", "x.a", path)
     true(ran.code == 0 and b"NPKAR-ARC-014" in ran.err, f"there should be a warning:\n{ran}")
     t.is_archive("x.a", model.gnu([Member("\na_name_with_more_than_15", b"x")]))
+    t.refused("rcT", "y.a", path, about="a newline stands behind a slash in its path", code="FILE-003")
+    true(not t.there("y.a"), "there should be no thin archive")
+    short = t.file("d/\nf", "y")
+    t.good("rcP", "z.a", short)
+    t.good("rcP", "z.a", short)
+    t.is_archive("z.a", model.gnu([Member(short, b"y")]))

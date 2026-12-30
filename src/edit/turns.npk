@@ -15,7 +15,7 @@ use "../io/names.npk".*;
 use "../driver/messages.npk".*;
 
 fixed int64:PAUSE       = 2000000i64;  // 2 ms
-fixed int64:MOST_PAUSES = 15000i64;    // half a minute. Then it goes on without: somebody may hold a lock for ever
+fixed int64:MOST_SECONDS = 30i64;      // Then it goes on without: somebody may hold a lock for ever
 fixed int64:MOST_TRIES  = 1000i64;
 
 // Whether there's an archive is asked once, and here. Asked again later, the answer could be another one, and then the archive of somebody else would be
@@ -30,11 +30,11 @@ pub func:no_turn = Turn() pure never fails { pass Turn{ file: 0i64 - 1i64, is_th
 // Waits for the archive, if it's there.
 pub func:take_turn = Turn(Session->:s) never fails {
     string:path = raw name_text(s, s.opts.archive);
-    int64:pauses = 0i64;
+    int64:since = raw seconds_running(); // when others have done something last
     int64:inode = 0i64;  // of the archive as it was at the last look, and when it was written last
     int64:date = 0i64;
     int64:part = 0i64;
-    while (pauses < MOST_PAUSES) unbounded { // it begins to count again only when others have done something, and they come to an end
+    while (true) unbounded { // half a minute in which nobody does anything ends it, and others come to an end some time
         Answer:a = raw open_to_lock(path);
         if (a.fault != 0i64) { pass Turn{ file: 0i64 - 1i64, is_there: a.fault != ENOENT }; } // if it can't be written, that's said later
         int64:fault = (raw lock_file(a.value)).fault;
@@ -44,20 +44,20 @@ pub func:take_turn = Turn(Session->:s) never fails {
             if (there.fault == 0i64 && locked.fault == 0i64 && there.inode == locked.inode && there.device == locked.device) { pass Turn{ file: a.value, is_there: true }; }
         } else if (fault != EAGAIN && fault != EACCES) { // the file system has no locks
             discard(raw close_file(a.value));
-            break;
+            pass Turn{ file: 0i64 - 1i64, is_there: true };
         }
         else {
             Facts:now = raw facts_of_file(a.value);
-            if (now.inode != inode || now.date != date || now.nanoseconds != part) { pauses = 0i64; }
+            if (now.inode != inode || now.date != date || now.nanoseconds != part) { since = raw seconds_running(); }
             inode = now.inode;
             date = now.date;
             part = now.nanoseconds;
+            if ((raw seconds_running()) - since > MOST_SECONDS) { discard(raw close_file(a.value)); break; }
             drop sleep_for(PAUSE);
         }
         discard(raw close_file(a.value));
-        pauses = pauses + 1i64;
     }
-    if (pauses == MOST_PAUSES) { drop say(s, FILE_LOCKED, s.opts.archive, ""); }
+    drop say(s, FILE_LOCKED, s.opts.archive, "");
     pass Turn{ file: 0i64 - 1i64, is_there: true };
 };
 
