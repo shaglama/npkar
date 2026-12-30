@@ -211,7 +211,7 @@ The language of the MRI librarian, from standard input, which is read to its end
 
 ### 8.1 Making the index
 
-`npkar s ARCHIVE` and `npkar-ranlib ARCHIVE...` make the index and leave all else as it is (`case:ranlib_adds_an_index`, `case:ranlib_twice_changes_nothing`, `case:ranlib_takes_several_archives`). A missing file, one that's no archive, and no name at all are errors (`case:ranlib_refuses_what_is_no_archive`). Several archives are done one after the other, up to the first error (`case:ranlib_stops_at_an_error`).
+`npkar s ARCHIVE` and `npkar-ranlib ARCHIVE...` make the index and leave all else as it is (`case:ranlib_adds_an_index`, `case:ranlib_twice_changes_nothing`, `case:ranlib_takes_several_archives`). A missing file, one that's no archive, and no name at all are errors (`case:ranlib_refuses_what_is_no_archive`). Several archives are done one after the other, up to the first error (`case:ranlib_stops_at_an_error`). With options but no archive, `ranlib` has nothing to do, which is no error; without any word it's one (`case:ranlib_without_archives`).
 
 ### 8.2 Options of `ranlib`
 
