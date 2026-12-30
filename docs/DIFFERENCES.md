@@ -24,7 +24,7 @@ In a build that works, nothing. Else, these:
 - **A build that seemed to work fails.** npkar says so if an archive is cut off, a table can't be written, or `ranlib` gets an option that it doesn't know. The message has a [code](DIAGNOSTICS.md) and the name of the file.
 - **Messages have other words**, and exit codes may be 2 where GNU `ar` has 1 or 9. A script that asks whether the exit code is 0 works as before.
 - **The archive is replaced, not written over.** So whoever has it open sees the old one to the end. A name that's a symbolic link stays one, and an archive with a second name is filled anew, so that both names see the change.
-- **Several npkars at one archive wait for each other**, and no object is lost when `make -j` adds them one by one. If one has to wait for more than half a minute, it goes on with a warning.
+- **Several npkars at one archive wait for each other**, and no object is lost when `make -j` adds them one by one. If the archive is locked and nothing happens to it for half a minute, npkar goes on with a warning.
 - **A file `.npkar-PID-N` beside an archive** is what's left if npkar was killed at the very end. The archive is whole, and the file can be deleted.
 
 ## What GNU ar loses
