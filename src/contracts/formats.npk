@@ -103,6 +103,7 @@ pub fixed int64:MACHO_HEADER64 = 32i64;
 pub fixed int64:NLIST32       = 12i64;
 pub fixed int64:NLIST64       = 16i64;
 pub fixed int64:LC_SYMTAB     = 2i64;
+pub fixed int64:SYMTAB_COMMAND = 24i64;         // how long that one is
 pub fixed int64:N_STAB        = 224i64;          // any of these bits: for the debugger
 pub fixed int64:N_TYPE        = 14i64;
 pub fixed int64:N_EXT         = 1i64;

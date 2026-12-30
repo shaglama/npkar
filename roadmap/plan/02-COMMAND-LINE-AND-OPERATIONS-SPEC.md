@@ -240,6 +240,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:index_of_an_import_library` | C | has names of sections in the index | has the names that a program can use |
 | `case:text_that_a_loader_reads_is_a_file` | C | makes an index for S-records and Intel hex, which no linker asks | takes them for files |
 | `case:index_of_windows_objects_for_arm` | D | can't read them | has their symbols |
+| `case:index_of_macos_objects_among_others` | D | doesn't know them | has their symbols |
 | `case:script_makes_a_thin_archive` | D | doesn't know `CREATETHIN` | knows it |
 | `case:format_coff_has_a_name_once` | D | has no `--format` | has it |
 | `case:other_kinds_without_symbols` | D | the same | |

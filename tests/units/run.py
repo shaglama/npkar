@@ -8,6 +8,7 @@ what Python works out. The random jobs are the same in every run.
 
 With --self-test it then plants faults in a copy of the source, and has to find each.
 """
+import functools
 import os
 import pathlib
 import random
@@ -452,9 +453,10 @@ def random_elf(dice, most=8):
 
 
 def elsewhere(data, section, by):
-    """An ELF object, lowest byte first, that says of a section that it's `by` bytes further on."""
+    """An ELF object, lowest byte first, that says of a section that it's `by` bytes further on, or with None of the headers
+    of all sections."""
     wide = data[4] == 2
-    at = struct.unpack_from("<Q" if wide else "<I", data, 40 if wide else 32)[0] + section * (64 if wide else 40) + (24 if wide else 16)
+    at = (40 if wide else 32) if section is None else struct.unpack_from("<Q" if wide else "<I", data, 40 if wide else 32)[0] + section * (64 if wide else 40) + (24 if wide else 16)
     form = "<Q" if wide else "<I"
     data = bytearray(data)
     struct.pack_into(form, data, at, struct.unpack_from(form, data, at)[0] + by)
@@ -479,36 +481,49 @@ def random_import(dice, most=8):
     return objects.coff_import(name, data=data, machine=machine, kind=dice.randrange(5)), offered
 
 
-RANDOM_OBJECTS = {"ELF": random_elf, "COFF": random_coff, "import": random_import}
+def random_macho(dice, most=8):
+    """The same for macOS, with either byte order."""
+    rows = [(dice.choice(["_foo", "_a_longer_name", "", "_ü"]) + str(i), dice.choice([0x0F, 0x01, 0x0E, 0x00, 0x1F, 0x03, 0x0B, 0x2F, 0xE1, 0x1E]), dice.randrange(3),
+             dice.choice([0, 0, 1, 2 ** 31])) for i in range(dice.randrange(most))]
+    data = objects.macho(*rows, bits=dice.choice([32, 64]), order=dice.choice("<>"))
+    return data, [name for name, kind, _, value in rows if kind & 1 and not kind & 0xE0 and (kind & 0x0E or value)]
+
+
+RANDOM_OBJECTS = {"Mach-O": random_macho, "ELF": random_elf, "COFF": random_coff, "import": random_import}
+
+
+@functools.cache  # they take longer to make than npkar takes to read them
+def random_objects():
+    """200 objects of each kind, a large one, and files that are none: name to contents, kind and names."""
+    dice, made = random.Random(2026), {}
+    for kind, make in RANDOM_OBJECTS.items():
+        for i in range(200):
+            data, symbols = make(dice)
+            made[f"{kind}{i}"] = (data, kind, symbols)
+        data, symbols = make(dice, 70_000)
+        made[f"{kind}-large"] = (data, kind, symbols)
+    many = objects.elf("foo")
+    many = many[:60] + b"\xff\0" + many[62:]  # so many sections that their headers would go on behind the end
+    for i, data in enumerate([many, b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
+        made[f"file{i}"] = (data, "file", [])
+    return made
 
 
 def try_symbols(program):
     with tempfile.TemporaryDirectory(prefix="npkar-units-") as name:
-        folder = pathlib.Path(name)
-        dice = random.Random(2026)
-        made = {}  # name of a file: its contents, its kind and names
-        for kind, make in RANDOM_OBJECTS.items():
-            for i in range(200):
-                data, symbols = make(dice)
-                made[f"{kind}{i}"] = (data, kind, symbols)
-            data, symbols = make(dice, 70_000)
-            made[f"{kind}-large"] = (data, kind, symbols)
-            # Whatever is cut off behind the header, it isn't an object any more, or its names are all there still
-        for i, data in enumerate([b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
-            made[f"file{i}"] = (data, "file", [])
+        folder, made = pathlib.Path(name), random_objects()
         for name, (data, _, _) in made.items():
             (folder / name).write_bytes(data)
         wrong = []
 
         def compare_all(words, want):
             r = subprocess.run([program, *words], cwd=folder, capture_output=True, text=True, timeout=60)
-            got = ("\n" + r.stdout).split("\n" + words[-1])  # one piece for each object, or for each member of the last word
             if r.returncode:
                 wrong.append(f"exit {r.returncode} with {words[:2]}")
             elif r.stdout != "\n".join(want) + "\n":
                 there = r.stdout.splitlines()
                 line = next((i for i, (a, b) in enumerate(zip(there, "\n".join(want).splitlines())) if a != b), len(there))
-                wrong.append(f"{words[0]}... differs in line {line}: {there[line:line + 1]} for {' '.join(want).split()[line:line + 1]}, {len(got)} pieces")
+                wrong.append(f"{words[0]}... differs in line {line}: {there[line:line + 1]} for {chr(10).join(want).splitlines()[line:line + 1]}")
 
         compare_all(list(made), [said_of(name, kind, symbols) for name, (_, kind, symbols) in made.items()])
         dice, listed = random.Random(7), []
@@ -529,10 +544,10 @@ def try_symbols(program):
         # Two equal objects, and the first one's tables are said to be where the second one has them
         for bits in (32, 64):
             one = objects.elf("foo", "bar", bits=bits)
-            for section in (2, 3):
+            for section in (None, 2, 3):
                 (folder / "z.a").write_bytes(model.gnu([Member("a", elsewhere(one, section, 60 + len(one) + len(one) % 2)), Member("b", one)]))
                 compare_all(["@", "z.a"], [said_of("z.a(8)", "file", []), said_of(f"z.a({68 + len(one) + len(one) % 2})", "ELF", ["foo", "bar"])])
-        return wrong, 2 * len(made) + len(halves) + 4
+        return wrong, 2 * len(made) + len(halves) + 6
 
 
 # --- running them ------------------------------------------------------------------------------------
@@ -584,6 +599,11 @@ PLANTED = [
     ("src/objects/elf.npk", "int64:section = is (e.wide) : 6i64 : 14i64;", "int64:section = is (e.wide) : 6i64 : 12i64;"),
     ("src/objects/elf.npk", "x.link = raw u32_at(b, l.at + 8i64 + (4i64 * size), e.big);", "x.link = raw u32_at(b, l.at + 40i64, e.big);"),
     ("src/objects/elf.npk", "is (count == 0i64) : zero.len : count", "count"),
+    ("src/objects/macho.npk", "(type & N_TYPE) != 0i64 || value != 0i64", "(type & N_TYPE) != 0i64"),
+    ("src/objects/macho.npk", "(type & N_STAB) != 0i64", "false"),
+    ("src/objects/macho.npk", "bool:big = magic == MH_CIGAM || magic == MH_CIGAM_64;", "bool:big = magic == MH_CIGAM_64;"),
+    ("src/objects/macho.npk", "if (!(raw fits(table, count, row, len)) || !(raw fits(names, names_len, 1i64, len))) { pass false; }", ""),
+    ("src/objects/macho.npk", "at = at + len_here;", "at = at + 8i64;"),
     ("src/objects/coff.npk", "i = i + 1i64 + records;", "i = i + 1i64;"),
     ("src/objects/coff.npk", "if (section > h.sections && section <", "if (false && section <"),
     ("src/objects/coff.npk", "section != 0i64 || value != 0i64 ||", "section != 0i64 ||"),
