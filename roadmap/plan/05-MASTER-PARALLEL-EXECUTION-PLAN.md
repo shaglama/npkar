@@ -26,7 +26,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 | **CP-4** | `WP-23` | `npkar` replaces `ar` and `ranlib` in ordinary builds; tag `v0.0.4` | `done` |
 | **CP-5** | `WP-28` | every case passes; tag `v0.0.5` | `done` |
 | **CP-6** | `WP-32` | measured, tried on real archives, and documented | `done` |
-| **CP-7** | `WP-35` | the ladder; version 0.1.0 | `open` |
+| **CP-7** | `WP-35` | the ladder; version 0.1.0; tag `v0.1.0` | `done` |
 
 ## 3. Work packages
 
@@ -69,7 +69,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-32` | 6 | `done` | `docs/OPTIONS.md`, `docs/DIFFERENCES.md`, `docs/DIAGNOSTICS.md`, `docs/FORMATS.md`, `docs/ARCHITECTURE.md`, `tests/check_docs.py` | `NONE -> NONE` | `WP-30`, `WP-31` | `AT-04` |
 | `WP-33` | 7 | `done` | `tests/trophies/tools.py`, `tests/trophies/rung1_itself.py`, `tests/trophies/rung2_libraries.py`, `tests/trophies/rung3_system.py`, `tests/trophies/pins.toml` | `NONE -> NONE` | `WP-32` | `AT-22` |
 | `WP-34` | 7 | `done` | `tests/trophies/rung4_kernel.py`, `tests/trophies/rung5_other_systems.py`, `tests/trophies/rung6_suite.py` | `NONE -> NONE` | `WP-33` | `AT-23` |
-| `WP-35` | 7 | `open` | `CHANGELOG.md` | `NONE -> NONE` | `WP-34` | all |
+| `WP-35` | 7 | `done` | `CHANGELOG.md` | `NONE -> NONE` | `WP-34` | all |
 
 **What can go side by side.** After CP-1: Stage 2 (`WP-05`..`WP-10`) and Stage 3 (`WP-11`..`WP-15`). Both add lines to `src/npkar.npk`, `scripts/verify_all.sh`, `tests/planted.py` and the tables here, and share no other file; who merges second brings these together. In Stage 3, `WP-12` to `WP-15` are independent of each other. In Stage 5, `WP-24`, `WP-25` and `WP-26` are. All else is a chain. Who works alone goes by the numbers.
 
