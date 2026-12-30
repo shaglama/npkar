@@ -487,6 +487,38 @@ def dependencies_of_a_library(t):
     t.is_archive("y.a", want)
 
 
+@case(differs={"llvm": "takes l without a value"})
+def dependencies_stand_behind_the_first_file(t):
+    """The member that l makes is added or replaced like a file that's named behind the first one, and other operations find it there."""
+    t.files("abc")
+    t.says("rcvl", "one", "x.a", "a", "b", "c", out="a - a\na - __.LIBDEP\na - b\na - c\n")
+    t.says("rvl", "other", "x.a", out="r - __.LIBDEP\n")
+    t.says("p", "x.a", out="a\nother\0b\nc\n")
+    t.says("tl", "any", "x.a", "c", out="c\n__.LIBDEP\n")
+    t.says("dvl", "any", "x.a", "a", "b", out="d - a\nd - __.LIBDEP\nd - b\n")
+    t.names("x.a", "c")
+
+
+@case(differs={"llvm": "takes l without a value"})
+def value_in_the_word_of_letters(t):
+    """If l isn't the last letter, the rest of its word is its value. In a first word without a dash, each letter is a word with a dash of its own."""
+    t.files("a")
+    t.good("-rclabc", "x.a", "a")
+    t.says("p", "x.a", "__.LIBDEP", out="abc\0")
+    t.file("some/a", "x")
+    t.good("rclPv", "y.a", "some/a")
+    t.says("p", "y.a", out="x-P\0")
+    t.names("y.a", "a", "__.LIBDEP")
+
+
+@case(differs={"gnu": "stores the way to a file that it has removed"})
+def dependencies_of_a_thin_archive(t):
+    """A thin archive only names files, so it can't have the text of l."""
+    t.files("a")
+    t.refused("rcTl", "-lfoo", "x.a", "a", code="CLI-005")
+    same(t.there("x.a"), False, "whether there's an archive")
+
+
 def written(t, *words):
     """Whether a command that works writes the archive x.a."""
     os.utime(t.path / "x.a", (OLD, OLD))

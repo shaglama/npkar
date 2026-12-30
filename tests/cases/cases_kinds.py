@@ -67,6 +67,52 @@ def adding_the_members_of_an_archive(t):
     t.is_archive("x.a", model.gnu([FILES[0], *OBJECTS]))
 
 
+@case(differs={"gnu": "has no L", "llvm": "prints nothing with v, and knows no place"})
+def members_of_an_archive_at_a_place(t):
+    """The members stand in their order at the place, and v names each. An archive among them is one of them, and replaces nothing."""
+    t.files("abc")
+    t.good("rc", "in.a", "a", "b")
+    t.good("rc", "out.a", "in.a", "c")
+    t.good("rc", "x.a", "a", "c")
+    t.says("qLav", "a", "x.a", "in.a", out="a - a\na - b\n")
+    t.names("x.a", "a", "a", "b", "c")
+    t.good("qcLs", "y.a", "out.a", "in.a")
+    t.names("y.a", "in.a", "c", "a", "b")
+    t.good("qLs", "y.a", "c")
+    t.names("y.a", "in.a", "c", "a", "b", "c")
+
+
+@case(differs={"gnu": "has no L", "llvm": "stores the whole path as the name"})
+def members_of_a_thin_archive_with_L(t):
+    """Of a thin archive, L stores the files. Without U their fields say nothing, whatever the archive has."""
+    t.file("some/a", "1\n")
+    t.good("rcUT", "thin.a", "some/a")
+    t.good("rcU", "plain.a", "some/a")
+    t.file("some/a", "2 and more\n")
+    t.good("qcL", "x.a", "thin.a", "plain.a")
+    t.is_archive("x.a", model.gnu([Member("a", b"2 and more\n"), Member("a", b"1\n")]))
+
+
+@case(differs={"gnu": "has no L"})
+def adding_the_members_with_their_own_fields(t):
+    """With U, each member has the date, owner and mode that it has in its archive."""
+    t.files("a")
+    t.good("rcU", "in.a", "a")
+    t.good("qcLU", "x.a", "in.a")
+    t.is_archive("x.a", t.bytes("in.a"))
+
+
+@case()
+def L_goes_with_q(t):
+    """L with another operation is an error, and so is an archive that can't be read. Nothing is changed then."""
+    t.files("a")
+    t.good("rc", "in.a", "a")
+    t.refused("rcL", "x.a", "in.a", code="CLI-005")
+    t.file("cut.a", t.bytes("in.a")[:-4])
+    t.refused("qcL", "x.a", "a", "cut.a")
+    same(t.there("x.a"), False, "whether there's an archive")
+
+
 @case(differs=NO_FORMAT)
 def index_with_64_bits_of_other_kinds(t):
     """When 32 bits aren't enough, macOS has __.SYMDEF_64, and the BSDs get the usual /SYM64/ in front of their names."""

@@ -162,6 +162,10 @@ def opened_archive_at_a_place(t):
     t.good("rcT", "y.a", "a", "b")
     t.good("rTb", "a", "y.a", "in.a")
     t.names("y.a", "c", "a", "d", "a", "b")
+    t.file("some/d", "new\n")
+    t.good("rcT", "z.a", "a", "d")
+    t.good("rTb", "a", "z.a", "in.a", "some/d")  # the first d is the one from in.a by then
+    t.names("z.a", "c", "some/d", "a", "a", "d")
 
 
 @case(differs={"llvm": "doesn't open ordinary ones"})

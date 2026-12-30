@@ -50,6 +50,7 @@ pub struct:Member = {
 pub enum:Origin = {
     Old;                 // a member that was there
     File;                // a file that's added
+    Text;                // the text of l, with a 0 behind it
 };
 
 // A member of the archive that's going to be written.
@@ -66,6 +67,7 @@ pub struct:Entry = {
     int64:group;
     int64:mode;
     int64:len;
+    int64:contents;      // for File: where they begin in the source, which is another archive with L, and else 0
     int64:inside;        // as in Member
     bool:is_object;
     int64:first_symbol;  // in Session.symbols

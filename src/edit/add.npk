@@ -16,10 +16,9 @@ use "../driver/messages.npk".*;
 use "../layout/thin_names.npk".*;
 use "../objects/symbols_of.npk".*;
 use "../read/thin.npk".*;
-use "./opened.npk".*;
+use "./libraries.npk".*;
 use "./plan.npk".*;
 
-fixed int64:PLAIN_MODE = 420i64; // 644 in octal: what every member gets that doesn't show its own
 
 fixed int64:MOST_SECONDS = 9000000000000000000i64; // a base-th of this times the base, and a digit more, is still a number
 
@@ -79,7 +78,7 @@ func:entry_of_file = Entry(Session->:s, Ways->:w, NameId:path, Dates:dates) neve
     SourceId:id = raw src_add(s, path);
     Entry:e = Entry{
         origin: Origin.File, member: NO_MEMBER, source: NO_SOURCE, name: NO_NAME, known_as: path, ends_in_slash: false, date: 0i64, owner: 0i64, group: 0i64,
-        mode: PLAIN_MODE, len: 0i64, inside: 0i64, is_object: false, first_symbol: s.symbols.count, symbols: 0i64
+        mode: PLAIN_MODE, len: 0i64, contents: 0i64, inside: 0i64, is_object: false, first_symbol: s.symbols.count, symbols: 0i64
     };
     int64:fault = raw src_open(s, id);
     if (fault != 0i64) { drop say(s, FILE_READ, path, raw why(fault)); pass e; }
@@ -116,37 +115,56 @@ func:tell = NIL(Session->:s, Out->:o, string:what, NameId:path) never fails {
     pass raw put_byte(o, 10u8);
 };
 
-// Puts the members of an archive into the plan of a thin one: the first where the command says, and the others behind it. They replace
-// nothing, but later files may take their places.
+// Puts the members of an archive into the plan: the first where the command says, and the others behind it. They replace nothing, but in a
+// thin archive later files may take their places.
 func:add_opened = bool(Session->:s, Plan->:p, Ways->:w, Out->:o, NameId:path) never fails {
-    Opened:inner = raw open_for_thin(s, w, path);
+    bool:thin = s.kind == ArchiveKind.GnuThin;
+    Opened:inner = raw open_members(s, w, path);
     for (int64:i in 0i64...(is (inner.good) : inner.entries.count : 0i64)) {
-        if (i > 0i64) { drop plan_add_behind(s, p, p.items.count - 1i64, inner.entries[i], inner.called[i], true); }
-        else { drop plan_add(s, p, inner.entries[i], inner.called[i], true); }
+        Entry:e = inner.entries[i];
+        if (!thin) { e.name = raw name_to_store(s, w, e.name); }
+        if (i > 0i64) { drop plan_add_behind(s, p, p.items.count - 1i64, e, inner.called[i], thin); }
+        else { drop plan_add(s, p, e, inner.called[i], thin); }
         drop tell(s, o, "a - ", inner.called[i]);
     }
+    drop find_place(s, p); // which may be one of these
     pass inner.good;
+};
+
+// What l stores: the text, as if a file of this name had just been made.
+func:entry_of_text = Entry(Session->:s, Dates:dates) never fails {
+    bool:real = s.opts.real_data;
+    pass Entry{
+        origin: Origin.Text, member: NO_MEMBER, source: NO_SOURCE, name: s.opts.words[s.opts.libdeps_at], known_as: s.opts.libdeps, ends_in_slash: false,
+        date: is (!real) : 0i64 : is (dates.fixed_one) : dates.date : raw seconds_now(), owner: is (real) : raw own_user() : 0i64, group: is (real) : raw own_group() : 0i64,
+        mode: PLAIN_MODE, len: (raw name_len(s, s.opts.libdeps)) + 1i64, contents: 0i64, inside: 0i64, is_object: false, first_symbol: 0i64, symbols: 0i64
+    };
 };
 
 // Puts all files of the command line into the plan. False after a message: then nothing is to be changed at all.
 pub func:add_files = bool(Session->:s, Plan->:p, Out->:o) never fails {
     Dates:dates = raw dates_by_environment();
     bool:thin = s.kind == ArchiveKind.GnuThin;
+    if (thin && s.opts.libdeps_at >= 0i64) { // GNU ar names a file that it has just removed
+        drop say(s, CLI_DOESNT_FIT, NO_NAME, "l goes with an ordinary archive");
+        pass false;
+    }
     Ways:w = raw ways_from(is (thin) : (raw name_text(s, s.opts.archive)) : "/");
     if (w.fault != 0i64) { drop say(s, FILE_WRITE, s.opts.archive, raw error_words(w.fault)); pass false; }
     for (int64:k in 0i64...s.opts.words.count) {
         NameId:path = s.opts.words[k];
-        if (thin && raw is_archive(s, path)) {
+        if (k != s.opts.libdeps_at && (thin || s.opts.open_archives) && raw is_archive(s, path)) {
             if (!(raw add_opened(s, p, @w, o, path))) { pass false; }
             continue;
         }
-        Entry:e = raw entry_of_file(s, @w, path, dates);
-        if (e.source.i == 0i64) { pass false; }
+        Entry:e = is (k == s.opts.libdeps_at) : raw entry_of_text(s, dates) : raw entry_of_file(s, @w, path, dates);
+        if (e.origin == Origin.File && e.source.i == 0i64) { pass false; }
+        int64:date = is (e.origin == Origin.File) : s.sources[e.source.i - 1i64].date : raw seconds_now();
         int64:i = is (s.opts.operation == Operation.Replace) : raw plan_pick(s, p, path) : 0i64 - 1i64;
         if (i < 0i64) {
             drop plan_add(s, p, e, path, false);
             drop tell(s, o, "a - ", path);
-        } else if (!s.opts.only_newer || s.sources[e.source.i - 1i64].date > p.items[i].entry.date) {
+        } else if (!s.opts.only_newer || date > p.items[i].entry.date) {
             drop plan_replace(s, p, i, e, path);
             drop tell(s, o, "r - ", path);
         } else { p.picker.taken[i] = false; } // the next file of its name may be newer

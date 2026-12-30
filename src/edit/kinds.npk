@@ -30,17 +30,18 @@ pub func:check_kind = bool(Session->:s) never fails {
     pass false;
 };
 
-// The kind for an archive that has no member yet: what the command says, or macOS's for an object of macOS, which is of no use to any linker
-// in another one.
+// The kind that the command says for an archive without members.
 pub func:kind_for_new = ArchiveKind(Session->:s) never fails {
     if (s.opts.thin) { pass ArchiveKind.GnuThin; }
-    if (s.opts.kind_given) { pass s.opts.kind; }
-    bool:adds = s.opts.operation == Operation.Replace || s.opts.operation == Operation.Append;
-    if (!adds || s.opts.words.count == 0i64) { pass s.kind; }
-    SourceId:first = raw src_add(s, s.opts.words[0i64]);
-    if ((raw src_open(s, first)) != 0i64) { pass s.kind; } // which is going to be said
-    bool:macos = (raw looks_like(s, first, 0i64, s.sources[first.i - 1i64].size)) == ObjectKind.Macho;
-    drop src_close(s, first);
+    pass is (s.opts.kind_given) : s.opts.kind : s.kind;
+};
+
+// If it says none, the first member decides: an object of macOS is of no use to any linker in an archive of another kind than macOS's.
+pub func:kind_by_first = ArchiveKind(Session->:s, Entry:first) never fails {
+    if (s.opts.thin || s.opts.kind_given || first.origin != Origin.File) { pass s.kind; }
+    if ((raw src_open(s, first.source)) != 0i64) { pass s.kind; } // which is going to be said when it's written
+    bool:macos = (raw looks_like(s, first.source, first.contents, first.len)) == ObjectKind.Macho;
+    drop src_close(s, first.source);
     pass is (macos) : ArchiveKind.Darwin : s.kind;
 };
 
