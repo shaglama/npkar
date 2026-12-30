@@ -1,0 +1,77 @@
+// The names that an ELF object offers to a linker (plan doc 03 §2; first version, WP-03: 64 bits,
+// lowest byte first).
+//
+// Nothing in the file is believed: each table is held against the length of the object before it's
+// read. If something doesn't fit, it's no object, and the names found so far are dropped.
+
+mod:elf;
+
+use "../contracts/handles.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/source.npk".*;
+
+fixed int64:MOST_SYMBOLS = 100000000i64;
+
+// Whether a table of `count` rows is within the `len` bytes of the object.
+func:fits = bool(int64:at, int64:count, int64:row, int64:len) never fails {
+    if (at < 0i64 || count < 0i64 || at > len) { pass false; }
+    pass count <= (len - at) / row;
+};
+
+// Whether the `len` bytes at `base` of an open source are such an object. If so, its names are put
+// behind s.symbols, in the order of its table.
+pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
+    if (len < EHDR64) { pass false; }
+    Loaded:l = raw src_load(s, src, base, EHDR64);
+    if (l.fault != 0i64) { pass false; }
+    uint8[]:b = raw src_window(s);
+    if (!(raw has_text(b, l.at, ELFMAG))) { pass false; }
+    if ((raw u8_at(b, l.at + EI_CLASS)) != ELFCLASS64 || (raw u8_at(b, l.at + EI_DATA)) != ELFDATA2LSB) { pass false; }
+    int64:sections = raw u64_at(b, l.at + 40i64, false);
+    int64:row = raw u16_at(b, l.at + 58i64, false);
+    int64:count = raw u16_at(b, l.at + 60i64, false);
+    if (row != SHDR64 || !(raw fits(sections, count, SHDR64, len))) { pass false; }
+
+    l = raw src_load(s, src, base + sections, count * SHDR64);
+    if (l.fault != 0i64) { pass false; }
+    b = raw src_window(s);
+    int64:i = 0i64;
+    while (i < count && (raw u32_at(b, l.at + (i * SHDR64) + 4i64, false)) != SHT_SYMTAB) decreases count - i { i = i + 1i64; }
+    if (i == count) { pass true; } // an object without symbols
+    int64:h = l.at + (i * SHDR64);
+    int64:table = raw u64_at(b, h + 24i64, false);
+    int64:symbols = (raw u64_at(b, h + 32i64, false)) / SYM64;
+    int64:link = raw u32_at(b, h + 40i64, false);
+    if (link >= count) { pass false; }
+    h = l.at + (link * SHDR64);
+    int64:names = raw u64_at(b, h + 24i64, false);
+    int64:names_len = raw u64_at(b, h + 32i64, false);
+    if (symbols > MOST_SYMBOLS || !(raw fits(table, symbols, SYM64, len)) || !(raw fits(names, names_len, 1i64, len))) { pass false; }
+
+    // First where the names are, and then the names: both tables go through one window.
+    List<int64>:wanted = raw list_init::<int64>(64i64);
+    l = raw src_load(s, src, base + table, symbols * SYM64);
+    if (l.fault != 0i64) { pass false; }
+    b = raw src_window(s);
+    for (int64:k in 0i64...symbols) {
+        int64:at = l.at + (k * SYM64);
+        if (((raw u8_at(b, at + 4i64)) >> 4i64) == STB_LOCAL) { continue; }
+        if ((raw u16_at(b, at + 6i64, false)) == SHN_UNDEF) { continue; }
+        int64:name = raw u32_at(b, at, false);
+        if (name >= names_len) { pass false; }
+        drop list_push(@wanted, name);
+    }
+    if (wanted.count == 0i64) { pass true; }
+    l = raw src_load(s, src, base + names, names_len);
+    if (l.fault != 0i64) { pass false; }
+    b = raw src_window(s);
+    for (int64:k in 0i64...wanted.count) {
+        int64:from = l.at + wanted[k];
+        int64:to = raw zero_from(b, from, l.at + names_len);
+        drop list_push(@s.symbols, raw name_add_bytes(s, b, from, to - from));
+    }
+    pass true;
+};

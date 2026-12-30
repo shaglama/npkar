@@ -2,8 +2,11 @@
 """The cases find an archiver that does something wrong.
 
 GNU ar takes npkar's place: once as it is, when just the cases must fail that name it in `differs`, and
-then behind a script that spoils one thing each time. More cases must fail then, and the ones
-named here among them. Without this, a harness that lets everything pass would look like a good archiver.
+then behind a script that spoils one thing each time, when the cases that are named here must fail.
+Without this, a harness that lets everything pass would look like a good archiver.
+
+A list of pending cases is tried too: with just the cases that GNU ar fails, all is well, and one more on it
+is a failure.
 """
 import concurrent.futures
 import os
@@ -37,8 +40,8 @@ STRIP = r'''strip_index() {
 '''
 
 
-def failures(program):
-    r = subprocess.run([sys.executable, HERE / "run.py", "-j", "4"], env={**os.environ, "NPKAR": str(program)}, capture_output=True, text=True)
+def failures(program, *more):
+    r = subprocess.run([sys.executable, HERE / "run.py", "-j", "8", *more], env={**os.environ, "NPKAR": str(program)}, capture_output=True, text=True)
     if "cases as they should be" not in r.stdout:
         sys.exit(f"run.py didn't get to its end:\n{r.stdout[-1500:]}{r.stderr[-1500:]}")
     return set(re.findall(r"^FAIL (\w+):", r.stdout, re.M)), r
@@ -54,14 +57,22 @@ def main():
             program.chmod(0o755)
             programs[what] = program
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
-            found = dict(zip(programs, pool.map(failures, programs.values())))
-    known = {name for name, (_, differs) in harness.CASES.items() if "gnu" in differs}
+            # All cases once. For a fault, only those that have to notice it.
+            jobs = [(program, *FAULTS.get(what, ("", []))[1]) for what, program in programs.items()]
+            found = dict(zip(programs, pool.map(lambda job: failures(*job), jobs)))
+        known = {name for name, (_, differs) in harness.CASES.items() if "gnu" in differs}
+        pending = pathlib.Path(folder) / "pending.txt"
+        some = ["table", "field"]  # words in names: enough cases of both sorts
+        for more, want in ([], set()), (["table_of_members"], {"table_of_members"}):
+            pending.write_text("# what GNU ar does otherwise\n" + "\n".join(sorted(known) + more) + "\n")
+            got, r = failures(programs["nothing is wrong"], "--pending", str(pending), *some)
+            if got != want or (r.returncode != 0) != bool(want):
+                wrong.append(f"with a list of pending cases{' that has one too many' if more else ''}, these fail: {sorted(got)}, exit {r.returncode}")
     plain, r = found.pop("nothing is wrong")
     if plain != known:
         wrong.append(f"with GNU ar as it is, these fail or pass against their marks: {sorted(plain ^ known)}\n{r.stdout[-1500:]}{r.stderr[-1500:]}")
     for what, (_, noticed) in FAULTS.items():
         missed = [name for name in noticed if name not in found[what][0]]
-        print(f"{what}: {len(found[what][0] - known)} cases notice")
         if missed:
             wrong.append(f"{what}, and these cases don't notice: {missed}")
     print("\n".join(wrong) or f"the cases find each of {len(FAULTS)} faults")

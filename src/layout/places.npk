@@ -1,0 +1,59 @@
+// Where everything stands in the new archive (PORT-07, plan doc 01 §2 to §4; first version, WP-03:
+// the usual kind, with an index of 32 bits).
+//
+// The index stands in front of the members and says where they are. So its length is worked out
+// first, from the number of symbols and the length of their names, and then the places.
+
+mod:places;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/names.npk".*;
+
+pub struct:Layout = {
+    bool:has_index;
+    int64:index_len;     // with its padding
+    int64:symbols;
+    int64:table_len;     // of the long names, without padding; 0 if there's no table
+    List<int64>:row;     // for each entry, where its name begins in the table, or -1 if it's in the header
+};
+
+func:count_symbols = NIL(Session->:s, Layout->:y) never fails {
+    int64:names_len = 0i64;
+    for (int64:i in 0i64...s.entries.count) {
+        Entry:e = s.entries[i];
+        if (!e.is_object) { continue; }
+        y.has_index = true;
+        y.symbols = y.symbols + e.symbols;
+        for (int64:k in 0i64...e.symbols) { names_len = names_len + (raw name_len(s, s.symbols[e.first_symbol + k])) + 1i64; }
+    }
+    if (y.has_index) { y.index_len = raw index_len(y.symbols, names_len, false); }
+    pass NIL;
+};
+
+func:place_names = NIL(Session->:s, Layout->:y) never fails {
+    for (int64:i in 0i64...s.entries.count) {
+        int64:len = raw name_len(s, s.entries[i].name);
+        if (raw stands_in_header(len)) { drop list_push(@y.row, 0i64 - 1i64); continue; }
+        drop list_push(@y.row, y.table_len);
+        y.table_len = y.table_len + len + 2i64; // a slash and a newline
+    }
+    pass NIL;
+};
+
+// Fills s.places.
+pub func:lay_out = Layout(Session->:s) never fails {
+    Layout:y = Layout{ has_index: false, index_len: 0i64, symbols: 0i64, table_len: 0i64, row: raw list_init::<int64>(16i64) };
+    drop count_symbols(s, @y);
+    drop place_names(s, @y);
+    int64:at = MAGIC_LEN;
+    if (y.has_index) { at = raw place_after(at, y.index_len); }
+    if (y.table_len > 0i64) { at = raw place_after(at, y.table_len); }
+    for (int64:i in 0i64...s.entries.count) {
+        drop list_push(@s.places, Place{ header: at, contents: at + HEADER_LEN });
+        at = raw place_after(at, s.entries[i].len);
+    }
+    pass move(y);
+};

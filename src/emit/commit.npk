@@ -1,0 +1,38 @@
+// A new archive takes its place in one step, or there's none (PORT-08, plan doc 02 §6; first version,
+// WP-03: where there was no archive).
+
+mod:commit;
+
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/session.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/paths.npk".*;
+use "../io/text.npk".*;
+use "../driver/messages.npk".*;
+use "../layout/places.npk".*;
+use "./writer.npk".*;
+
+fixed int64:NEW_MODE = 438i64; // 666 in octal, from which the umask takes
+
+func:cant_write = bool(Session->:s, int64:fault) never fails {
+    drop say(s, FILE_WRITE, s.opts.archive, raw error_words(fault));
+    pass false;
+};
+
+// Writes the archive beside its place and moves it there. False after a message.
+pub func:commit_archive = bool(Session->:s, Layout->:y) never fails {
+    string:to = raw name_text(s, s.opts.archive);
+    string:beside = raw path_in(raw dir_of(to), string_concat(".npkar-", int_to_string(raw process_number())));
+    Answer:made = raw open_new(beside, NEW_MODE);
+    if (made.fault != 0i64) { pass raw cant_write(s, made.fault); }
+    Out:o = raw out_new(made.value);
+    bool:good = raw write_archive(s, @o, y);
+    int64:fault = o.fault;
+    Answer:closed = raw close_file(made.value);
+    if (fault == 0i64) { fault = closed.fault; }
+    if (good && fault == 0i64) { fault = (raw rename_file(beside, to)).fault; }
+    if (good && fault == 0i64) { pass true; }
+    discard(raw remove_file(beside));
+    pass is (fault != 0i64) : (raw cant_write(s, fault)) : false;
+};

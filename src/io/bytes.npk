@@ -66,3 +66,10 @@ pub func:same_text = bool(string:a, string:b) never fails {
     }
     pass true;
 };
+
+// `len` bytes of a text as one of its own. What's beyond the text is left out.
+pub func:text_part = string(string:t, int64:at, int64:len) never fails {
+    if (at < 0i64 || at >= t.len || len <= 0i64) { pass ""; }
+    int64:until = is (len > t.len - at) : t.len : at + len;
+    pass string_slice(t, at, until) ?| "";
+};

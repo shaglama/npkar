@@ -1,0 +1,52 @@
+// What npkar says about a run beside its output (plan doc 02 §10; first version, WP-03).
+//
+// Messages are kept until the end, so that they stand behind what's on standard output. The exit code
+// is that of the worst one.
+
+mod:messages;
+
+use "../contracts/handles.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/session.npk".*;
+use "../io/names.npk".*;
+use "../io/text.npk".*;
+
+func:record = NIL(Session->:s, Diag:d) never fails {
+    drop list_push(@s.diags, d);
+    s.exit_code = raw worse_exit(s.exit_code, raw diag_exit(d.code));
+    pass NIL;
+};
+
+// A message about a file, or about nothing in particular (NO_NAME). `detail` may be empty.
+pub func:say = NIL(Session->:s, int64:code, NameId:file, string:detail) never fails {
+    NameId:more = is (detail.len == 0i64) : NO_NAME : raw name_add(s, detail);
+    pass raw record(s, Diag{ code: code, file: file, member: NO_NAME, offset: 0i64 - 1i64, line: 0i64, detail: more });
+};
+
+// The same about a place in a file.
+pub func:say_at = NIL(Session->:s, int64:code, NameId:file, int64:offset, string:detail) never fails {
+    NameId:more = is (detail.len == 0i64) : NO_NAME : raw name_add(s, detail);
+    pass raw record(s, Diag{ code: code, file: file, member: NO_NAME, offset: offset, line: 0i64, detail: more });
+};
+
+func:put_message = NIL(Session->:s, Out->:o, Diag:d) never fails {
+    drop put(o, "npkar: ");
+    drop put(o, raw diag_code_text(d.code));
+    drop put(o, " [");
+    drop put(o, raw severity_name(raw diag_severity(d.code)));
+    drop put(o, "] ");
+    bool:behind = d.code == FILE_CREATING; // "creating libx.a", where the others say "libx.a: ..."
+    if (!behind && d.file.i != 0i64) { drop put(o, raw name_text(s, d.file)); drop put(o, ": "); }
+    if (d.offset >= 0i64) { drop put(o, "member at "); drop put_number(o, d.offset, 0i64); drop put(o, ": "); }
+    drop put(o, raw diag_text(d.code));
+    if (behind) { drop put(o, " "); drop put(o, raw name_text(s, d.file)); }
+    if (d.detail.i != 0i64) { drop put(o, ": "); drop put(o, raw name_text(s, d.detail)); }
+    drop put(o, "\n");
+    pass NIL;
+};
+
+pub func:print_messages = NIL(Session->:s, Out->:o) never fails {
+    for (int64:i in 0i64...s.diags.count) { drop put_message(s, o, s.diags[i]); }
+    drop out_flush(o);
+    pass NIL;
+};

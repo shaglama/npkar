@@ -1,0 +1,45 @@
+// From files to entries of the new archive (plan doc 02 §3.1; first version, WP-03: a new archive).
+
+mod:add;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/source.npk".*;
+use "../driver/messages.npk".*;
+use "../objects/elf.npk".*;
+use "../read/archive.npk".*;
+
+fixed int64:PLAIN_MODE = 420i64; // 644 in octal: what every member gets that doesn't show its own
+
+// Looks at a file and makes an entry of it, with its symbols. False after a message.
+func:add_file = bool(Session->:s, NameId:path) never fails {
+    SourceId:id = raw src_add(s, path);
+    int64:fault = raw src_open(s, id);
+    if (fault != 0i64) { drop say(s, FILE_READ, path, raw why(fault)); pass false; }
+    Source:src = s.sources[id.i - 1i64];
+    if ((src.mode & TYPE_BITS) == TYPE_DIRECTORY) { drop say(s, FILE_NO_MEMBER, path, ""); pass false; }
+    if (src.size > SIZE_MAX) { drop say(s, ARC_NUMBER_WIDE, path, "it's too long"); pass false; }
+
+    int64:first = s.symbols.count;
+    bool:is_object = raw elf_symbols(s, id, 0i64, src.size);
+    drop src_close(s, id);
+    drop list_push(@s.entries, Entry{
+        origin: Origin.File, member: NO_MEMBER, source: id, name: raw last_part(s, path),
+        date: 0i64, owner: 0i64, group: 0i64, mode: PLAIN_MODE, len: src.size, inside: 0i64,
+        is_object: is_object, first_symbol: first, symbols: s.symbols.count - first
+    });
+    pass true;
+};
+
+pub func:add_files = bool(Session->:s) never fails {
+    bool:good = true;
+    for (int64:i in 0i64...s.opts.words.count) {
+        if (!(raw add_file(s, s.opts.words[i]))) { good = false; }
+    }
+    pass good;
+};

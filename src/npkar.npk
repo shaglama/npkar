@@ -1,0 +1,84 @@
+// npkar: ar and ranlib in one program (plan doc 00 §3).
+//
+// The way through: the command line, the archive that's there, the entries of the new one, their
+// places, and the new file, which takes the place of the old one in one step. Listing, printing and
+// extracting end after the second.
+//
+// Exit codes: 0 done, 1 an archive, an object or a script is wrong, 2 the command line or a file that
+// can't be read or written, 3 npkar itself, or no memory.
+
+mod:npkar;
+
+use "./contracts/handles.npk".*;
+use "./contracts/diag_catalog.npk".*;
+use "./contracts/session.npk".*;
+use "./io/calls.npk".*;
+use "./io/names.npk".*;
+use "./io/source.npk".*;
+use "./io/text.npk".*;
+use "./driver/cli.npk".*;
+use "./driver/messages.npk".*;
+use "./edit/add.npk".*;
+use "./emit/commit.npk".*;
+use "./layout/places.npk".*;
+use "./list/contents.npk".*;
+use "./list/table.npk".*;
+use "./read/archive.npk".*;
+
+fixed int64:STANDARD_OUTPUT = 1i64;
+fixed int64:STANDARD_ERROR  = 2i64;
+
+func:make_archive = NIL(Session->:s) never fails {
+    if ((raw facts_of(raw name_text(s, s.opts.archive))).fault == 0i64) {
+        pass raw say(s, CLI_UNKNOWN, s.opts.archive, "npkar can't change an archive yet, only make a new one");
+    }
+    if (!(raw add_files(s))) { pass NIL; }
+    Layout:y = raw lay_out(s);
+    if ((raw commit_archive(s, @y)) && !s.opts.quiet) { drop say(s, FILE_CREATING, s.opts.archive, ""); }
+    pass NIL;
+};
+
+func:run = NIL(Session->:s, Out->:o) never fails {
+    if (s.opts.operation == Operation.Replace) { pass raw make_archive(s); }
+    SourceId:src = raw open_archive(s);
+    if (src.i == 0i64) { pass NIL; }
+    if (s.opts.operation == Operation.List) { drop list_members(s, o); } else { drop print_members(s, o); }
+    drop src_close(s, src);
+    pass NIL;
+};
+
+func:main = int32(cstring[]:argv) {
+    Session:s = raw session_init();
+    Out:o = raw out_new(STANDARD_OUTPUT);
+    drop read_command(@s, argv);
+    if (s.exit_code == EXIT_OK) { drop run(@s, @o); }
+    drop out_flush(@o);
+    // If nobody reads the output any more, that's an end without a word.
+    if (o.fault != 0i64 && o.fault != EPIPE) { drop say(@s, FILE_WRITE, raw name_add(@s, "standard output"), raw error_words(o.fault)); }
+    if (o.fault == EPIPE) { s.exit_code = raw worse_exit(s.exit_code, EXIT_USAGE); }
+    Out:e = raw out_new(STANDARD_ERROR);
+    drop print_messages(@s, @e);
+    exit s.exit_code;
+};
+
+// Says what's wrong without any memory, which may be what's missing.
+func:defect = int32(string:what) never fails {
+    discard(write(2i32 =>! fd, what.ptr, what.len) ?| 0i64);
+    pass EXIT_DEFECT;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (HeapOom, HeapBadRequest) { exit raw defect("npkar: NPKAR-GEN-001 [Fatal] a defect of npkar, or no memory: there's no more memory\n"); },
+        (StackExhausted)          { exit raw defect("npkar: NPKAR-GEN-001 [Fatal] a defect of npkar, or no memory: there's no more room on the stack\n"); },
+        (OutOfBounds)             { exit raw defect("npkar: NPKAR-GEN-001 [Fatal] a defect of npkar, or no memory: a place outside of a table\n"); },
+        (IntOverflow, ShiftRange, DivByZero, DivOverflow) { exit raw defect("npkar: NPKAR-GEN-001 [Fatal] a defect of npkar, or no memory: a number out of its range\n"); },
+        (RequiresViolated, EnsuresViolated, LimitViolated, DecreasesViolated, Unreachable) {
+            exit raw defect("npkar: NPKAR-GEN-001 [Fatal] a defect of npkar, or no memory: a condition doesn't hold\n");
+        },
+        (WildLeak)                { exit raw defect("npkar: NPKAR-GEN-001 [Fatal] a defect of npkar, or no memory: memory wasn't given back\n"); },
+        (MachineFault)            { exit raw defect("npkar: NPKAR-GEN-001 [Fatal] a defect of npkar, or no memory: bad access to memory\n"); },
+        (*)                       { exit raw defect("npkar: NPKAR-GEN-001 [Fatal] a defect of npkar, or no memory\n"); }
+    }
+    exit EXIT_DEFECT;
+};

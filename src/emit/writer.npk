@@ -1,0 +1,96 @@
+// The new archive, from its beginning to its end (plan doc 01 §2, doc 00 §5; first version, WP-03).
+
+mod:writer;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/region.npk".*;
+use "../io/source.npk".*;
+use "../io/text.npk".*;
+use "../driver/messages.npk".*;
+use "../layout/places.npk".*;
+use "../read/archive.npk".*;
+use "./header.npk".*;
+
+fixed int64:AT_ONCE = 65536i64;
+
+func:put_index_number = NIL(Out->:o, int64:n) never fails {
+    for (int64:i in 0i64...4i64) { drop put_byte(o, raw index_byte(n, i)); }
+    pass NIL;
+};
+
+func:put_index = NIL(Session->:s, Out->:o, Layout->:y) never fails {
+    drop put_header(o, NAME_INDEX, 0i64, 0i64, 0i64, 0i64, y.index_len);
+    drop put_index_number(o, y.symbols);
+    for (int64:i in 0i64...s.entries.count) {
+        for (int64:k in 0i64...s.entries[i].symbols) { drop put_index_number(o, s.places[i].header); }
+    }
+    int64:len = 4i64 + (4i64 * y.symbols);
+    for (int64:i in 0i64...s.symbols.count) {
+        drop put(o, raw name_text(s, s.symbols[i]));
+        drop put_byte(o, 0u8);
+        len = len + (raw name_len(s, s.symbols[i])) + 1i64;
+    }
+    if (len < y.index_len) { drop put_byte(o, 0u8); }
+    pass NIL;
+};
+
+func:put_table = NIL(Session->:s, Out->:o, Layout->:y) never fails {
+    int64:len = raw padded_len(y.table_len);
+    drop put_table_header(o, len);
+    for (int64:i in 0i64...s.entries.count) {
+        if (y.row[i] < 0i64) { continue; }
+        drop put(o, raw name_text(s, s.entries[i].name));
+        drop put(o, "/\n");
+    }
+    if (len > y.table_len) { drop put_byte(o, 10u8); }
+    pass NIL;
+};
+
+// Copies a part of an open source to the output. 0 if all of it was there.
+pub func:put_contents = int64(Session->:s, Out->:o, SourceId:src, int64:at, int64:len) never fails {
+    int64:done = 0i64;
+    while (done < len && o.fault == 0i64) decreases len - done {
+        int64:n = is (len - done > AT_ONCE) : AT_ONCE : len - done;
+        Loaded:l = raw src_load(s, src, at + done, n);
+        if (l.fault != 0i64) { pass l.fault; }
+        drop put_bytes(o, raw src_window(s), l.at, n);
+        done = done + n;
+    }
+    pass 0i64;
+};
+
+func:put_entry = bool(Session->:s, Out->:o, int64:i, Layout->:y) never fails {
+    Entry:e = s.entries[i];
+    string:field = is (y.row[i] < 0i64) : string_concat(raw name_text(s, e.name), "/") : string_concat("/", int_to_string(y.row[i]));
+    drop put_header(o, field, e.date, e.owner, e.group, e.mode, e.len);
+    int64:fault = raw src_open(s, e.source);
+    if (fault == 0i64) { fault = raw put_contents(s, o, e.source, 0i64, e.len); }
+    if (fault == 0i64) { fault = raw src_unchanged(s, e.source); }
+    drop src_close(s, e.source);
+    if ((e.len % 2i64) != 0i64) { drop put_byte(o, 10u8); }
+    if (fault == 0i64) { pass true; }
+    drop say(s, is (fault == SRC_CHANGED || fault == SRC_TOO_SHORT) : FILE_CHANGED : FILE_READ, s.sources[e.source.i - 1i64].path,
+             is (fault > 0i64) : (raw why(fault)) : "");
+    pass false;
+};
+
+// Writes the archive that `lay_out` has planned. False after a message. Whether the output took all
+// of it is in o.fault.
+pub func:write_archive = bool(Session->:s, Out->:o, Layout->:y) never fails {
+    drop put(o, MAGIC);
+    if (y.has_index) { drop put_index(s, o, y); }
+    if (y.table_len > 0i64) { drop put_table(s, o, y); }
+    for (int64:i in 0i64...s.entries.count) {
+        if (!(raw put_entry(s, o, i, y))) { pass false; }
+        if (o.fault != 0i64) { break; }
+    }
+    drop out_flush(o);
+    pass true;
+};

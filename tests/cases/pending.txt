@@ -1,0 +1,192 @@
+# What npkar can't do yet, below the package that will do it (plan doc 05 §3). Each of these cases has to
+# fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
+# package that's done has any left.
+
+# WP-05 — The command line and messages
+file_of_words_that_names_another
+last_of_D_and_U_counts
+letters_with_or_without_a_dash
+many_words_from_a_file
+version_and_help
+words_from_a_file
+
+# WP-06 — Reading every kind of archive
+index_of_the_bsds_is_no_member
+newlines_behind_the_last_member
+windows_archive_has_three_special_members
+
+# WP-07 — Listing and printing
+empty_fields
+fields_that_are_full
+fields_with_other_characters
+names_of_the_bsds
+printing
+printing_with_v
+table_of_some_members
+table_of_what_isnt_there
+table_shows_special_modes
+table_with_large_sizes
+table_with_places
+table_with_v
+
+# WP-08 — Local time
+table_in_local_time
+
+# WP-09 — Extracting
+archive_that_isnt_there
+extracted_file_has_its_date_with_o
+extracted_file_has_its_mode
+extracting_all
+extracting_equal_names
+extracting_over_a_file
+extracting_some
+extracting_to_a_directory
+extracting_what_isnt_there
+extracting_with_v
+name_with_directories
+
+# WP-11 — The port, and ELF
+index_of_other_processors
+
+# WP-12 — COFF
+index_of_an_import_library
+index_of_weak_windows_symbols
+index_of_windows_objects
+index_of_windows_objects_for_arm
+
+# WP-14 — GCC's own code
+index_of_gccs_code_beside_machine_code
+index_of_gccs_own_code
+
+# WP-15 — LLVM's bitcode
+index_of_assembly_in_llvms_code
+index_of_llvms_own_code
+
+# WP-17 — Names, index, places
+index_with_64_bits
+
+# WP-19 — Adding: `r` and `q`
+adding_before_a_member
+adding_behind_a_member
+dates_from_the_environment
+each_long_name_has_a_row_of_its_own
+full_paths_are_read_again
+full_paths_with_P
+headers_with_the_files_own_data
+index_has_the_time_with_U
+index_is_dropped_with_S
+index_with_64_bits_isnt_kept
+newer_files_only_with_u
+no_index_without_objects
+only_the_first_of_equal_names_is_replaced
+place_is_compared_whole
+quick_append_never_replaces
+quick_append_to_a_place
+quick_append_with_s_replaces
+stored_fields_are_kept
+u_without_dates_is_said_to_be_useless
+unknown_place_is_the_end
+
+# WP-20 — Deleting and moving
+adding_and_replacing_with_v
+archive_keeps_its_mode
+deleting
+deleting_all
+deleting_from_an_archive_that_isnt_there
+deleting_one_of_equal_names
+deleting_with_v
+each_name_takes_the_next_member
+link_to_an_archive_stays_a_link
+missing_file_changes_nothing
+moving_nothing
+moving_to_a_place
+moving_to_the_end
+moving_what_isnt_there
+moving_with_v
+names_with_v_are_as_given
+nothing_else_is_left_behind
+nothing_to_delete
+replaced_member_keeps_its_place
+replaced_member_moves_with_a_place
+second_name_of_an_archive_sees_the_change
+stored_paths_are_compared_whole
+
+# WP-21 — `s` and `ranlib`
+archive_is_written_only_if_something_is_done
+index_comes_with_a_change
+index_follows_every_change
+index_left_out_with_S
+index_that_is_wrong_is_made_anew
+ranlib_adds_an_index
+ranlib_gives_the_date_of_now
+ranlib_refuses_what_is_no_archive
+ranlib_stops_at_an_error
+ranlib_takes_several_archives
+same_inputs_same_bytes
+stored_paths_need_P_again
+
+# WP-24 — Writing thin archives
+archive_in_a_thin_archive_is_opened
+letters_that_builds_use
+moving_in_a_thin_archive
+options_before_the_operation
+options_behind_the_archive
+ordinary_archive_doesnt_become_thin
+thin_archive
+thin_archive_needs_T_again
+thin_archive_stays_thin
+thin_archive_with_T
+thin_archive_without_members
+thin_list_leads_from_here
+thin_member_keeps_the_size_it_had
+thin_member_whose_file_is_gone
+thin_members_arent_extracted
+thin_members_have_their_whole_path_with_P
+thin_members_without_P
+thin_names_look_through_links
+thin_names_start_at_the_archive
+thin_neighbours_share_a_name
+
+# WP-25 — The BSDs and macOS
+changing_an_archive_of_macos
+changing_an_archive_of_the_bsds
+changing_names_of_the_bsds
+format_bsd
+format_bsd_without_objects
+format_darwin
+format_darwin_without_objects
+format_gnu
+index_with_64_bits_of_other_kinds
+objects_of_macos_get_their_own_kind
+other_kinds_without_symbols
+
+# WP-26 — Windows
+changing_an_archive_of_windows
+format_coff
+format_coff_has_a_name_once
+
+# WP-27 — `L`, `l` and what's left
+adding_the_members_of_an_archive
+dependencies_of_a_library
+names_cut_to_15_bytes_with_f
+
+# WP-28 — Scripts
+script_adds_a_library
+script_adds_a_library_and_a_part_of_it
+script_adds_a_part_of_a_library
+script_after_save
+script_archive_has_an_index
+script_changes_an_archive
+script_extracts
+script_goes_on_without_a_member
+script_in_mixed_letters
+script_keeps_a_thin_archive_thin
+script_lists
+script_makes_a_thin_archive
+script_makes_an_archive
+script_starts_over
+script_with_comments
+script_with_line_ends_of_windows
+script_with_long_lines
+script_with_names_that_arent_there
+script_writes_a_directory

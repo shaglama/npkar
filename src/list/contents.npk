@@ -1,0 +1,21 @@
+// What members hold: p (plan doc 02 §4.2; first version, WP-03: all of them).
+
+mod:contents;
+
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/text.npk".*;
+use "../driver/messages.npk".*;
+use "../emit/writer.npk".*;
+use "../read/archive.npk".*;
+
+pub func:print_members = NIL(Session->:s, Out->:o) never fails {
+    for (int64:i in 0i64...s.members.count) {
+        Member:m = s.members[i];
+        int64:fault = raw put_contents(s, o, m.source, m.contents, m.len);
+        if (fault != 0i64) { pass raw say(s, FILE_READ, s.opts.archive, raw why(fault)); }
+        if (o.fault != 0i64) { pass NIL; }
+    }
+    pass NIL;
+};

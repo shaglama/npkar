@@ -4,7 +4,7 @@
 
 An archiver for static libraries, `ar` and `ranlib` in one program, written in [Nitpick](https://github.com/alternative-intelligence-cp/nitpick).
 
-> **There's nothing to use yet.** The plan is done, and so are the tests that npkar will have to pass. The program comes next. [The plan](roadmap/plan/05-MASTER-PARALLEL-EXECUTION-PLAN.md#2-checkpoints) says how far it is.
+> **Not ready for use.** npkar can make a new archive of ELF objects and other files, byte for byte that of GNU `ar`, and list and print one. It can't change one yet. [The plan](roadmap/plan/05-MASTER-PARALLEL-EXECUTION-PLAN.md#2-checkpoints) says how far it is, and [the list of pending cases](tests/cases/pending.txt) what's missing.
 
 ## What it's going to be
 
@@ -22,18 +22,24 @@ It's the fifth of a family: the C compiler [npkcee](https://github.com/shaglama/
 | :--- | :--- |
 | [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and 36 packages of work with 8 checkpoints |
 | [The cases](docs/TESTING.md#the-cases) | 202 cases: small jobs with a known result, tried with GNU `ar` and `llvm-ar`. They found 42 places where npkar will differ from GNU `ar`, each [with its reason](roadmap/plan/02-COMMAND-LINE-AND-OPERATIONS-SPEC.md#9-where-npkar-differs-from-gnu-ar-246) |
+| [The program](src/npkar.npk) | its first, small way through, in `src/` |
 | [Testing](docs/TESTING.md) | how to run all of it, and how to write a case |
 | [For agents](AGENTS.md) | the rules for whoever works on this, human or not |
 
-## Try the tests
+## Try it
 
 You need Linux on x86-64 with the tools of Ubuntu 26.04: LLVM 20.1.8, binutils 2.46, GCC 15.2, Python 3 and git.
 
 ```bash
-scripts/verify_all.sh --skip nikos
+export LLVM_BIN=/usr/lib/llvm-20/bin
+scripts/build.sh src/npkar.npk          # makes build/npkar
+build/npkar rc libwork.a one.o two.o
+build/npkar t libwork.a
+
+scripts/verify_all.sh --skip nikos      # all tests but one
 ```
 
-The first run also builds the pinned Nitpick compiler, which takes a minute and a half. [What the tests need](docs/TESTING.md#what-the-tests-need) has the details.
+The first build also builds the pinned Nitpick compiler, which takes a minute and a half. [What the tests need](docs/TESTING.md#what-the-tests-need) has the details.
 
 ## License
 

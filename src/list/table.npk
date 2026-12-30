@@ -1,0 +1,15 @@
+// The table of members: t (plan doc 02 §4.1; first version, WP-03: names).
+
+mod:table;
+
+use "../contracts/session.npk".*;
+use "../io/names.npk".*;
+use "../io/text.npk".*;
+
+pub func:list_members = NIL(Session->:s, Out->:o) never fails {
+    for (int64:i in 0i64...s.members.count) {
+        drop put(o, raw name_text(s, s.members[i].name));
+        drop put_byte(o, 10u8);
+    }
+    pass NIL;
+};
