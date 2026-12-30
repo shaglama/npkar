@@ -517,7 +517,7 @@ def random_bitcode(dice, most=8):
         offered += [f"t{i}"] if text else []
     data = objects.bitcode(*modules, wrapper=dice.random() < 0.2, forms=dice.random() < 0.5)
     if dice.random() < 0.3:
-        return objects.elf("machine_code", more=[(".llvm.lto_other", 1, 0, b"x"), (".llvm.lto", dice.choice([1, 0x6FFF4C0C]), 0, data)]), offered, "ELF"
+        return objects.elf("machine_code", more=[(".llvm.lto", dice.choice([1, 0x6FFF4C0C]), 0, data), (".llvm.lto_other", 1, 0, b"x")]), offered, "ELF"
     return data, offered
 
 
