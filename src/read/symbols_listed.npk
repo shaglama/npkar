@@ -107,7 +107,7 @@ pub func:symbols_listed = SymbolsListed(Session->:s, SourceId:src, int64:header,
     x.header = header;
     x.next = h.next;
     x.role = h.role;
-    x.wide = h.role == Role.IndexOfMacos || raw same_text(name, NAME_INDEX_WIDE);
+    x.wide = raw same_text(name, NAME_INDEX_WIDE);
     x.by_name = (raw same_text(name, NAME_BSD_SORTED)) || raw same_text(name, NAME_BSD_64_SORTED);
     if (h.role == Role.Index) { drop read_usual(s, @x, l.at, l.at + h.len); }
     else if (h.role != Role.Other) { drop read_bsd(s, @x, l.at, l.at + h.len); }
