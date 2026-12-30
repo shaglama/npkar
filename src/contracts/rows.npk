@@ -1,0 +1,83 @@
+// The rows of the tables that the parts of npkar hand to each other (plan doc 00 §4, WP-01).
+
+mod:rows;
+
+use "./handles.npk".*;
+
+// What tells one state of a file from another. If it's the same before and after, nobody has
+// written to the file in between.
+#[derive(Copy)]
+pub struct:Stamp = {
+    int64:device;
+    int64:inode;
+    int64:size;
+    int64:date;          // when it was written to, in seconds since 1970
+    int64:nanoseconds;   // and what's beyond them
+};
+
+// A file that members come from. It's open only while it's read.
+#[derive(Copy)]
+pub struct:Source = {
+    NameId:path;         // as it was given
+    int64:file;          // the descriptor, or -1
+    int64:size;
+    int64:date;
+    int64:owner;
+    int64:group;
+    int64:mode;          // with the file's type
+    Stamp:stamp;
+};
+
+// A member of an archive that's there.
+#[derive(Copy)]
+pub struct:Member = {
+    NameId:name;         // as it's stored, without the slash behind it
+    int64:header;        // where its header begins
+    int64:contents;      // and what it holds, or -1 in a thin archive
+    int64:len;           // how much that is, without padding and without a name in front
+    int64:date;
+    int64:owner;
+    int64:group;
+    int64:mode;
+    SourceId:source;     // the file that has the contents. In a thin archive it's NO_SOURCE until somebody asks
+    int64:inside;        // in a thin archive: where the header is in the archive `name`, or 0
+    bool:odd_fields;     // a date, owner, group or mode is no number, and stands as 0 here
+};
+
+#[derive(Copy)]
+pub enum:Origin = {
+    Old;                 // a member that was there
+    File;                // a file that's added
+};
+
+// A member of the archive that's going to be written.
+#[derive(Copy)]
+pub struct:Entry = {
+    Origin:origin;
+    MemberId:member;     // for Old
+    SourceId:source;     // for File
+    NameId:name;         // to store
+    int64:date;
+    int64:owner;
+    int64:group;
+    int64:mode;
+    int64:len;
+    int64:inside;        // as in Member
+    bool:is_object;
+    int64:first_symbol;  // in Session.symbols
+    int64:symbols;
+};
+
+// Where an entry stands in the new archive.
+#[derive(Copy)]
+pub struct:Place = {
+    int64:header;
+    int64:contents;
+};
+
+// A name: where its bytes are in Session.name_bytes.
+#[derive(Copy)]
+pub struct:NameRow = {
+    int64:at;
+    int64:len;
+};

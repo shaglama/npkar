@@ -6,52 +6,14 @@
 // - the four bytes of a number in the index, and when 32 bits aren't enough.
 //
 // It prints one line that says what was tried and exits 0. Each check that fails has an exit code
-// of its own, 81 to 83. WP-01 moves the functions to src/contracts/ar_spec.npk, and the seed uses
-// them from there.
+// of its own, 81 to 83. The functions are those of src/contracts/ar_spec.npk.
 
 mod:seed;
 
 use "../../.nitpick/lib/nio.npk".*;
+use "../../src/contracts/ar_spec.npk".*;
 
 error:E9;
-
-pub fixed int64:HEADER_LEN = 60i64;
-pub fixed int64:SIZE_WIDTH = 10i64;            // of the field for a member's size
-pub fixed int64:SIZE_MAX   = 9999999999i64;    // the largest number that fits there
-pub fixed int64:WIDE_FROM  = 4294967296i64;    // a member that begins here needs an index of 64 bits
-
-// How many decimal digits a number has.
-pub func:digits_of = int64(int64:n) pure never fails requires n >= 0i64 {
-    int64:left = n;
-    int64:count = 1i64;
-    while (left >= 10i64) decreases left {
-        left = left / 10i64;
-        count = count + 1i64;
-    }
-    pass count;
-};
-
-pub func:fits_field = bool(int64:n, int64:width) pure never fails {
-    pass n >= 0i64 && (raw digits_of(n)) <= width;
-};
-
-// The size of a member with the newline that may stand behind it.
-pub func:padded_len = int64(int64:n) pure never fails requires (n >= 0i64 && n <= SIZE_MAX) {
-    pass n + (n % 2i64);
-};
-
-// A name and the slash behind it have 16 bytes in the header.
-pub func:stands_in_header = bool(int64:name_len) pure never fails {
-    pass name_len >= 1i64 && name_len <= 15i64;
-};
-
-// Byte `i` of a number in the index, whose highest byte comes first.
-pub func:index_byte = uint8(int64:n, int64:i) pure never fails requires (n >= 0i64 && i >= 0i64 && i < 4i64) {
-    int64:shift = 8i64 * (3i64 - i);
-    pass ((n >> shift) & 255i64) =>! uint8;
-};
-
-pub func:needs_wide_index = bool(int64:last_member) pure never fails { pass last_member >= WIDE_FROM; };
 
 // Write `n` into a field of ten bytes, digits first and spaces behind, and read it again. -1 if it
 // can't be read.
@@ -104,9 +66,23 @@ func:check_index = bool() never fails {
     pass !(raw needs_wide_index(4294967295i64)) && (raw needs_wide_index(WIDE_FROM));
 };
 
-// What NIKOS looks at.
+// What NIKOS looks at, with these numbers.
 pub func:seed_checks_hold = bool() never fails {
     pass (raw check_fields()) && (raw check_places()) && (raw check_index());
+};
+
+// And with any number: NIKOS knows nothing of these three but what the first line says. So each function
+// of ar_spec has to get along with everything that its `requires` lets in. What comes of it is
+// of no interest here.
+pub func:any_number_holds = bool(int64:n, int64:m, int64:last) never fails {
+    if (n < 0i64 || n > PLACE_MAX / 2i64 || m < 0i64 || m > COUNT_MAX) { pass false; }
+    int64:sum = (raw digits_of(n)) + (raw octal_digits_of(n)) + (raw digit_at(n, 0i64)) + (raw digit_at(n, 12i64));
+    bool:fits = (raw fits_field(last, SIZE_WIDTH)) || (raw fits_date(last)) || (raw stands_in_header(last)) || (raw needs_wide_index(last));
+    int64:place = raw place_after(n, m);
+    int64:room = (raw align_up(n, 8i64)) + (raw align_up(m, 1i64)) + (raw index_len(m, n, false)) + (raw index_len(m, n, true));
+    uint8:high = raw index_byte(n, 0i64);
+    uint8:low = raw index_byte(n, 3i64);
+    pass fits || sum > 4i64 || place > n || room > m || high == low;
 };
 
 func:main = int32(cstring[]:_~argv) {
@@ -123,6 +99,7 @@ func:failsafe = int32(Error:e) {
     pick (e) {
         (E9)                { exit 84i32; },
         (RequiresViolated)  { exit 85i32; },
+        (EnsuresViolated)   { exit 98i32; },
         (IntOverflow)       { exit 86i32; },
         (OutOfBounds)       { exit 87i32; },
         (DecreasesViolated) { exit 88i32; },

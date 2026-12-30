@@ -1,0 +1,143 @@
+// Tries src/contracts at the limits of what each function takes, and prints what check.py compares
+// with the plan (gate AT-05): the names of kinds, and each message with its severity and exit code.
+//
+// A check that fails has an exit code of its own, 1 to 9.
+
+mod:contracts;
+
+use "../../.nitpick/lib/nio.npk".*;
+use "../../src/contracts/handles.npk".*;
+use "../../src/contracts/ar_spec.npk".*;
+use "../../src/contracts/formats.npk".*;
+use "../../src/contracts/rows.npk".*;
+use "../../src/contracts/diag_catalog.npk".*;
+use "../../src/contracts/session.npk".*;
+
+error:E9;
+
+// At each power of ten the number of digits goes up by one, and not before.
+func:digits_hold = bool() never fails {
+    if ((raw digits_of(0i64)) != 1i64) { pass false; }
+    for (int64:k in 1i64..12i64) {
+        int64:n = raw power_of_ten(k);
+        if ((raw digits_of(n)) != k + 1i64 || (raw digits_of(n - 1i64)) != k) { pass false; }
+        if ((raw fits_field(n, k)) || !(raw fits_field(n - 1i64, k))) { pass false; }
+        if ((raw digit_at(n, k)) != 1i64 || (raw digit_at(n, k - 1i64)) != 0i64) { pass false; }
+        if ((raw digit_at(n - 1i64, k - 1i64)) != 9i64) { pass false; }
+    }
+    pass (raw digits_of(9223372036854775807i64)) == 13i64 && !(raw fits_field(0i64 - 1i64, 12i64));
+};
+
+func:octal_holds = bool() never fails {
+    int64:n = 1i64;
+    for (int64:k in 1i64..8i64) {
+        n = n * 8i64;
+        if ((raw octal_digits_of(n)) != k + 1i64 || (raw octal_digits_of(n - 1i64)) != k) { pass false; }
+    }
+    pass n - 1i64 == MODE_MAX && (raw octal_digits_of(0i64)) == 1i64;
+};
+
+// The fields stand side by side, and each limit is the largest number that fits.
+func:fields_hold = bool() never fails {
+    if (NAME_AT + NAME_WIDTH != DATE_AT || DATE_AT + DATE_WIDTH != OWNER_AT || OWNER_AT + OWNER_WIDTH != GROUP_AT) { pass false; }
+    if (GROUP_AT + GROUP_WIDTH != MODE_AT || MODE_AT + MODE_WIDTH != SIZE_AT || SIZE_AT + SIZE_WIDTH != END_AT) { pass false; }
+    if (END_AT + HEADER_END.len != HEADER_LEN || MAGIC.len != MAGIC_LEN || MAGIC_THIN.len != MAGIC_LEN) { pass false; }
+    if (!(raw fits_field(SIZE_MAX, SIZE_WIDTH)) || (raw fits_field(SIZE_MAX + 1i64, SIZE_WIDTH))) { pass false; }
+    if (!(raw fits_field(OWNER_MAX, OWNER_WIDTH)) || (raw fits_field(OWNER_MAX + 1i64, OWNER_WIDTH))) { pass false; }
+    if (!(raw fits_field(DATE_MAX, DATE_WIDTH)) || (raw fits_field(0i64 - DATE_MIN, DATE_WIDTH - 1i64)) != true) { pass false; }
+    if (!(raw fits_date(DATE_MIN)) || (raw fits_date(DATE_MIN - 1i64)) || !(raw fits_date(DATE_MAX)) || (raw fits_date(DATE_MAX + 1i64))) { pass false; }
+    pass SHORT_NAME_MAX + 1i64 == NAME_WIDTH;
+};
+
+func:places_hold = bool() never fails {
+    for (int64:n in 0i64..17i64) {
+        for (int64:k in 0i64..3i64) {
+            int64:to = 1i64 << k;
+            int64:up = raw align_up(n, to);
+            if (up % to != 0i64 || up < n || up - n >= to) { pass false; }
+        }
+        if ((raw padded_len(n)) != (raw align_up(n, 2i64))) { pass false; }
+        if ((raw place_after(8i64, n)) != 68i64 + (raw padded_len(n))) { pass false; }
+    }
+    if ((raw align_up(PLACE_MAX, 8i64)) != PLACE_MAX || (raw padded_len(PLACE_MAX)) != PLACE_MAX) { pass false; }
+    // The example of doc 01 §2: an index of one symbol, a table of 30 bytes, a member of one.
+    int64:table = raw place_after(MAGIC_LEN, raw index_len(1i64, 4i64, false));
+    int64:first = raw place_after(table, 30i64);
+    pass table == 80i64 && first == 170i64 && (raw place_after(first, 1i64)) == 232i64;
+};
+
+func:index_holds = bool() never fails {
+    if ((raw index_len(0i64, 0i64, false)) != 4i64 || (raw index_len(0i64, 0i64, true)) != 8i64) { pass false; }
+    if ((raw index_len(5i64, 17i64, false)) != 42i64 || (raw index_len(2i64, 8i64, true)) != 32i64) { pass false; }
+    int64:n = 4278255360i64; // FF 00 FF 00
+    if ((raw index_byte(n, 0i64)) != 255u8 || (raw index_byte(n, 1i64)) != 0u8) { pass false; }
+    if ((raw index_byte(n, 2i64)) != 255u8 || (raw index_byte(n, 3i64)) != 0u8) { pass false; }
+    pass (raw needs_wide_index(WIDE_FROM)) && !(raw needs_wide_index(WIDE_FROM - 1i64));
+};
+
+func:nothing_is_set = bool() never fails {
+    if (NO_MEMBER.i != 0i64 || NO_ENTRY.i != 0i64 || NO_SOURCE.i != 0i64 || NO_NAME.i != 0i64 || NO_DIAG.i != 0i64) { pass false; }
+    Session:s = raw session_init();
+    if (s.exit_code != EXIT_OK || s.members.count != 0i64 || s.entries.count != 0i64 || s.names.count != 0i64) { pass false; }
+    pass s.opts.operation == Operation.Nothing && s.opts.number == 0i64 && !s.opts.real_data && !s.opts.thin;
+};
+
+func:exits_hold = bool() never fails {
+    int32[4]:all = [EXIT_OK, EXIT_USAGE, EXIT_INPUT, EXIT_DEFECT]; // from the best to the worst
+    for (int64:i in 0i64...4i64) {
+        for (int64:j in 0i64...4i64) {
+            int32:want = is (i > j) : all[i] : all[j];
+            if ((raw worse_exit(all[i], all[j])) != want) { pass false; }
+        }
+    }
+    pass (raw coff_machine_known(08664hexi64)) && !(raw coff_machine_known(0i64));
+};
+
+func:main = int32(cstring[]:_~argv) {
+    if (!(raw digits_hold()))    { exit 1i32; }
+    if (!(raw octal_holds()))    { exit 2i32; }
+    if (!(raw fields_hold()))    { exit 3i32; }
+    if (!(raw places_hold()))    { exit 4i32; }
+    if (!(raw index_holds()))    { exit 5i32; }
+    if (!(raw nothing_is_set())) { exit 6i32; }
+    if (!(raw exits_hold()))     { exit 7i32; }
+
+    NioW:out = raw nio_stdout();
+    ArchiveKind[5]:kinds = [ArchiveKind.Gnu, ArchiveKind.GnuThin, ArchiveKind.Bsd, ArchiveKind.Darwin, ArchiveKind.Coff];
+    for (int64:i in 0i64...5i64) { nio_line(@out, string_concat("kind|", raw kind_name(kinds[i]))) ?! E9; }
+    int64:subject = GEN;
+    while (subject <= LAST_SUBJECT) decreases LAST_SUBJECT + 1i64 - subject {
+        for (int64:n in 1i64..99i64) { // a code behind a gap is printed too, and check.py sees the gap
+            string:text = raw diag_text(subject + n);
+            if (text.len == 0i64) { continue; }
+            int64:code = subject + n;
+            nio_line(@out, `code|&{raw diag_code_text(code)}|&{raw severity_name(raw diag_severity(code))}|&{(raw diag_exit(code)) => int64}|&{text}`) ?! E9;
+        }
+        subject = subject + 1000i64;
+    }
+    nio_end(@out) ?! E9;
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (E9)                { exit 91i32; },
+        (RequiresViolated)  { exit 92i32; },
+        (EnsuresViolated)   { exit 93i32; },
+        (IntOverflow)       { exit 94i32; },
+        (OutOfBounds)       { exit 95i32; },
+        (LimitViolated)     { exit 96i32; },
+        (DecreasesViolated) { exit 97i32; },
+        (ShiftRange)        { exit 98i32; },
+        (DivByZero)         { exit 98i32; },
+        (DivOverflow)       { exit 98i32; },
+        (HeapOom)           { exit 98i32; },
+        (HeapBadRequest)    { exit 98i32; },
+        (Unreachable)       { exit 98i32; },
+        (WildLeak)          { exit 98i32; },
+        (StackExhausted)    { exit 98i32; },
+        (MachineFault)      { exit 98i32; },
+        (*)                 { exit 99i32; }
+    }
+    exit 99i32;
+};

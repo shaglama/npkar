@@ -257,7 +257,7 @@ npkar: NPKAR-ARC-004 [Error] libx.a: member at 1234: damaged header: its size is
 npkar: NPKAR-FILE-006 [Note] creating libx.a
 ```
 
-The code, the severity, the archive or file, then the place in it if there is one. Warnings and errors go to standard error, after what's on standard output has been written. `--json-diag` writes a `DiagnosticReportV1` there instead of the text; `--json-diag=FILE` writes it to a file as well. Each code is one row of `src/contracts/diag_catalog.npk`:
+The code, the severity, the archive or file, then the place in it if there is one. Warnings and errors go to standard error, after what's on standard output has been written. `--json-diag` writes a `DiagnosticReportV1` there instead of the text; `--json-diag=FILE` writes it to a file as well. Each code is one row of `src/contracts/diag_catalog.npk`, with just this text; what stands in brackets is for the reader here. Details follow behind a colon:
 
 | Code | Severity | Text |
 | :--- | :--- | :--- |
@@ -276,8 +276,8 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-FILE-003` | Fatal | is a directory, or nothing that can be a member |
 | `NPKAR-FILE-004` | Fatal | was changed while it was read |
 | `NPKAR-FILE-005` | Fatal | the archive isn't there |
-| `NPKAR-FILE-006` | Note | creating ARCHIVE |
-| `NPKAR-FILE-007` | Fatal | couldn't be filled anew; the finished copy is at PATH |
+| `NPKAR-FILE-006` | Note | creating (and the archive's name) |
+| `NPKAR-FILE-007` | Fatal | couldn't be filled anew; the finished copy is at (and its path) |
 | `NPKAR-ARC-001` | Error | is no archive |
 | `NPKAR-ARC-002` | Error | is an archive of a kind that isn't supported |
 | `NPKAR-ARC-003` | Error | ends inside a member or its header |

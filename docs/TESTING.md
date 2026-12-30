@@ -49,11 +49,12 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | Gate | | What it checks |
 | :--- | :--- | :--- |
 | `seed` | AT-01 | The pinned compiler, LLVM and runtime make a program that works, at `-O0` and at `-O2`. |
-| `nikos` | AT-02 | The arithmetic of an archive's headers can't overflow, divide by zero or shift too far. |
+| `nikos` | AT-02 | No number within its range makes the arithmetic of the formats overflow, divide by zero, shift too far or break a `requires`: none of the traps that the compiler puts there can be reached. |
 | `cases-gnu` | AT-03 | Each case holds for GNU `ar`, or says why it doesn't, and then it mustn't. |
 | `cases-llvm` | AT-03 | The same for `llvm-ar`. |
 | `self-test` | AT-03 | The cases find six archivers that do something wrong. |
 | `plan` | AT-04 | The plan, the cases, the scripts and all documents agree with each other. |
+| `contracts` | AT-05 | The arithmetic in `src/contracts` holds at its limits. Its constants are those of the system's `ar.h` and `elf.h`, and its messages those of the plan. |
 
 ## The cases
 
