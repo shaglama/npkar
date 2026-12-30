@@ -17,6 +17,7 @@ BEHIND_LABELS = ["", "", "nop", ".byte 1", "# x: y", "# x: SPLIT b: ", ".byte ';
 
 
 def statement(dice, target):
+    # LLVM 20 forgets what `.set` defines on MIPS, though the object has it, and later versions don't
     instruction, name = TARGETS[target][0], dice.choice(NAMES)
 
     def blank():
@@ -30,7 +31,7 @@ def statement(dice, target):
         return name + dice.choice(["", " "]) + ":" + blank() + dice.choice([*BEHIND_LABELS, instruction])
     if kind < 0.7:
         value = dice.choice(["1", "2+3", dice.choice(NAMES)])
-        return name + blank() + "=" + blank() + value if dice.random() < 0.4 else dice.choice([".set", ".equ", ".equiv"]) + blank() + name + blank() + "," + blank() + value
+        return name + blank() + "=" + blank() + value if dice.random() < 0.4 else dice.choice([".set" if target != "mips-linux-gnu" else ".equ", ".equ", ".equiv"]) + blank() + name + blank() + "," + blank() + value
     if kind < 0.8:
         return dice.choice([f".comm {name},4", f".symver {name}, " + dice.choice(["v@V1", "v@@V2", "v@@@V3", "w@V1"])])
     if kind < 0.85:

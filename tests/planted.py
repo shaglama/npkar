@@ -380,7 +380,6 @@ FAULTS = [
     ("cases", "driver/cli.npk", "        p.options = true;\n        drop read_words(s, p);\n", "        drop read_words(s, p);\n"),
     ("cases", "driver/cli.npk", "if (p.words.count == 0i64) { drop wrong(s, CLI_NO_ARCHIVE, \"\"); }", "drop wrong(s, CLI_NO_ARCHIVE, \"\");"),
     ("cases", "objects/assembly.npk", "k.at_end = (raw skip_blanks(t, at, until)) >= until;", "k.at_end = true;"),
-    ("cases", "objects/assembly.npk", "if (k.set_is_option && raw is_directive(word, \".set\")) { pass NIL; }", ""),
     ("symbols", "objects/assembly.npk", " || (d.braces && (c == 123u8 || c == 125u8))", ""),
     ("symbols", "objects/assembly.npk", " && !(c == 36u8 && in_name)", ""),
     ("symbols", "objects/assembly.npk", "bool:in_name = in_word && !(b[word] >= 48u8 && b[word] <= 57u8);", "bool:in_name = in_word;"),

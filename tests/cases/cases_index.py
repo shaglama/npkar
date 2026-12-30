@@ -380,7 +380,7 @@ def index_of_assembly_for_other_processors(t):
         "armv7-linux-gnueabihf": (".globl a; a: mov r0, #1; .globl b; b: bx lr @ c:\n.globl c, d\n# c: ; c:\nd: # c: ; c:", "abcd"),
         "arm64-apple-macosx": (".globl a %% a: mov w0, #1 %% .globl b %% b: ret ; c:\n.globl c", "ab"),
         "sparcv9-linux-gnu": (".globl a, b; a: nop ! b:\n.globl c; c:", "ac"),
-        "mips-linux-gnu": (".globl a, b, c; .ent a; a: nop; .end a; .set c, 1; b: li $4, 1 # c:", "ab"),
+        "mips-linux-gnu": (".globl a, b, c; .ent a; a: nop; .end a; b: li $4, 1 # c:", "ab"),
         "arm64-apple-none-elf": (".globl a; a: mov w0, #1; .globl b; b: ret // c:\n.globl c", "ab"),
     }
     for system, (text, want) in texts.items():

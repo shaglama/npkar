@@ -22,7 +22,6 @@ struct:Known = {
     List<NameId>:full;   // and the one with a version
     bool:unclear;        // there's something that isn't carried out
     bool:at_end;         // behind .end
-    bool:set_is_option;  // as in Dialect
 };
 
 #[derive(Copy)]
@@ -60,10 +59,9 @@ pub struct:Dialect = {
     uint8:comment;
     uint8:split;
     bool:braces;         // `{` and `}` stand around instructions that run together
-    bool:set_is_option;  // `.set` says how to assemble, and defines nothing
 };
 
-func:dialect = Dialect(uint8:comment, uint8:split) pure never fails { pass Dialect{ comment: comment, split: split, braces: false, set_is_option: false }; };
+func:dialect = Dialect(uint8:comment, uint8:split) pure never fails { pass Dialect{ comment: comment, split: split, braces: false }; };
 
 // Part `n` of a triple, as in `aarch64-pc-windows-msvc19.33.0`: the processor, who made the machine, the system, and more about it.
 pub func:part_of_triple = string(string:triple, int64:n) never fails {
@@ -93,7 +91,6 @@ pub func:dialect_of = Dialect(string:triple, bool:for_apple) never fails {
     if ((raw same_text(arch, "amdgcn")) || (raw same_text(arch, "r600")) || raw same_text(arch, "m68k")) { pass raw dialect(59u8, 0u8); }
     Dialect:d = raw dialect(35u8, 59u8);
     if (raw same_text(arch, "hexagon")) { d.comment = 0u8; d.braces = true; }
-    d.set_is_option = raw begins_with(arch, "mips");
     pass d;
 };
 
@@ -231,7 +228,6 @@ func:argument = Word(string:t, int64:at, int64:until, int64:commas) never fails 
 
 func:directive = NIL(Session->:s, Known->:k, string:word, string:t, int64:at, int64:until) never fails {
     if ((raw is_directive(word, ".globl")) || (raw is_directive(word, ".global")) || raw is_directive(word, ".weak")) { pass raw offer_all(s, k, t, at, until); }
-    if (k.set_is_option && raw is_directive(word, ".set")) { pass NIL; }
     if ((raw is_directive(word, ".set")) || (raw is_directive(word, ".equ")) || (raw is_directive(word, ".equiv")) || raw is_directive(word, ".comm")) {
         pass raw define(s, k, t, raw word_at(t, at, until));
     }
@@ -283,7 +279,7 @@ func:with_version = NameId(Session->:s, NameId:name) never fails {
 pub func:assembly_symbols = bool(Session->:s, NameId:source, int64:first, Dialect:d) never fails {
     Known:k = Known{
         names: raw by_name_new(), offered: raw list_init::<bool>(16i64), defined: raw list_init::<bool>(16i64),
-        plain: raw list_init::<NameId>(1i64), full: raw list_init::<NameId>(1i64), unclear: false, at_end: false, set_is_option: d.set_is_option
+        plain: raw list_init::<NameId>(1i64), full: raw list_init::<NameId>(1i64), unclear: false, at_end: false
     };
     NameRow:row = s.names[source.i - 1i64];
     drop make_plain(raw region_view(s.name_bytes), row.at, row.at + row.len, d);

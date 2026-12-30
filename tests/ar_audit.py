@@ -54,7 +54,7 @@ def read_headers(data, say):
         raw, left = data[place:place + HEADER], len(data) - place - HEADER
         field, number = raw[:16].rstrip(b" "), re.fullmatch(rb"(0|[1-9]\d*) *", raw[48:58])
         size = int(number[1]) if number else 0
-        stored = 0 if data[:8] == THIN and field not in SPECIAL else size
+        stored = 0 if data[:8] == THIN and not is_special(field, place) else size
         if left < stored or raw[58:] != b"`\n" or not number:
             say("Headers", place, f"only {len(raw)} bytes are left for a header" if left < 0 else f"{left} bytes are left, but the size is {size}"
                 if left < stored else f"the size and the end of the header are {show(raw[48:])}")
@@ -86,6 +86,11 @@ def read_bsd_names(entries, say):
             say("Kind", entry.place, f"{zeros} zeros are behind the name {show(entry.name)}, not {right}")
 
 
+def is_special(name, place):
+    """Whether this is a special member. An index of the BSDs or macOS is one at the beginning of the archive only."""
+    return name in SPECIAL and (place == 8 or not name.startswith(b"__."))
+
+
 def is_taken_for_something(name):
     """Whether a reader takes this name, with a slash behind it in a header, for something else (doc 01 §2)."""
     return (name + b"/").startswith((b"/", b"#1/", b"__.SYMDEF")) or name == b"ARFILENAMES"
@@ -95,7 +100,7 @@ def read_other_names(archive, say):
     """Names of the usual kind, of thin archives and of Windows: they're in the header or in the table of long names."""
     thin, coff, table = archive.kind == "GnuThin", archive.rules == "Coff", archive.table
     row_end, next_row, last_row, rows = b"\0" if coff else b"/\n", 0, None, set()
-    for entry in (entry for entry in archive.entries if entry.field not in SPECIAL):
+    for entry in (entry for entry in archive.entries if not is_special(entry.field, entry.place)):
         if not re.match(rb"/\d", entry.field):
             entry.name = entry.field.removesuffix(b"/")
             if thin or entry.name == entry.field or is_taken_for_something(entry.name):
@@ -174,8 +179,7 @@ def read(path, say, nested=False):
         archive.rules = "Coff" if archive.kind == "Gnu" and b"\0" in archive.table and b"/\n" not in archive.table else archive.kind
         read_other_names(archive, say)
     for entry in entries:  # a name in the table of long names is a member's, whatever it looks like
-        of_bsd = entry.name.startswith(b"__.")  # an index of these is one at the beginning of the archive only
-        entry.special = entry.field in SPECIAL and not of_bsd or entry is entries[0] and of_bsd and entry.name in SPECIAL and (entry.field in SPECIAL or archive.kind in ("Bsd", "Darwin"))
+        entry.special = is_special(entry.field, entry.place) or archive.kind in ("Bsd", "Darwin") and entry.name.startswith(b"__.") and is_special(entry.name, entry.place)
     archive.members = [entry for entry in entries if not entry.special]
     archive.numbers = {member.place: number for number, member in enumerate(archive.members)}
     archive.index = entries[0] if entries and entries[0].special and entries[0].name in INDEXES | SORTED else None
