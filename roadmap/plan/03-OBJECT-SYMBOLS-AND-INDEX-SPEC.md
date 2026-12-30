@@ -29,6 +29,7 @@ COFF has no magic, so it comes last, and its header has to make sense: the table
 - The table is the first section of type `SHT_SYMTAB`; its names are in the section that `sh_link` says. `.dynsym` isn't looked at.
 - `e_shnum` 0 means that the number of sections is in `sh_size` of section 0. The section's number of a symbol isn't needed beyond the special ones, so `SHT_SYMTAB_SHNDX` isn't read.
 - **In the index**: every symbol whose binding isn't `STB_LOCAL` and whose section isn't `SHN_UNDEF`. So weak, unique, common and absolute ones, whatever their type and visibility (`case:index_of_every_kind_of_symbol`). A name with a version, `g2@@V1`, stays as it is. An empty name is a name.
+- What's checked is what GNU `ar` checks: the version in the header is 1, the file is no core file, the headers of the sections and the rows of the table have their size, `sh_link` leads to a table of texts, and both tables and all names lie within the object. A program may have no sections, an object may not. A section that's of no interest here may be wrong (`case:index_of_objects_with_odd_headers`).
 - If the object has GCC's own code, or LLVM's in a section `.llvm.lto`, §4 or §5 decides instead.
 
 ## 3. What decides when there's more than one table

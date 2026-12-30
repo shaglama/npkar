@@ -10,16 +10,18 @@ DEFAULT, INTERNAL, HIDDEN, PROTECTED = 0, 1, 2, 3
 EM_386, EM_PPC64, EM_X86_64, EM_AARCH64 = 3, 21, 62, 183
 
 
-def elf(*symbols, bits=64, order="<", machine=EM_X86_64, extra=b"", table=True):
+def elf(*symbols, bits=64, order="<", machine=EM_X86_64, extra=b"", table=True, kind=1, headers=True, extended=False):
     """An ELF object. A symbol: (name, binding=GLOBAL, section=1, visibility=DEFAULT, type=0).
-    `extra` stands in .text, and without `table` there's no symbol table."""
+    `extra` stands in .text, and without `table` there's no symbol table. `kind` is 1 for an object, 2 for a
+    program. Without `headers` there are no sections at all, as in some programs; with `extended` their number
+    stands where it goes when it doesn't fit into 16 bits."""
     rows = [(s,) if isinstance(s, str) else s for s in symbols]
     rows = [(*r, *(GLOBAL, 1, DEFAULT, 0)[len(r) - 1:]) for r in rows]
     rows.sort(key=lambda r: r[1] != LOCAL)
     wide = bits == 64
     strtab, entries = b"\0", [bytes(24 if wide else 16)]
-    for name, binding, section, visibility, kind in rows:
-        at, info = len(strtab), binding << 4 | kind
+    for name, binding, section, visibility, sort in rows:
+        at, info = len(strtab), binding << 4 | sort
         strtab += name.encode() + b"\0"
         entries.append(struct.pack(order + "IBBHQQ", at, info, visibility, section, 0, 0) if wide else
                        struct.pack(order + "IIIBBH", at, 0, 0, info, visibility, section))
@@ -37,13 +39,14 @@ def elf(*symbols, bits=64, order="<", machine=EM_X86_64, extra=b"", table=True):
     entry = len(entries[0])
     section = lambda name, kind, flags, place, link=0, info=0, align=1, size=0: struct.pack(
         order + ("IIQQQQIIQQ" if wide else "IIIIIIIIII"), name, kind, flags, 0, *place, link, info, align, size)
-    sections = [section(0, 0, 0, (0, 0), align=0), section(1, 1, 6, places[0], align=8)]
+    count = (5 if table else 3)
+    sections = [section(0, 0, 0, (0, count if extended else 0), count - 1 if extended else 0, align=0), section(1, 1, 6, places[0], align=8)]
     if table:
         sections += [section(7, 2, 0, places[1], 3, first_global, 8, entry), section(15, 3, 0, places[2])]
     sections.append(section(23, 3, 0, places[3]))
     ident = b"\x7fELF" + bytes([2 if wide else 1, 1 if order == "<" else 2, 1]) + bytes(9)
-    head = ident + struct.pack(order + ("HHIQQQIHHHHHH" if wide else "HHIIIIIHHHHHH"), 1, machine, 1, 0, 0, start + len(parts), 0,
-                               start, 0, 0, 64 if wide else 40, len(sections), len(sections) - 1)
+    head = ident + struct.pack(order + ("HHIQQQIHHHHHH" if wide else "HHIIIIIHHHHHH"), kind, machine, 1, 0, 0, start + len(parts) if headers else 0, 0,
+                               start, 0, 0, 64 if wide else 40, 0 if extended or not headers else count, 0xFFFF if extended else count - 1)
     return head + parts + b"".join(sections)
 
 

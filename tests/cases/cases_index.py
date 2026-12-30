@@ -1,4 +1,6 @@
 """The index of symbols, and what gets into it: doc 01 §3 and doc 03."""
+import struct
+
 import model
 import objects
 from harness import LLVM_BIN, OLD, case, same, true
@@ -42,6 +44,20 @@ def index_of_other_processors(t):
     made = [("x86.o", dict(bits=32, machine=objects.EM_386)), ("arm.o", dict(machine=objects.EM_AARCH64)),
             ("ppc.o", dict(order=">", machine=objects.EM_PPC64)), ("old.o", dict(order=">", bits=32, machine=20))]
     holds(t, [Member(name, objects.elf("in_" + name[:3], **how), ["in_" + name[:3]]) for name, how in made])
+
+
+@case(differs={"llvm": "pads an index without symbols to 8 bytes"})
+def index_of_objects_with_odd_headers(t):
+    """The number of sections may stand elsewhere, a program may have no sections, and one that doesn't matter may be
+    wrong. An object without sections, a core file, and one of another version are files."""
+    good = objects.elf("foo")
+    beyond = good.replace(struct.pack("<QQ", 64, 8), struct.pack("<QQ", 64, 99999), 1)  # .text
+    holds(t, [Member("many.o", objects.elf("foo", extended=True), ["foo"]), Member("many32.o", objects.elf("bar", extended=True, bits=32, order=">"), ["bar"]),
+              Member("program", objects.elf(kind=2, headers=False), []), Member("bare.o", objects.elf(headers=False)),
+              Member("core", objects.elf("foo", kind=4)), Member("other.o", good[:6] + b"\2" + good[7:])])
+    t.file("beyond.o", beyond)
+    t.ar("rc", "y.a", "beyond.o")  # GNU ar says something about it
+    t.is_archive("y.a", model.gnu([Member("beyond.o", beyond, ["foo"])]))
 
 
 @case(differs={"llvm": "pads an index without symbols to 8 bytes"})

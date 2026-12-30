@@ -2,9 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-11 — The port, and ELF
-index_of_other_processors
-
 # WP-12 — COFF
 index_of_an_import_library
 index_of_weak_windows_symbols

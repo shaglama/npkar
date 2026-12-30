@@ -1,0 +1,52 @@
+// Which names a range of bytes offers to a linker, if it's an object (PORT-05, plan doc 03 §1, WP-11).
+//
+// The first bytes say which kind it could be. What only looks like one is a file like any other, and that's
+// no error.
+
+mod:symbols_of;
+
+use "../contracts/handles.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/source.npk".*;
+use "./elf.npk".*;
+
+#[derive(Copy)]
+pub enum:ObjectKind = {
+    NoObject;
+    Elf;
+};
+
+pub func:object_kind_name = string(ObjectKind:k) never fails {
+    pick (k) {
+        (ObjectKind.NoObject) { pass "file"; },
+        (ObjectKind.Elf)      { pass "ELF"; }
+    }
+};
+
+fixed int64:LOOK_AT = 64i64; // so many bytes tell the kind
+
+// The kind that the first bytes of a range speak of.
+pub func:looks_like = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len) never fails {
+    Loaded:l = raw src_load(s, src, at, is (len < LOOK_AT) : len : LOOK_AT);
+    if (l.fault != 0i64) { pass ObjectKind.NoObject; }
+    uint8[]:b = raw src_window(s);
+    if (len >= ELFMAG.len && raw has_text(b, l.at, ELFMAG)) { pass ObjectKind.Elf; }
+    pass ObjectKind.NoObject;
+};
+
+// Puts the names that the `len` bytes at `at` of an open source offer behind s.symbols, in the object's own order.
+// NoObject if it's none, or can't be read to its end.
+pub func:symbols_of = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len) never fails {
+    int64:before = s.symbols.count;
+    ObjectKind:kind = raw looks_like(s, src, at, len);
+    bool:good = false;
+    pick (kind) {
+        (ObjectKind.NoObject) { },
+        (ObjectKind.Elf)      { good = raw elf_symbols(s, src, at, len); }
+    }
+    if (good) { pass kind; }
+    while (s.symbols.count > before) decreases s.symbols.count - before { discard(raw list_pop(@s.symbols)); }
+    pass ObjectKind.NoObject;
+};

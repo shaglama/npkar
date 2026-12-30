@@ -1,8 +1,9 @@
-// The names that an ELF object offers to a linker (plan doc 03 §2; first version, WP-03: 64 bits,
-// lowest byte first).
+// The names that an ELF object offers to a linker (plan doc 03 §2, WP-11): 32 or 64 bits, either byte order,
+// any processor.
 //
 // Nothing in the file is believed: each table is held against the length of the object before it's
-// read. If something doesn't fit, it's no object, and the names found so far are dropped.
+// read. If something doesn't fit, it's no object, and the names found so far are dropped by
+// symbols_of.
 
 mod:elf;
 
@@ -13,65 +14,152 @@ use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "../io/source.npk".*;
 
-fixed int64:MOST_SYMBOLS = 100000000i64;
+pub fixed int64:MOST_SYMBOLS = 100000000i64;
+
+// What the header says, once it makes sense.
+#[derive(Copy)]
+pub struct:Elf = {
+    SourceId:src;
+    int64:base;          // where the object begins in the source
+    int64:len;
+    bool:wide;           // 64 bits
+    bool:big;            // highest byte first
+    int64:sections;      // where their headers are, from the start of the object
+    int64:count;
+    int64:names;         // the number of the section with their names
+};
+
+#[derive(Copy)]
+pub struct:Section = {
+    int64:name;
+    int64:type;
+    int64:flags;
+    int64:at;
+    int64:len;
+    int64:link;
+    int64:row;           // of a table: how long one is
+};
+
+pub func:no_section = Section() never fails {
+    pass Section{ name: 0i64, type: 0i64, flags: 0i64, at: 0i64, len: 0i64, link: 0i64, row: 0i64 };
+};
 
 // Whether a table of `count` rows is within the `len` bytes of the object.
-func:fits = bool(int64:at, int64:count, int64:row, int64:len) never fails {
+pub func:fits = bool(int64:at, int64:count, int64:row, int64:len) never fails requires row > 0i64 {
     if (at < 0i64 || count < 0i64 || at > len) { pass false; }
     pass count <= (len - at) / row;
 };
 
-// Whether the `len` bytes at `base` of an open source are such an object. If so, its names are put
-// behind s.symbols, in the order of its table.
-pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
-    if (len < EHDR64) { pass false; }
-    Loaded:l = raw src_load(s, src, base, EHDR64);
+// A number that has 4 bytes in the one width and 8 in the other.
+func:word = int64(Elf->:e, uint8[]:b, int64:at) never fails {
+    pass is (e.wide) : raw u64_at(b, at, e.big) : raw u32_at(b, at, e.big);
+};
+
+func:row_of = int64(Elf->:e) never fails { pass is (e.wide) : SHDR64 : SHDR32; };
+
+// Section `i`. False if there's none. Whether it lies within the object is another question: others than the
+// tables that matter here may be wrong, and nobody minds.
+pub func:section_at = bool(Session->:s, Elf->:e, int64:i, Section->:x) never fails {
+    if (i < 0i64 || i >= e.count) { pass false; }
+    int64:row = raw row_of(e);
+    Loaded:l = raw src_load(s, e.src, e.base + e.sections + (i * row), row);
     if (l.fault != 0i64) { pass false; }
     uint8[]:b = raw src_window(s);
-    if (!(raw has_text(b, l.at, ELFMAG))) { pass false; }
-    if ((raw u8_at(b, l.at + EI_CLASS)) != ELFCLASS64 || (raw u8_at(b, l.at + EI_DATA)) != ELFDATA2LSB) { pass false; }
-    int64:sections = raw u64_at(b, l.at + 40i64, false);
-    int64:row = raw u16_at(b, l.at + 58i64, false);
-    int64:count = raw u16_at(b, l.at + 60i64, false);
-    if (row != SHDR64 || !(raw fits(sections, count, SHDR64, len))) { pass false; }
+    int64:size = is (e.wide) : 8i64 : 4i64;
+    x.name = raw u32_at(b, l.at, e.big);
+    x.type = raw u32_at(b, l.at + 4i64, e.big);
+    x.flags = raw word(e, b, l.at + 8i64);
+    x.at = raw word(e, b, l.at + 8i64 + (2i64 * size));
+    x.len = raw word(e, b, l.at + 8i64 + (3i64 * size));
+    x.link = raw u32_at(b, l.at + 8i64 + (4i64 * size), e.big);
+    x.row = raw word(e, b, l.at + row - size);
+    pass true;
+};
 
-    l = raw src_load(s, src, base + sections, count * SHDR64);
+// Reads the header. False if it isn't that of an ELF object.
+pub func:open_elf = bool(Session->:s, SourceId:src, int64:base, int64:len, Elf->:e) never fails {
+    if (len < EHDR32) { pass false; }
+    Loaded:l = raw src_load(s, src, base, is (len < EHDR64) : EHDR32 : EHDR64);
     if (l.fault != 0i64) { pass false; }
-    b = raw src_window(s);
-    int64:i = 0i64;
-    while (i < count && (raw u32_at(b, l.at + (i * SHDR64) + 4i64, false)) != SHT_SYMTAB) decreases count - i { i = i + 1i64; }
-    if (i == count) { pass true; } // an object without symbols
-    int64:h = l.at + (i * SHDR64);
-    int64:table = raw u64_at(b, h + 24i64, false);
-    int64:symbols = (raw u64_at(b, h + 32i64, false)) / SYM64;
-    int64:link = raw u32_at(b, h + 40i64, false);
-    if (link >= count) { pass false; }
-    h = l.at + (link * SHDR64);
-    int64:names = raw u64_at(b, h + 24i64, false);
-    int64:names_len = raw u64_at(b, h + 32i64, false);
-    if (symbols > MOST_SYMBOLS || !(raw fits(table, symbols, SYM64, len)) || !(raw fits(names, names_len, 1i64, len))) { pass false; }
+    uint8[]:b = raw src_window(s);
+    int64:class = raw u8_at(b, l.at + EI_CLASS);
+    int64:order = raw u8_at(b, l.at + EI_DATA);
+    if (!(raw has_text(b, l.at, ELFMAG)) || (raw u8_at(b, l.at + EI_VERSION)) != EV_CURRENT || (class != ELFCLASS32 && class != ELFCLASS64) || (order != ELFDATA2LSB && order != ELFDATA2MSB)) { pass false; }
+    e.src = src;
+    e.base = base;
+    e.len = len;
+    e.wide = class == ELFCLASS64;
+    e.big = order == ELFDATA2MSB;
+    if (e.wide && len < EHDR64) { pass false; }
+    e.sections = raw word(e, b, l.at + (is (e.wide) : 40i64 : 32i64));
+    int64:rest = l.at + (is (e.wide) : 58i64 : 46i64);
+    int64:row = raw u16_at(b, rest, e.big);
+    e.count = raw u16_at(b, rest + 2i64, e.big);
+    e.names = raw u16_at(b, rest + 4i64, e.big);
+    int64:type = raw u16_at(b, l.at + 16i64, e.big);
+    if (type == ET_CORE) { pass false; }
+    if (e.sections == 0i64) { // as a program may be, and no object is
+        e.count = 0i64;
+        pass type != ET_REL;
+    }
+    if (row != (raw row_of(e)) || !(raw fits(e.sections, 1i64, row, len))) { pass false; }
+    // What doesn't fit into 16 bits stands in the first section, which is none
+    Section:zero = raw no_section();
+    if (e.count == 0i64 || e.names == SHN_XINDEX) {
+        int64:count = e.count;
+        e.count = 1i64;
+        if (!(raw section_at(s, e, 0i64, @zero))) { pass false; }
+        e.count = is (count == 0i64) : zero.len : count;
+        if (e.names == SHN_XINDEX) { e.names = zero.link; }
+    }
+    pass raw fits(e.sections, e.count, row, len);
+};
+
+// The names of what's defined in table `t` and isn't local go behind s.symbols, in the order of the table.
+func:read_table = bool(Session->:s, Elf->:e, Section:t) never fails {
+    Section:texts = t;
+    if (!(raw section_at(s, e, t.link, @texts)) || texts.type != SHT_STRTAB || !(raw fits(texts.at, texts.len, 1i64, e.len))) { pass false; }
+    int64:row = is (e.wide) : SYM64 : SYM32;
+    if (t.row != row || !(raw fits(t.at, t.len, 1i64, e.len))) { pass false; }
+    int64:count = t.len / row;
+    if (count > MOST_SYMBOLS) { pass false; }
 
     // First where the names are, and then the names: both tables go through one window.
     List<int64>:wanted = raw list_init::<int64>(64i64);
-    l = raw src_load(s, src, base + table, symbols * SYM64);
+    Loaded:l = raw src_load(s, e.src, e.base + t.at, count * row);
     if (l.fault != 0i64) { pass false; }
-    b = raw src_window(s);
-    for (int64:k in 0i64...symbols) {
-        int64:at = l.at + (k * SYM64);
-        if (((raw u8_at(b, at + 4i64)) >> 4i64) == STB_LOCAL) { continue; }
-        if ((raw u16_at(b, at + 6i64, false)) == SHN_UNDEF) { continue; }
-        int64:name = raw u32_at(b, at, false);
-        if (name >= names_len) { pass false; }
+    uint8[]:b = raw src_window(s);
+    int64:info = is (e.wide) : 4i64 : 12i64;
+    int64:section = is (e.wide) : 6i64 : 14i64;
+    for (int64:k in 0i64...count) {
+        int64:at = l.at + (k * row);
+        if (((raw u8_at(b, at + info)) >> 4i64) == STB_LOCAL) { continue; }
+        if ((raw u16_at(b, at + section, e.big)) == SHN_UNDEF) { continue; }
+        int64:name = raw u32_at(b, at, e.big);
+        if (name >= texts.len) { pass false; }
         drop list_push(@wanted, name);
     }
     if (wanted.count == 0i64) { pass true; }
-    l = raw src_load(s, src, base + names, names_len);
+    l = raw src_load(s, e.src, e.base + texts.at, texts.len);
     if (l.fault != 0i64) { pass false; }
     b = raw src_window(s);
     for (int64:k in 0i64...wanted.count) {
         int64:from = l.at + wanted[k];
-        int64:to = raw zero_from(b, from, l.at + names_len);
+        int64:to = raw zero_from(b, from, l.at + texts.len);
         drop list_push(@s.symbols, raw name_add_bytes(s, b, from, to - from));
     }
     pass true;
+};
+
+// Whether the `len` bytes at `base` of an open source are such an object. If so, its names are put
+// behind s.symbols.
+pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
+    Elf:e = Elf{ src: src, base: base, len: len, wide: false, big: false, sections: 0i64, count: 0i64, names: 0i64 };
+    if (!(raw open_elf(s, src, base, len, @e))) { pass false; }
+    Section:x = raw no_section();
+    for (int64:i in 1i64...(is (e.count > 1i64) : e.count : 1i64)) {
+        if (!(raw section_at(s, @e, i, @x))) { pass false; }
+        if (x.type == SHT_SYMTAB) { pass raw read_table(s, @e, x); }
+    }
+    pass true; // an object without symbols
 };
