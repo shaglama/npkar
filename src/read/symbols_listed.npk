@@ -1,0 +1,126 @@
+// What the index of an archive says: which symbol the member at which place has (plan doc 01 §2, §3, §6, WP-29).
+//
+// Whoever changes an archive makes a new index and never asks the old one. Only `t --json` and `--check` look into it, so a damaged
+// one does no harm here: what can be read of it is handed on, with a word about what's wrong.
+
+mod:symbols_listed;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/source.npk".*;
+use "./head.npk".*;
+use "./kind.npk".*;
+use "./names_gnu.npk".*;
+
+pub struct:SymbolsListed = {
+    int64:header;            // of the index, or 0 if there's none
+    int64:next;              // and of what's behind it
+    bool:wide;               // its numbers have 64 bits
+    Role:role;
+    bool:by_name;            // sorted by name, as some tools of the BSDs do, and not by member
+    List<int64>:places;      // of a member's header, for each symbol, or -1 for a number beyond all of them
+    List<NameId>:names;
+    int64:fault;             // why the file can't be read, or 0
+    string:wrong;            // what's wrong with the form, or ""
+};
+
+fixed string:TOO_MANY   = "it says that it has more symbols than there's room for";
+fixed string:NO_NAMES   = "it has fewer names than symbols";
+fixed string:ODD_REST   = "something else than zeros is behind its names";
+fixed string:ODD_NAMES  = "its names aren't one behind the other";
+fixed string:MORE_NAMES = "it has more names than symbols";
+fixed int64:MOST_FILL   = 7i64;  // zeros behind the names, up to a multiple of 8
+
+func:number_at = int64(uint8[]:b, int64:at, bool:wide, bool:big) never fails {
+    pass is (wide) : raw u64_at(b, at, big) : raw u32_at(b, at, big);
+};
+
+// Zeros and nothing else, and not too many.
+func:only_zeros = bool(uint8[]:b, int64:at, int64:until) never fails {
+    if (until - at > MOST_FILL) { pass false; }
+    for (int64:i in at...until) { if (b[i] != 0u8) { pass false; } }
+    pass true;
+};
+
+// How many symbols, a place for each, and the names one behind the other. `at` to `until` is the contents in the window.
+func:read_usual = NIL(Session->:s, SymbolsListed->:x, int64:at, int64:until) never fails {
+    uint8[]:b = raw src_window(s);
+    int64:number = is (x.wide) : 8i64 : 4i64;
+    if (until - at < number) { x.wrong = string_concat(TOO_MANY, ""); pass NIL; }
+    int64:count = raw number_at(b, at, x.wide, true);
+    if (count < 0i64 || count > ((until - at) / number) - 1i64) { x.wrong = string_concat(TOO_MANY, ""); pass NIL; }
+    int64:name = at + (number * (count + 1i64));
+    for (int64:i in 0i64...count) {
+        int64:zero = raw zero_from(b, name, until);
+        if (zero >= until) { x.wrong = string_concat(NO_NAMES, ""); pass NIL; }
+        drop list_push(@x.places, raw number_at(b, at + (number * (i + 1i64)), x.wide, true));
+        drop list_push(@x.names, raw name_add_bytes(s, b, name, zero - name));
+        name = zero + 1i64;
+    }
+    if (!(raw only_zeros(b, name, until))) { x.wrong = string_concat(ODD_REST, ""); }
+    pass NIL;
+};
+
+// The length of the pairs, for each symbol a pair of its name's place and its member's, the length of the names, and the names.
+func:read_bsd = NIL(Session->:s, SymbolsListed->:x, int64:at, int64:until) never fails {
+    uint8[]:b = raw src_window(s);
+    int64:number = is (x.wide) : 8i64 : 4i64;
+    int64:room = (until - at) - (2i64 * number);
+    if (room < 0i64) { x.wrong = string_concat(TOO_MANY, ""); pass NIL; }
+    int64:pairs = raw number_at(b, at, x.wide, false);
+    if (pairs < 0i64 || pairs > room || (pairs % (2i64 * number)) != 0i64) { x.wrong = string_concat(TOO_MANY, ""); pass NIL; }
+    int64:names = at + (2i64 * number) + pairs;
+    int64:names_len = raw number_at(b, names - number, x.wide, false);
+    if (names_len < 0i64 || names_len > until - names) { x.wrong = string_concat(NO_NAMES, ""); pass NIL; }
+    int64:behind = 0i64; // the last name
+    for (int64:i in 0i64...(pairs / (2i64 * number))) {
+        int64:pair = at + number + (2i64 * number * i);
+        int64:name = raw number_at(b, pair, x.wide, false);
+        if (name < 0i64 || name >= names_len || (name != behind && !x.by_name)) { x.wrong = string_concat(ODD_NAMES, ""); pass NIL; }
+        int64:zero = raw zero_from(b, names + name, names + names_len);
+        if (zero >= names + names_len) { x.wrong = string_concat(ODD_NAMES, ""); pass NIL; }
+        drop list_push(@x.places, raw number_at(b, pair + number, x.wide, false));
+        drop list_push(@x.names, raw name_add_bytes(s, b, names + name, zero - (names + name)));
+        behind = (zero + 1i64) - names;
+    }
+    if (!x.by_name && !(raw only_zeros(b, names + behind, names + names_len))) { x.wrong = string_concat(MORE_NAMES, ""); }
+    else if (!(raw only_zeros(b, names + names_len, until))) { x.wrong = string_concat(ODD_REST, ""); }
+    pass NIL;
+};
+
+// Reads the index whose header is at `header` of an open archive, or none if that's 0.
+pub func:symbols_listed = SymbolsListed(Session->:s, SourceId:src, int64:header, bool:thin) never fails {
+    SymbolsListed:x = SymbolsListed{
+        header: 0i64, next: 0i64, wide: false, role: Role.Member, by_name: false, places: raw list_init::<int64>(64i64),
+        names: raw list_init::<NameId>(64i64), fault: 0i64, wrong: ""
+    };
+    if (header == 0i64) { pass x; }
+    Head:h = raw new_head();
+    if (!(raw read_head(s, src, header, raw no_table(), thin, @h))) { x.fault = h.fault; pass x; }
+    Loaded:l = raw src_load(s, src, h.contents, h.len);
+    if (l.fault != 0i64) { x.fault = l.fault; pass x; }
+    string:name = raw name_text(s, h.name);
+    x.header = header;
+    x.next = h.next;
+    x.role = h.role;
+    x.wide = h.role == Role.IndexOfMacos || raw same_text(name, NAME_INDEX_WIDE);
+    x.by_name = (raw same_text(name, NAME_BSD_SORTED)) || raw same_text(name, NAME_BSD_64_SORTED);
+    if (h.role == Role.Index) { drop read_usual(s, @x, l.at, l.at + h.len); }
+    else if (h.role != Role.Other) { drop read_bsd(s, @x, l.at, l.at + h.len); }
+    pass x;
+};
+
+// The number of the member whose header is at a place, or -1. Members stand in the order of their headers.
+pub func:member_at = int64(Session->:s, int64:header) never fails {
+    int64:from = 0i64;
+    int64:until = s.members.count;
+    while (from < until) decreases until - from {
+        int64:middle = from + ((until - from) / 2i64);
+        if (s.members[middle].header < header) { from = middle + 1i64; } else { until = middle; }
+    }
+    pass is (from < s.members.count && s.members[from].header == header) : from : 0i64 - 1i64;
+};

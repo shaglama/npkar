@@ -33,7 +33,7 @@ pub func:put_zeros = NIL(Out->:o, int64:n) never fails {
 };
 
 // Whether the first of two texts comes first by its bytes.
-func:is_before = bool(string:a, string:b) never fails {
+pub func:is_before = bool(string:a, string:b) never fails {
     int64:n = is (a.len < b.len) : a.len : b.len;
     for (int64:i in 0i64...n) {
         if (a.ptr[i] != b.ptr[i]) { pass a.ptr[i] < b.ptr[i]; }

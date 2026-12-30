@@ -27,8 +27,9 @@ from types import SimpleNamespace
 show, ignore = lambda name: repr(bytes(name))[1:], lambda *fault: None
 LLVM = os.environ.get("LLVM_BIN", "/usr/lib/llvm-20/bin")
 HEADER, THIN = 60, b"!<thin>\n"
-INDEXES, WIDE = {b"/", b"/SYM64/", b"__.SYMDEF", b"__.SYMDEF_64"}, {b"/SYM64/", b"__.SYMDEF_64"}
-SPECIAL = INDEXES | {b"//", b"/<ECSYMBOLS>/", b"/<HYBRIDMAP>/", b"__.SYMDEF SORTED", b"__.SYMDEF_64 SORTED"}
+SORTED = {b"__.SYMDEF SORTED", b"__.SYMDEF_64 SORTED"}       # which neither reference tool writes, but Apple's do
+INDEXES, WIDE = {b"/", b"/SYM64/", b"__.SYMDEF", b"__.SYMDEF_64"}, {b"/SYM64/", b"__.SYMDEF_64", b"__.SYMDEF_64 SORTED"}
+SPECIAL = INDEXES | SORTED | {b"//", b"/<ECSYMBOLS>/", b"/<HYBRIDMAP>/"}
 # The special members that a kind has, in this order. Each may be missing.
 PLACES = {"Gnu": [{b"/", b"/SYM64/"}, {b"//"}], "GnuThin": [{b"/", b"/SYM64/"}, {b"//"}], "Coff": [{b"/", b"/SYM64/"}, {b"/"}, {b"//"}],
           "Bsd": [{b"__.SYMDEF", b"/SYM64/"}], "Darwin": [{b"__.SYMDEF", b"__.SYMDEF_64"}]}
@@ -173,7 +174,7 @@ def read(path, say, nested=False):
         entry.special = entry.field in SPECIAL or archive.kind in ("Bsd", "Darwin") and entry.name in SPECIAL and entry.name.startswith(b"__.")
     archive.members = [entry for entry in entries if not entry.special]
     archive.numbers = {member.place: number for number, member in enumerate(archive.members)}
-    archive.index = entries[0] if entries and entries[0].special and entries[0].name in INDEXES else None
+    archive.index = entries[0] if entries and entries[0].special and entries[0].name in INDEXES | SORTED else None
     if archive.kind == "GnuThin" and not nested:
         follow_thin(archive, say)
     return archive
@@ -205,12 +206,12 @@ def read_index(index, say):
     numbers = struct.unpack(f"<{pairs_length // width}{'Q' if width == 8 else 'I'}", body[width:names_at - width])
     for at, place in zip(numbers[::2], numbers[1::2]):
         end = body.find(b"\0", names_at + at, fill_at)
-        if at != next_name or end < 0:
+        if at != next_name and index.name not in SORTED or end < 0:
             bad(names_at, f"the name of symbol {len(pairs)} is at {at}, not at {next_name}, or has no end")
             return pairs
         pairs.append((place, body[names_at + at:end]))
         next_name = end + 1 - names_at
-    if next_name != names_length and (pairs or body[names_at:fill_at] != bytes(3)):
+    if next_name != names_length and index.name not in SORTED and (pairs or body[names_at:fill_at] != bytes(3)):
         bad(names_at + next_name, "there are names without a symbol")
     if body[fill_at:] != bytes(-(index.start + fill_at) % 8):
         bad(fill_at, f"{show(body[fill_at:][:20])} is behind the names, which doesn't fill them to a multiple of 8")
@@ -271,6 +272,8 @@ def check_symbols(archive, rules, pairs, found, say):
         if whose == "LLVM":
             # Names from assembly may be missing (doc 03 §5), and llvm-ar goes by the machine code, if any. So only extra names are faults.
             right = set(names) <= {name for _, name in symbols}
+        elif archive.index.name in SORTED:
+            right = whose is None or sorted(names) == sorted(expected)
         elif whose == "Windows" and rules != "Coff":
             # Weak externals without a section: GNU ar leaves them out and llvm-ar doesn't. Both are taken, for all or none.
             right = right or names == [name for kind, name in symbols if kind != b"W"]
@@ -303,6 +306,9 @@ def check_index(archive, rules, say):
     order = [numbers.get(place, -1) for place, _ in pairs]
     if -1 in order:
         say("Index", index.place, f"symbol {order.index(-1)} is at {pairs[order.index(-1)][0]}, where no member's header is")
+    elif index.name in SORTED:
+        if [name for _, name in pairs] != sorted(name for _, name in pairs):
+            say("Index", index.place, "the names aren't sorted, though the index says so")
     elif order != sorted(order):
         say("Index", index.place, "the symbols aren't in the order of the members")
     if rules != "Coff":
@@ -365,7 +371,7 @@ def listing(path):
         source = member.origin or member        # The fields of a member in another archive are those of its header there (doc 01 §5).
         date, owner, group, mode = (re.fullmatch(rb" *(%b) *" % form, source.raw[at:end]) for (at, end, _), form in
                                     zip(FIELDS.values(), (rb"-?\d+", rb"\d+", rb"\d+", rb"[0-7]+")))
-        members.append({"name": text(member.name), "header": member.place, "size": source.length, "mode": text(mode[1]) if mode else "0",
+        members.append({"name": text(member.name), "header": member.place, "size": source.length, "mode": f"{int(mode[1], 8):o}" if mode else "0",
                         "date": int(date[1]) if date else 0, "owner": int(owner[1]) if owner else 0, "group": int(group[1]) if group else 0})
         members[-1] |= {"path": text(member.path)} if member.path else {"contents": member.start}
         members[-1] |= {"inside": member.inside} if member.inside else {}

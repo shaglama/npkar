@@ -65,7 +65,7 @@ func:read_members = bool(Session->:s, Found->:a) never fails {
     int64:at = MAGIC.len;
     while (at < size && !(raw only_newlines(s, src, at, size))) decreases size - at {
         bool:good = raw read_head(s, src, at, table, thin, @h);
-        if (good && h.role == Role.Table) { table = raw load_table(s, src, @h); }
+        if (good && h.role == Role.Table) { table = raw load_table(s, src, @h, g.indexes == 2i64); }
         if (h.fault != 0i64) { drop say(s, FILE_READ, s.opts.archive, raw why(h.fault)); pass false; }
         if (!good) { drop say_at(s, h.code, s.opts.archive, at, h.detail); pass false; }
         if (h.role == Role.Member) {

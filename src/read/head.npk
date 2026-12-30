@@ -25,6 +25,7 @@ pub struct:Head = {
     Role:role;
     Form:form;
     NameId:name;
+    int64:row;           // where that begins in the table of long names, or -1
     int64:inside;        // in a thin archive: where the header is in the archive with this name, or 0
     int64:contents;      // where they begin, or -1 if they're not here
     int64:len;           // of the contents alone
@@ -39,7 +40,7 @@ pub struct:Head = {
 
 pub func:new_head = Head() never fails {
     pass Head{
-        fault: 0i64, code: 0i64, detail: "", role: Role.Member, form: Form.Plain, name: NO_NAME, inside: 0i64,
+        fault: 0i64, code: 0i64, detail: "", role: Role.Member, form: Form.Plain, name: NO_NAME, row: 0i64 - 1i64, inside: 0i64,
         contents: 0i64, len: 0i64, next: 0i64, date: 0i64, owner: 0i64, group: 0i64, mode: 0i64, odd_fields: false, ends_in_slash: false
     };
 };
@@ -109,6 +110,7 @@ pub func:read_head = bool(Session->:s, SourceId:src, int64:at, Table:table, bool
     GnuName:g = raw gnu_name(s, field, table);
     if (g.name.i == 0i64) { pass raw bad(h, ARC_BAD_HEADER, "its long name isn't in the table"); }
     h.name = g.name;
+    h.row = g.row;
     if (g.in_table) { h.form = Form.InTable; } else if (g.slash) { h.form = Form.Slash; }
     if (thin) { h.inside = g.inside; }
     pass true;

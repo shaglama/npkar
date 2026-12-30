@@ -1,0 +1,331 @@
+// Whether an archive is as it should be: --check (plan doc 02 §8.3, WP-29).
+//
+// A reader takes much that no archiver writes (plan doc 01 §7). Here that's looked at as closely as it can be, header by header, and
+// each fault gets a message. What some archiver writes on purpose is none: the BSDs' names without zeros, or the empty owners of
+// Windows's tools.
+
+mod:check;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/paths.npk".*;
+use "../io/region.npk".*;
+use "../io/source.npk".*;
+use "../io/bytes.npk".*;
+use "../driver/messages.npk".*;
+use "../layout/name_places.npk".*;
+use "../read/archive.npk".*;
+use "../read/found.npk".*;
+use "../read/head.npk".*;
+use "../read/kind.npk".*;
+use "../read/names_gnu.npk".*;
+use "../read/symbols_listed.npk".*;
+use "../read/thin.npk".*;
+use "./check_index.npk".*;
+
+// What the walk from header to header remembers.
+struct:Walk = {
+    SourceId:source;
+    int64:size;              // of the archive
+    int64:last_role;         // how far the special members have come, by rank_of
+    int64:member;            // the number of the next one
+    int64:first_member;      // where its header is, or 0
+    int64:second_index;      // the header of the second one of Windows, or 0
+    bool:wide;               // an index has 64 bits
+    int64:table_at;          // that of the table of long names, or 0
+    Table:table;
+    List<uint8>:rows;        // for each byte of the table: ROW_BEGINS, or ROW_USED if a member's name is there too, or 0
+    bool:slashes;            // there are names as GNU ar writes them
+    List<int64>:plain;       // members with a name in the header and no slash behind it
+};
+
+fixed uint8:ROW_BEGINS = 1u8;
+fixed uint8:ROW_USED   = 2u8;
+
+// A field that isn't what it should be, as it stands there.
+func:quoted = string(string:what, string:field) never fails {
+    int64:n = field.len;
+    while (n > 0i64 && field.ptr[n - 1i64] == 32u8) decreases n { n = n - 1i64; }
+    pass string_concat(what, string_concat(" is `", string_concat(raw text_part(field, 0i64, n), "'")));
+};
+
+// Whether a field has a number the way every archiver writes it: from the left, without needless zeros, and spaces behind it.
+func:is_number = bool(string:field, int64:base, bool:minus) never fails {
+    int64:from = is (minus && field.len > 0i64 && field.ptr[0i64] == 45u8) : 1i64 : 0i64;
+    int64:n = from;
+    while (n < field.len && field.ptr[n] >= 48u8 && (field.ptr[n] => int64) < 48i64 + base) decreases field.len - n { n = n + 1i64; }
+    if (n == from || (field.ptr[from] == 48u8 && n - from > 1i64)) { pass false; }
+    for (int64:i in n...field.len) { if (field.ptr[i] != 32u8) { pass false; } }
+    pass true;
+};
+
+func:is_blank = bool(string:field) never fails {
+    for (int64:i in 0i64...field.len) { if (field.ptr[i] != 32u8) { pass false; } }
+    pass true;
+};
+
+func:report = NIL(Session->:s, Head->:h, int64:at, string:detail) never fails {
+    pass raw say_member_at(s, ARC_CHECK, s.opts.archive, h.name, at, detail);
+};
+
+// The fields of a header. That of the table has none but its size, and Windows's tools leave out owners.
+func:check_field = NIL(Session->:s, Head->:h, int64:at, string:what, string:field, int64:base) never fails {
+    bool:is_table = h.role == Role.Table;
+    if ((is_table || (s.kind == ArchiveKind.Coff && field.len == OWNER_WIDTH)) && raw is_blank(field)) { pass NIL; }
+    if (!(is_table && s.kind != ArchiveKind.Coff) && raw is_number(field, base, field.len == DATE_WIDTH)) { pass NIL; }
+    pass raw report(s, h, at, raw quoted(what, field));
+};
+
+func:check_fields = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
+    Loaded:l = raw src_load(s, w.source, at, HEADER_LEN);
+    if (l.fault != 0i64) { pass NIL; } // which is said at the end
+    string:text = raw region_text(s.window.mem, l.at, HEADER_LEN);
+    drop check_field(s, h, at, "the date", raw text_part(text, DATE_AT, DATE_WIDTH), 10i64);
+    drop check_field(s, h, at, "the owner", raw text_part(text, OWNER_AT, OWNER_WIDTH), 10i64);
+    drop check_field(s, h, at, "the group", raw text_part(text, GROUP_AT, GROUP_WIDTH), 10i64);
+    drop check_field(s, h, at, "the mode", raw text_part(text, MODE_AT, MODE_WIDTH), 8i64);
+    string:size = raw text_part(text, SIZE_AT, SIZE_WIDTH);
+    if (!(raw is_number(size, 10i64, false))) { drop report(s, h, at, raw quoted("the size", size)); }
+    pass NIL;
+};
+
+// An odd length is filled with a newline. It counts for the size nowhere but with macOS.
+func:check_padding = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
+    if (h.contents < 0i64 || (h.contents + h.len) % 2i64 == 0i64) { pass NIL; }
+    if (h.contents + h.len >= w.size) { pass raw report(s, h, at, "no newline fills its odd length"); }
+    Loaded:l = raw src_load(s, w.source, h.contents + h.len, 1i64);
+    if (l.fault == 0i64 && (raw src_window(s))[l.at] != 10u8) { drop report(s, h, at, "its odd length is filled with something else than a newline"); }
+    pass NIL;
+};
+
+// The order in which special members stand, all of them in front of the others.
+func:rank_of = int64(Walk->:w, Role:role) never fails {
+    pick (role) {
+        (Role.Index)  { pass is (w.last_role == 1i64) : 2i64 : 1i64; },
+        (Role.IndexOfBsd, Role.IndexOfMacos) { pass 1i64; },
+        (Role.Table)  { pass 3i64; },
+        (Role.Other)  { pass is (w.last_role < 4i64) : w.last_role : 4i64; }, // anywhere behind the first index
+        (Role.Member) { pass 5i64; }
+    }
+};
+
+func:belongs = bool(Session->:s, Head->:h) never fails {
+    bool:of_bsd = s.kind == ArchiveKind.Bsd || s.kind == ArchiveKind.Darwin;
+    pick (h.role) {
+        (Role.Index)  { pass !of_bsd || raw same_text(raw name_text(s, h.name), NAME_INDEX_WIDE); },
+        (Role.IndexOfBsd, Role.IndexOfMacos) { pass of_bsd; },
+        (Role.Table)  { pass !of_bsd; },
+        (Role.Other)  { pass s.kind == ArchiveKind.Coff; },
+        (Role.Member) { pass true; }
+    }
+};
+
+func:check_order = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
+    int64:rank = raw rank_of(w, h.role);
+    if (!(raw belongs(s, h)) || (h.role == Role.Other && rank == 0i64)) { drop report(s, h, at, "this special member belongs to another kind of archive"); }
+    else if (h.role != Role.Member && w.last_role == 5i64) { drop report(s, h, at, "this special member stands behind others that are none"); }
+    else if (h.role != Role.Member && h.role != Role.Other && (rank <= w.last_role || (rank == 2i64 && s.kind != ArchiveKind.Coff))) {
+        drop report(s, h, at, "there's another special member of this name, or one that comes later");
+    }
+    if (h.role == Role.Index && raw same_text(raw name_text(s, h.name), NAME_INDEX_WIDE)) { w.wide = true; }
+    if (rank == 2i64 && w.wide) { drop report(s, h, at, "beside an index of 64 bits, there's no second one"); }
+    if (rank == 2i64) { w.second_index = at; }
+    w.last_role = rank;
+    pass NIL;
+};
+
+// Marks where the rows of the table of long names begin.
+func:find_rows = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
+    w.table = raw load_table(s, w.source, h, s.kind == ArchiveKind.Coff);
+    w.table_at = at;
+    string:t = raw name_text(s, w.table.rows);
+    while (w.rows.count < t.len) decreases t.len - w.rows.count { drop list_push(@w.rows, 0u8); }
+    int64:row = 0i64;
+    while (row < t.len) decreases t.len - row {
+        Row:r = raw row_from(t, w.table.by, row);
+        if (r.until >= 0i64) { w.rows[row] = ROW_BEGINS; }
+        row = r.next;
+    }
+    pass NIL;
+};
+
+// Whether every row of the table is some member's name. Behind them there's a newline, if that makes the length even.
+func:check_rows = NIL(Session->:s, Walk->:w) never fails {
+    if (w.table_at == 0i64) { pass NIL; }
+    NameId:name = raw name_add(s, NAME_TABLE);
+    string:t = raw name_text(s, w.table.rows);
+    if (t.len > 0i64 && w.table.by == RowEnd.Newline) { drop say_member_at(s, ARC_CHECK, s.opts.archive, name, w.table_at, "a newline alone ends its names, which not all programs understand"); }
+    int64:row = 0i64;
+    while (row < t.len && w.rows[row] != 0u8) decreases t.len - row {
+        Row:r = raw row_from(t, w.table.by, row);
+        if (w.rows[row] == ROW_BEGINS) {
+            drop say_member_at(s, ARC_CHECK, s.opts.archive, name, w.table_at, raw quoted("no member has the name in it that", raw text_part(t, row, r.until - row)));
+        }
+        row = r.next;
+    }
+    if (row < t.len && !(row + 1i64 == t.len && t.ptr[row] == 10u8)) {
+        drop say_member_at(s, ARC_CHECK, s.opts.archive, name, w.table_at, "something else than a newline is behind the names");
+    }
+    pass NIL;
+};
+
+// The field of a name in the table is a slash and its row. In a thin archive a place may follow, and the slash of another name may be left
+// in the last byte, as from old versions of GNU ar.
+func:check_reference = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
+    if (h.row >= 0i64 && h.row < w.rows.count) {
+        if (w.rows[h.row] == 0u8) { drop report(s, h, at, "its name begins in the middle of another in the table of long names"); }
+        else { w.rows[h.row] = ROW_USED; }
+    }
+    Loaded:l = raw src_load(s, w.source, at, NAME_WIDTH);
+    if (l.fault != 0i64) { pass NIL; }
+    string:field = raw region_text(s.window.mem, l.at, NAME_WIDTH);
+    int64:n = 1i64;
+    while (n < NAME_WIDTH && field.ptr[n] >= 48u8 && field.ptr[n] <= 58u8) decreases NAME_WIDTH - n { // digits, or the colon
+        if (field.ptr[n] == 58u8 && s.kind != ArchiveKind.GnuThin) { break; }
+        n = n + 1i64;
+    }
+    int64:until = is (h.ends_in_slash) : NAME_WIDTH - 1i64 : NAME_WIDTH;
+    if (n < until && !(raw is_blank(raw text_part(field, n, until - n)))) { drop report(s, h, at, raw quoted("the name's field", field)); }
+    pass NIL;
+};
+
+// The name in front of the contents. If it has zeros behind it, there are as many as it takes for the contents to begin at a multiple of 8,
+// counted as if there were no index.
+func:check_front = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
+    int64:name = at + HEADER_LEN + (raw name_len(s, h.name));
+    if (h.contents > name) {
+        Loaded:l = raw src_load(s, w.source, name, h.contents - name);
+        if (l.fault != 0i64) { pass NIL; }
+        uint8[]:b = raw src_window(s);
+        for (int64:i in 0i64...(h.contents - name)) {
+            if (b[l.at + i] != 0u8) { pass raw report(s, h, at, "something else than zeros is behind its name"); }
+        }
+        if ((h.contents - (w.first_member - MAGIC_LEN)) % 8i64 != 0i64) { drop report(s, h, at, "the zeros behind its name don't fill it to a multiple of 8"); }
+    }
+    if (s.kind == ArchiveKind.Darwin && (h.contents % 8i64 != 0i64 || h.len % 8i64 != 0i64)) {
+        drop report(s, h, at, "its contents don't begin and end at a multiple of 8, as macOS wants it");
+    }
+    pass NIL;
+};
+
+func:has_zero = bool(string:t) never fails {
+    for (int64:i in 0i64...t.len) { if (t.ptr[i] == 0u8) { pass true; } }
+    pass false;
+};
+
+func:check_name = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
+    string:name = raw name_text(s, h.name);
+    if (h.form == Form.InFront) { drop check_front(s, w, h, at); }
+    if (h.form == Form.InTable) { drop check_reference(s, w, h, at); }
+    if (name.len == 0i64) { pass raw report(s, h, at, "it has no name"); }
+    bool:of_bsd = s.kind == ArchiveKind.Bsd || s.kind == ArchiveKind.Darwin;
+    if (s.kind == ArchiveKind.GnuThin) {
+        if (h.form != Form.InTable) { drop report(s, h, at, "its name isn't in the table of long names, as in all thin archives"); }
+        pass NIL;
+    }
+    if (h.form == Form.Plain || h.form == Form.Slash) {
+        Loaded:l = raw src_load(s, w.source, at, NAME_WIDTH);
+        if (l.fault == 0i64 && raw has_zero(raw region_text(s.window.mem, l.at, NAME_WIDTH))) { pass raw report(s, h, at, "there's a zero in its name"); }
+    }
+    if (h.form == Form.Slash) {
+        if (of_bsd) { drop report(s, h, at, "a slash is behind its name, as in no archive of this kind"); }
+        else if (!(raw is_plain(name))) { drop report(s, h, at, "a name like this belongs into the table of long names: in a header, it's taken for something else"); }
+    }
+    if (h.form == Form.Slash || h.form == Form.InTable) { w.slashes = true; }
+    if (h.form == Form.Plain) {
+        if (raw same_text(raw text_part(name, 0i64, NAME_IN_FRONT.len), NAME_IN_FRONT)) { pass raw report(s, h, at, "its name should be in front of its contents, and no length says where it ends"); }
+        drop list_push(@w.plain, w.member);
+    }
+    pass NIL;
+};
+
+// What a thin archive says of a file or of a member of another archive has to be so still.
+func:check_outside = NIL(Session->:s, Found->:a, Walk->:w, Head->:h, int64:at) never fails {
+    Member:m = s.members[w.member];
+    int64:len = m.len;
+    if (m.source.i == 0i64 && m.inside > 0i64) {
+        Facts:there = raw facts_of(raw path_beside(raw name_text(s, s.opts.archive), raw name_text(s, h.name)));
+        if (there.fault != 0i64) { pass raw report(s, h, at, string_concat("its archive can't be read: ", raw error_words(there.fault))); }
+        pass raw report(s, h, at, string_concat("no member begins at ", string_concat(int_to_string(h.inside), " of that archive")));
+    }
+    if (m.inside == 0i64) {
+        Facts:f = raw facts_of(raw name_text(s, a.called[w.member]));
+        if (f.fault != 0i64) { pass raw report(s, h, at, string_concat("its file can't be read: ", raw error_words(f.fault))); }
+        if ((f.mode & TYPE_BITS) != TYPE_FILE) { pass raw report(s, h, at, "there's no file at its path"); }
+        len = f.size;
+    }
+    if (len != h.len) {
+        drop report(s, h, at, string_concat("it has ", string_concat(int_to_string(len), string_concat(" bytes, and the archive says ", int_to_string(h.len)))));
+    }
+    pass NIL;
+};
+
+// Goes from header to header. False if the archive isn't what it was when it was opened.
+func:walk = bool(Session->:s, Found->:a, Walk->:w) never fails {
+    int64:at = MAGIC_LEN;
+    while (at < w.size) decreases w.size - at {
+        if (w.size - at < HEADER_LEN) { drop say_at(s, ARC_CHECK, s.opts.archive, at, "newlines are behind the last member"); break; }
+        Head:h = raw new_head();
+        if (!(raw read_head(s, w.source, at, w.table, s.kind == ArchiveKind.GnuThin, @h))) { pass false; }
+        if (h.role == Role.Member && w.member >= s.members.count) { pass false; }
+        if (h.role == Role.Member && w.first_member == 0i64) { w.first_member = at; }
+        drop check_order(s, w, @h, at);
+        drop check_fields(s, w, @h, at);
+        if (h.role == Role.Table) { drop find_rows(s, w, @h, at); }
+        if (h.role == Role.Member) {
+            drop check_name(s, w, @h, at);
+            if (h.contents < 0i64) { drop check_outside(s, a, w, @h, at); }
+            w.member = w.member + 1i64;
+        }
+        drop check_padding(s, w, @h, at);
+        at = h.next;
+    }
+    pass w.member == s.members.count;
+};
+
+// One archive, whose name is in s.opts.archive.
+func:check_archive = NIL(Session->:s) never fails {
+    s.members = raw list_init::<Member>(16i64);
+    Found:a = raw open_archive(s);
+    if (a.source.i == 0i64) { pass NIL; }
+    Walk:w = Walk{
+        source: a.source, size: s.sources[a.source.i - 1i64].size, last_role: 0i64, member: 0i64, first_member: 0i64, second_index: 0i64, wide: false,
+        table_at: 0i64, table: raw no_table(), rows: raw list_init::<uint8>(64i64), slashes: false, plain: raw list_init::<int64>(1i64)
+    };
+    bool:good = raw walk(s, @a, @w);
+    if (good) {
+        drop check_rows(s, @w);
+        // Without a table and an index, names may have no slash, even beside others: so it is in packages of Debian that are signed
+        if (w.slashes && (w.table_at != 0i64 || a.index != 0i64)) {
+            for (int64:k in 0i64...w.plain.count) {
+                Member:m = s.members[w.plain[k]];
+                drop say_member_at(s, ARC_CHECK, s.opts.archive, m.name, m.header, "no slash is behind its name, as it is with others here");
+            }
+        }
+        good = raw check_index(s, @a, is (s.kind == ArchiveKind.Coff) : w.second_index : 0i64, w.table.by == RowEnd.Zero);
+    }
+    int64:fault = raw src_unchanged(s, a.source);
+    if (fault == 0i64 && !good) { fault = is ((raw src_fault(s, a.source)) != 0i64) : raw src_fault(s, a.source) : SRC_CHANGED; }
+    if (fault == SRC_CHANGED || fault == SRC_TOO_SHORT) { drop say(s, FILE_CHANGED, s.opts.archive, ""); }
+    else if (fault != 0i64) { drop say(s, FILE_READ, s.opts.archive, raw why(fault)); }
+    drop src_close(s, a.source);
+    pass NIL;
+};
+
+// Every archive on the command line, whatever is wrong with the ones in front of it.
+pub func:check_archives = NIL(Session->:s) never fails {
+    NameId:first = s.opts.archive;
+    drop check_archive(s);
+    for (int64:i in 0i64...s.opts.words.count) {
+        s.opts.archive = s.opts.words[i];
+        drop check_archive(s);
+    }
+    s.opts.archive = first;
+    pass NIL;
+};
