@@ -2,19 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-09 — Extracting
-archive_that_isnt_there
-extracted_file_has_its_date_with_o
-extracted_file_has_its_mode
-extracting_all
-extracting_equal_names
-extracting_over_a_file
-extracting_some
-extracting_to_a_directory
-extracting_what_isnt_there
-extracting_with_v
-name_with_directories
-
 # WP-11 — The port, and ELF
 index_of_other_processors
 

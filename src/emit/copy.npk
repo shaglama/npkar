@@ -1,0 +1,38 @@
+// Contents from file to file (plan doc 00 §3, §5, WP-09). The kernel copies them where it can, so they
+// don't come through this program, and on some file systems the new file shares them with the old one.
+
+mod:copy;
+
+use "../contracts/handles.npk".*;
+use "../contracts/session.npk".*;
+use "../io/calls.npk".*;
+use "../io/source.npk".*;
+
+fixed int64:AT_ONCE = 65536i64;
+
+#[derive(Copy)]
+pub struct:Copied = {
+    int64:read_fault;    // 0, or why the source can't be read
+    int64:write_fault;   // 0, or why the new file can't be written
+};
+
+// Copies `len` bytes at `at` of an open source to where `file` is.
+pub func:copy_contents = Copied(Session->:s, SourceId:src, int64:at, int64:len, int64:file) never fails {
+    int64:from = s.sources[src.i - 1i64].file;
+    int64:done = 0i64;
+    while (done < len) decreases len - done {
+        Answer:a = raw copy_range(from, at + done, file, len - done);
+        if (a.fault != 0i64 || a.value <= 0i64) { break; } // what's wrong shows below, if anything is
+        done = done + a.value;
+    }
+    while (done < len) decreases len - done {
+        int64:n = is (len - done > AT_ONCE) : AT_ONCE : len - done;
+        Loaded:l = raw src_load(s, src, at + done, n);
+        if (l.fault != 0i64) { pass Copied{ read_fault: l.fault, write_fault: 0i64 }; }
+        uint8[]:b = raw src_window(s);
+        Answer:a = raw write_all(file, b[l.at...(l.at + n)]);
+        if (a.fault != 0i64) { pass Copied{ read_fault: 0i64, write_fault: a.fault }; }
+        done = done + n;
+    }
+    pass Copied{ read_fault: 0i64, write_fault: 0i64 };
+};

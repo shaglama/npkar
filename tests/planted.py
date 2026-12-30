@@ -99,6 +99,16 @@ FAULTS = [
     ("zones", "list/clock.npk", "=> int64) >= counts[4]) { pass move(none); }", "=> int64) >= 256i64) { pass move(none); }"),
     ("zones", "list/clock.npk", "if (stop > d.len) { pass move(none); }", ""),
     ("cases", "list/clock.npk", "is ((raw byte(tz.value, 0i64)) == 58u8) : 1i64 : 0i64", "0i64"),
+    # WP-09
+    ("cases", "list/extract.npk", "if (path.len > 0i64 && path.ptr[0i64] == 47u8) { pass true; }", ""),
+    ("cases", "list/extract.npk", "if (i - from == 2i64 &&", "if (from == 0i64 && i - from == 2i64 &&"),
+    ("cases", "list/extract.npk", "if (t.len == 0i64 || ", "if ("),
+    ("cases", "list/extract.npk", "if (raw is_the_archive(s, a, text))", "if (false)"),
+    ("cases", "list/extract.npk", "discard(raw set_mode(file, m.mode & MODE_BITS));", ""),
+    ("cases", "list/extract.npk", "if (s.opts.keep_dates) {", "if (true) {"),
+    ("cases", "list/extract.npk", "== TYPE_FILE) { discard(raw remove_file(text)); }", "== TYPE_FILE) { }"),
+    ("cases", "list/extract.npk", "if (!(raw extract_member(s, a, o, wanted[k]))) { pass NIL; }", "discard(raw extract_member(s, a, o, wanted[k]));"),
+    ("cases", "emit/copy.npk", "if (a.fault != 0i64) { pass Copied{ read_fault: 0i64, write_fault: a.fault }; }", ""),
 ]
 
 

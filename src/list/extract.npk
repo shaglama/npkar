@@ -1,0 +1,110 @@
+// Members written to files: x (plan doc 02 §5, WP-09).
+//
+// Where a file goes is up to whoever made the archive, and that may be nobody's friend. So no name leads
+// above the directory or to a place from the root, and the archive itself isn't written over.
+
+mod:extract;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/paths.npk".*;
+use "../io/source.npk".*;
+use "../io/text.npk".*;
+use "../driver/messages.npk".*;
+use "../edit/select.npk".*;
+use "../emit/copy.npk".*;
+use "../read/found.npk".*;
+use "../read/thin.npk".*;
+
+fixed int64:OWN_MODE = 384i64;   // 600 in octal: until all is written, it's nobody else's business
+fixed int64:MODE_BITS = 4095i64; // 7777 in octal
+
+// Whether a path begins at the root, or has a `..` in it.
+func:leads_out = bool(string:path) never fails {
+    if (path.len > 0i64 && path.ptr[0i64] == 47u8) { pass true; }
+    int64:from = 0i64;
+    for (int64:i in 0i64...(path.len + 1i64)) {
+        if (i < path.len && path.ptr[i] != 47u8) { continue; }
+        if (i - from == 2i64 && path.ptr[from] == 46u8 && path.ptr[from + 1i64] == 46u8) { pass true; }
+        from = i + 1i64;
+    }
+    pass false;
+};
+
+// The path for a member below the directory, or NO_NAME after a message.
+func:path_for = NameId(Session->:s, NameId:name) never fails {
+    NameId:last = raw last_part(s, name);
+    string:t = raw name_text(s, last);
+    if (t.len == 0i64 || (raw same_text(t, ".")) || raw same_text(t, "..")) {
+        drop say_member(s, ARC_NO_NAME, s.opts.archive, name, "");
+        pass NO_NAME;
+    }
+    NameId:path = name;
+    if (raw leads_out(raw name_text(s, name))) {
+        path = last;
+        drop say_member(s, ARC_NAME_CUT, s.opts.archive, name, "");
+    }
+    if (s.opts.out_dir.i == 0i64) { pass path; }
+    pass raw name_add(s, raw path_in(raw name_text(s, s.opts.out_dir), raw name_text(s, path)));
+};
+
+func:cant_write = bool(Session->:s, NameId:path, string:why_not) never fails {
+    drop say(s, FILE_WRITE, path, why_not);
+    pass false;
+};
+
+func:is_the_archive = bool(Session->:s, Found->:a, string:path) never fails {
+    Facts:f = raw facts_of(path);
+    Stamp:own = s.sources[a.source.i - 1i64].stamp;
+    pass f.fault == 0i64 && f.device == own.device && f.inode == own.inode;
+};
+
+// Writes one member. False after a message.
+func:extract_member = bool(Session->:s, Found->:a, Out->:o, int64:i) never fails {
+    Member:m = s.members[i];
+    NameId:path = raw path_for(s, m.name);
+    if (path.i == 0i64) { pass false; }
+    string:text = raw name_text(s, path);
+    if (s.opts.verbose) {
+        drop put(o, "x - ");
+        drop put(o, text);
+        drop put_byte(o, 10u8);
+    }
+    if (raw is_the_archive(s, a, text)) { pass raw cant_write(s, path, "it's the archive itself"); }
+    Answer:made = raw open_to_fill(text, OWN_MODE);
+    if (made.fault != 0i64) { pass raw cant_write(s, path, raw error_words(made.fault)); }
+    int64:file = made.value;
+    Copied:c = raw copy_contents(s, a.source, m.contents, m.len, file);
+    int64:fault = c.write_fault;
+    if (fault == 0i64 && c.read_fault == 0i64) {
+        if (m.odd_fields) { drop say_at(s, ARC_ODD_FIELD, s.opts.archive, m.header, ""); }
+        // Some file systems know neither modes nor such dates, and a file of somebody else keeps its own
+        discard(raw set_mode(file, m.mode & MODE_BITS));
+        if (s.opts.keep_dates) { discard(raw set_date(file, m.date)); }
+    }
+    Answer:closed = raw close_file(file);
+    if (fault == 0i64) { fault = closed.fault; }
+    if (fault == 0i64 && c.read_fault == 0i64) { pass true; }
+    // Half a file is worse than none. What isn't a file, such as a device, stays
+    if (((raw facts_of_link(text)).mode & TYPE_BITS) == TYPE_FILE) { discard(raw remove_file(text)); }
+    if (fault != 0i64) { pass raw cant_write(s, path, raw error_words(fault)); }
+    drop say(s, FILE_READ, s.opts.archive, raw why(c.read_fault));
+    pass false;
+};
+
+pub func:extract_members = NIL(Session->:s, Found->:a, Out->:o) never fails {
+    if (s.kind == ArchiveKind.GnuThin) { pass raw say(s, ARC_THIN_EXTRACT, s.opts.archive, ""); }
+    List<int64>:wanted = raw wanted_members(s, a);
+    for (int64:k in 0i64...wanted.count) {
+        if (!(raw extract_member(s, a, o, wanted[k]))) { pass NIL; }
+    }
+    int64:fault = raw src_unchanged(s, a.source);
+    if (fault != 0i64) { drop say(s, is (fault == SRC_CHANGED) : FILE_CHANGED : FILE_READ, s.opts.archive, is (fault == SRC_CHANGED) : "" : raw why(fault)); }
+    pass NIL;
+};
