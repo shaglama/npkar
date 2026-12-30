@@ -30,7 +30,7 @@ pub struct:SymbolsListed = {
 
 fixed string:TOO_MANY   = "it says that it has more symbols than there's room for";
 fixed string:NO_NAMES   = "it has fewer names than symbols";
-fixed string:ODD_REST   = "something else than zeros is behind its names";
+fixed string:ODD_REST   = "something else than zeros follows its names";
 fixed string:ODD_NAMES  = "its names aren't one behind the other";
 fixed string:MORE_NAMES = "it has more names than symbols";
 fixed int64:MOST_FILL   = 7i64;  // zeros behind the names, up to a multiple of 8

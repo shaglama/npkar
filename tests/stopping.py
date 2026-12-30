@@ -9,7 +9,8 @@ Each scene is one command in a small folder. npkar runs under ptrace, so that th
 - let the call fail with each of some errors, or read and write less than was asked for;
 - change the archive, or a file that's to become a member, as another program might.
 
-And another npkar changes the archive at the same time, begun at any of these calls, or two do, and then many at once.
+And another npkar changes the archive at the same time, begun at any of these calls, or two do, and then many at once. One finds the archive
+locked by a program that never gives it back.
 
 What's in the folder afterwards has to be what doc 02 §6 allows. A full disk and a file that's mounted by itself need a small file system
 of their own, which this mounts in a namespace of the user's.
@@ -20,6 +21,7 @@ import concurrent.futures
 import contextlib
 import ctypes
 import errno
+import fcntl
 import os
 import pathlib
 import re
@@ -28,6 +30,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
@@ -551,6 +554,23 @@ def three_in_turn():
     return [f"three in turn: there's {got} in the archive, the first one ends with {ran.code} and says {ran.err[:200]}, and the others say {said}"]
 
 
+def locked():
+    """What's wrong when another program holds a lock on the archive and never gives it back. npkar waits for half a minute, does its work and says so."""
+    with tempfile.TemporaryDirectory(prefix="npkar-stop-") as name:
+        folder = pathlib.Path(name)
+        (folder / "x.a").write_bytes(model.gnu([Member("old", b"old")]))
+        (folder / "new").write_text("new")
+        with open(folder / "x.a", "r+b") as archive:
+            fcntl.lockf(archive, fcntl.LOCK_EX)
+            began = time.monotonic()
+            ran = subprocess.run([NPKAR, "r", "x.a", "new"], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL)
+            waited = time.monotonic() - began
+        got = subprocess.run([NPKAR, "t", "x.a"], cwd=folder, capture_output=True, text=True).stdout.split()
+    if ran.returncode == 0 and b"NPKAR-FILE-008" in ran.stderr and got == ["old", "new"] and waited > 25:
+        return []
+    return [f"a lock that nobody gives back: after {waited:.0f} s it ends with {ran.returncode}, says {ran.stderr[:200]}, and there's {got} in the archive"]
+
+
 def files_named(folder):
     return {path.name: None for path in folder.iterdir()}
 
@@ -611,10 +631,11 @@ def main():
             if scene in SCENES:
                 print(scene, *(name for name, _ in Play(scene).expect().right.calls))
     wrong = 0
+    waiting = concurrent.futures.ThreadPoolExecutor(1).submit(locked) if "together" in chosen else None  # meanwhile, since it only waits
     disk = "disk" in chosen and subprocess.Popen(["unshare", "-Urm", sys.executable, __file__, "--in-a-namespace"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     with concurrent.futures.ProcessPoolExecutor(a.j) as pool:
         said = [line for line in pool.map(one, jobs, chunksize=16) if line]
-    said += together() + three_in_turn() if "together" in chosen else []
+    said += together() + three_in_turn() + waiting.result() if waiting else []
     if disk:
         text = disk.communicate()[0].strip()
         said += [line for line in text.splitlines()[:-1] if line] if disk.returncode == 1 else [] if disk.returncode == 0 else [f"no file system could be mounted: {text[-300:]}"]

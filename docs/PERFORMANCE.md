@@ -21,7 +21,7 @@ npkar makes a library of 10,000 objects in a quarter of a second, and changes on
 - **100,000 members** take npkar ten times as long: 2.4 s and 75 MB to make the library, 0.17 s and 14 MB to list it. GNU `ar`'s time grows with the square of the number of members, so few notice below a thousand: `rc` of 1,000 objects takes it 0.3 s, of 4,000 already 4 s.
 - **A member of 2 GB** takes less than 1 MB of memory. The kernel copies it, for which it needs 2.4 s here, and npkar's own time doesn't show.
 
-These are seconds of the processor, for the program and for the kernel's work on its behalf, and the most memory that was in use. Each is the least of two rounds, in which the tools took turns. They were measured in December 2026 on a virtual machine with 16 processors of a Xeon Gold 6146 at 3.2 GHz, with Linux Mint 27, `llvm-ar` 20.1.8 and GNU `ar` 2.46. Other programs kept the machine busy, which is why the clock on the wall isn't in the table. The files were in the page cache.
+These are seconds of the processor, for the program and for the kernel's work on its behalf, and the most memory that was in use. Each is the least of three rounds, in which the tools took turns. They were measured in December 2026 on a virtual machine with 16 processors of a Xeon Gold 6146 at 3.2 GHz, with Linux Mint 27, `llvm-ar` 20.1.8 and GNU `ar` 2.46. Other programs kept the machine busy, which is why the table doesn't have the elapsed time. The files were in the page cache.
 
 To measure on another machine:
 
@@ -33,7 +33,7 @@ Without `--table` that's the gate `speed`: it asks whether npkar keeps the limit
 
 ## Where the time goes
 
-Most of it is the kernel's. For `rc`, each file is opened twice, once for its symbols and once for its contents: so npkar never has more than three files open, however many there are, and it needs no memory for contents. `llvm-ar` maps all files at once, which costs it memory instead of calls.
+Most of it is the kernel's. For `rc`, each file is opened twice, once for its symbols and once for its contents: so npkar has only a few files open at a time, however many there are, and it needs no memory for contents. `llvm-ar` maps all files at once, which costs it memory instead of calls.
 
 What keeps the rest small:
 

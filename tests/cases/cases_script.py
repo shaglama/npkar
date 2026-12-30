@@ -89,6 +89,12 @@ def script_lists(t):
     true(lines[0].startswith("Current open archive is ") and lines[1:] == ["a"], f"the list:\n{ran}")
 
 
+@case(differs={"gnu": "names its temporary file", "llvm": "doesn't know LIST"})
+def script_lists_by_the_name_of_the_archive(t):
+    """The first line that LIST prints has the archive as CREATE or OPEN did."""
+    t.files("a")
+    same(script(t, "create ./x.a", "addmod a", "list", "end").out, b"Current open archive is ./x.a\na\n", "the list")
+
 @case(differs={"llvm": "doesn't know DIRECTORY"})
 def script_writes_a_directory(t):
     """DIRECTORY shows members of an archive that's named, on the screen or in a file."""

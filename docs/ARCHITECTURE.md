@@ -61,7 +61,7 @@ A thin archive has no contents. [`read/thin.npk`](../src/read/thin.npk) finds th
 
 `plan_for` ([`edit/plan.npk`](../src/edit/plan.npk)) makes a chain of the members that are there. `r`, `q`, `d` and `m`, and each command of a script, take some out, put some in or move them. At the end the chain is the list of entries. If nothing has changed, nothing is written.
 
-Which member a word on the command line means is one question in one place ([`edit/select.npk`](../src/edit/select.npk)), with a hash table behind it.
+Which member a word on the command line means is decided in one place ([`edit/select.npk`](../src/edit/select.npk)), by a hash table.
 
 ## The layout
 
@@ -73,17 +73,17 @@ The arithmetic in [`contracts/ar_spec.npk`](../src/contracts/ar_spec.npk) and [`
 
 ## Putting it in place
 
-The new archive is written to a file without a name (`O_TMPFILE`) in the same directory. When it's whole, it gets the old one's owner, mode and attributes, a name beside it, and is moved over it with `rename`. Whoever looks sees the old archive or the new one. If npkar is stopped before that, nothing is left of the new one.
+The new archive is written to a file without a name (`O_TMPFILE`) in the same directory. When it's whole, it gets the old one's owner, mode and attributes, a name beside it, and is moved over it with `rename`. Whoever looks sees the old archive or the new one. If npkar is stopped before that, nothing is left of the new one, but for one case: between getting its name and being moved, a kill leaves a file `.npkar-PID-N` beside the archive. The old archive is whole then, and the file can be deleted. Where the file system has no files without a name, that holds for the whole time of writing.
 
 An archive that has a second name, or an owner or attributes that can't be given to another file, is filled anew from the finished copy, as GNU `ar` does with all. If that fails half way, the copy stays, and a message says where.
 
-If the archive has changed since it was read, that's an error, and the other program's version stays. Several npkars take turns by a lock on the file ([`edit/turns.npk`](../src/edit/turns.npk)).
+If the archive has changed since it was read, that's an error, and the other program's version stays. Several npkars take turns by a lock on the file ([`edit/turns.npk`](../src/edit/turns.npk)). They wait for half a minute at most, and go on with a warning then.
 
 [`emit/commit.npk`](../src/emit/commit.npk) has all of this, and [`tests/stopping.py`](../tests/stopping.py) stops it at each system call.
 
 ## Symbols
 
-`symbols_of` ([`objects/symbols_of.npk`](../src/objects/symbols_of.npk)) takes a range of a file and says whether it's an object, and which names it offers to a linker. Five readers stand behind it: ELF, COFF, Mach-O, the list in GCC's own code, and LLVM's bitcode. What begins like an object but can't be read to its end is a file like any other.
+`symbols_of` ([`objects/symbols_of.npk`](../src/objects/symbols_of.npk)) takes a range of a file and says whether it's an object, and which names it offers to a linker. It has five readers: ELF, COFF, Mach-O, the list in GCC's own code, and LLVM's bitcode. What begins like an object but can't be read to its end is a file like any other.
 
 The order of names is that of the object's own table, as with GNU `ar`, so the index has the same bytes.
 
@@ -93,7 +93,7 @@ Names, the window through which files are read, and what's to be written each ha
 
 ## Messages
 
-Each is a row with a number from [`contracts/diag_catalog.npk`](../src/contracts/diag_catalog.npk), which has its severity and text. They're kept until the end, so they stand behind what goes to standard output, and the worst of them gives the exit code. `failsafe` in `npkar.npk` turns each stop of the runtime into the exit code 3.
+Each is a row with a number from [`contracts/diag_catalog.npk`](../src/contracts/diag_catalog.npk), which has its severity and text. They're kept until the end, so they come after what goes to standard output, and the worst of them gives the exit code. `failsafe` in `npkar.npk` turns each stop of the runtime into the exit code 3.
 
 ## Rules the code keeps
 
@@ -145,7 +145,7 @@ Each is a row with a number from [`contracts/diag_catalog.npk`](../src/contracts
 
 **An option**: a row in `driver/usage.npk`, a field in `Options`, and a line in `do_option` of `driver/cli.npk`. `--help` shows it then, and `tests/check_docs.py` asks for it in [OPTIONS.md](OPTIONS.md).
 
-**A format of objects**: a reader in `objects/` that puts names behind `s.symbols` and says whether it could, and a branch in `symbols_of.npk`. `tests/objects.py` makes objects for it, and `tests/units` and `tests/malformed.py` try them, good and damaged.
+**A format of objects**: a reader in `objects/` that adds names to `s.symbols` and says whether it could, and a branch in `symbols_of.npk`. `tests/objects.py` makes objects for it, and `tests/units` and `tests/malformed.py` try them, good and damaged.
 
 **A kind of archive**: a row in `layout/traits.npk`, its index in `layout/index.npk`, its names in `read/`, and in `read/kind.npk` how to tell it. `tests/model.py` writes one for the tests, and `tests/ar_audit.py` reads it.
 

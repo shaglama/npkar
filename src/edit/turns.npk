@@ -34,6 +34,7 @@ pub func:take_turn = int64(Session->:s) never fails {
         discard(raw close_file(a.value));
         pauses = pauses + 1i64;
     }
+    drop say(s, FILE_LOCKED, s.opts.archive, "");
     pass 0i64 - 1i64;
 };
 

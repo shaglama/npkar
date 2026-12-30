@@ -257,7 +257,7 @@ def T_changes_no_ordinary_archive(t):
     t.good("rc", "x.a", "a", "b")
     before = t.bytes("x.a")
     for words in (("dT", "x.a", "a"), ("mT", "x.a", "a"), ("sT", "x.a")):
-        t.refused(*words, about="x.a", code="ARC-007")
+        t.refused(*words, about="it isn't thin, so leave out T", code="ARC-007")
         t.is_archive("x.a", before)
     t.says("tT", "x.a", out="a\nb\n")
 

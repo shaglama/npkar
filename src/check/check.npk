@@ -129,7 +129,7 @@ func:belongs = bool(Session->:s, Head->:h) never fails {
 func:check_order = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
     int64:rank = raw rank_of(w, h.role);
     if (!(raw belongs(s, h)) || (h.role == Role.Other && rank == 0i64)) { drop report(s, h, at, "this special member belongs to another kind of archive"); }
-    else if (h.role != Role.Member && w.last_role == 5i64) { drop report(s, h, at, "this special member stands behind others that are none"); }
+    else if (h.role != Role.Member && w.last_role == 5i64) { drop report(s, h, at, "this special member stands after ordinary members"); }
     else if (h.role != Role.Member && h.role != Role.Other && (rank <= w.last_role || (rank == 2i64 && s.kind != ArchiveKind.Coff))) {
         drop report(s, h, at, "there's another special member of this name, or one that comes later");
     }
@@ -170,7 +170,7 @@ func:check_rows = NIL(Session->:s, Walk->:w) never fails {
         row = r.next;
     }
     if (row < t.len && !(row + 1i64 == t.len && t.ptr[row] == 10u8)) {
-        drop say_member_at(s, ARC_CHECK, s.opts.archive, name, w.table_at, "something else than a newline is behind the names");
+        drop say_member_at(s, ARC_CHECK, s.opts.archive, name, w.table_at, "something else than a newline follows the names");
     }
     pass NIL;
 };
@@ -204,9 +204,9 @@ func:check_front = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
         if (l.fault != 0i64) { pass NIL; }
         uint8[]:b = raw src_window(s);
         for (int64:i in 0i64...(h.contents - name)) {
-            if (b[l.at + i] != 0u8) { pass raw report(s, h, at, "something else than zeros is behind its name"); }
+            if (b[l.at + i] != 0u8) { pass raw report(s, h, at, "something else than zeros follows its name"); }
         }
-        if ((h.contents - (w.first_member - MAGIC_LEN)) % 8i64 != 0i64) { drop report(s, h, at, "the zeros behind its name don't fill it to a multiple of 8"); }
+        if ((h.contents - (w.first_member - MAGIC_LEN)) % 8i64 != 0i64) { drop report(s, h, at, "the zeros after its name don't fill it to a multiple of 8"); }
     }
     if (s.kind == ArchiveKind.Darwin && (h.contents % 8i64 != 0i64 || h.len % 8i64 != 0i64)) {
         drop report(s, h, at, "its contents don't begin and end at a multiple of 8, as macOS wants it");
@@ -234,7 +234,7 @@ func:check_name = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
         if (l.fault == 0i64 && raw has_zero(raw region_text(s.window.mem, l.at, NAME_WIDTH))) { pass raw report(s, h, at, "there's a zero in its name"); }
     }
     if (h.form == Form.Slash) {
-        if (of_bsd) { drop report(s, h, at, "a slash is behind its name, as in no archive of this kind"); }
+        if (of_bsd) { drop report(s, h, at, "a slash follows its name, as in no archive of this kind"); }
         else if (!(raw is_plain(name))) { drop report(s, h, at, "a name like this belongs into the table of long names: in a header, it's taken for something else"); }
     }
     if (h.form == Form.Slash || h.form == Form.InTable) { w.slashes = true; }
@@ -270,7 +270,7 @@ func:check_outside = NIL(Session->:s, Found->:a, Walk->:w, Head->:h, int64:at) n
 func:walk = bool(Session->:s, Found->:a, Walk->:w) never fails {
     int64:at = MAGIC_LEN;
     while (at < w.size) decreases w.size - at {
-        if (w.size - at < HEADER_LEN) { drop say_at(s, ARC_CHECK, s.opts.archive, at, "newlines are behind the last member"); break; }
+        if (w.size - at < HEADER_LEN) { drop say_at(s, ARC_CHECK, s.opts.archive, at, "newlines follow the last member"); break; }
         Head:h = raw new_head();
         if (!(raw read_head(s, w.source, at, w.table, s.kind == ArchiveKind.GnuThin, @h))) { pass false; }
         if (h.role == Role.Member && w.member >= s.members.count) { pass false; }
@@ -305,7 +305,7 @@ func:check_archive = NIL(Session->:s) never fails {
         if (w.slashes && (w.table_at != 0i64 || a.index != 0i64)) {
             for (int64:k in 0i64...w.plain.count) {
                 Member:m = s.members[w.plain[k]];
-                drop say_member_at(s, ARC_CHECK, s.opts.archive, m.name, m.header, "no slash is behind its name, as it is with others here");
+                drop say_member_at(s, ARC_CHECK, s.opts.archive, m.name, m.header, "no slash follows its name, as it is with others here");
             }
         }
         good = raw check_index(s, @a, is (s.kind == ArchiveKind.Coff) : w.second_index : 0i64, w.table.by == RowEnd.Zero);

@@ -93,9 +93,9 @@ def check_of_right_archives(t):
 DAMAGE = [
     ("a field that's no number", b"644     5 ", b"64x     5 ", "the mode is `64x'"),
     ("a number behind a space", b"0     0     644     5 ", b" 0    0     644     5 ", "the owner is ` 0'"),
-    ("the padding", b"hello\n", b"hello\0", "its odd length is filled with something else"), ("a name without a slash", b"one.o/", b"one.o ", "no slash is behind its name"),
+    ("the padding", b"hello\n", b"hello\0", "its odd length is filled with something else"), ("a name without a slash", b"one.o/", b"one.o ", "no slash follows its name"),
     ("a zero in a name", b"one.o/", b"on\0.o/", "a zero in its name"), ("a name for somebody else", b"one.o/     ", b"__.SYMDEF/ ", "it's taken for something else"),
-    ("a name in the middle of another", b"/0   ", b"/3   ", "in the middle of another"), ("the table", b".txt/\n\n", b".txt/\nx", "behind the names"),
+    ("a name in the middle of another", b"/0   ", b"/3   ", "in the middle of another"), ("the table", b".txt/\n\n", b".txt/\nx", "follows the names"),
     ("a symbol that's another", b"foo\0bar\0", b"fox\0bar\0", "the index has `fox'"), ("symbols in another order", b"foo\0bar\0", b"bar\0foo\0", "in another order"),
     ("what's behind the names of the index", b"bazz\0\0", b"bazz\0x", "something else than zeros")]
 

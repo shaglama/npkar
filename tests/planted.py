@@ -208,7 +208,7 @@ FAULTS = [
     ("cases", "edit/libraries.npk", "if (c.source.i == 0i64) { pass false; }", "if (c.source.i == 0i64) { pass true; }"),
     ("cases", "edit/add.npk", "if (i > 0i64) { drop plan_add_behind(", "if (false) { drop plan_add_behind("),
     ("cases", "edit/add.npk", "p.items.count - 1i64, e, inner.called[i], thin); }", "p.items.count - 1i64, e, inner.called[i], false); }"),
-    ("cases", "edit/kinds.npk", "drop say(s, ARC_THIN, s.opts.archive, \"\");\n    pass false;", "pass true;"),
+    ("cases", "edit/kinds.npk", "drop say(s, ARC_THIN, s.opts.archive, is (thin) : \"it's thin, and only T adds files to it\" : \"it isn't thin, so leave out T\");\n    pass false;", "pass true;"),
     ("cases", "edit/add.npk", "e.ends_in_slash = !s.opts.cut_names && (raw", "e.ends_in_slash = (raw"),
     ("cases", "npkar.npk", "if (s.opts.thin && raw is_empty(@p)) { s.kind = was; }", ""),
     ("cases", "edit/plan.npk", "if ((k == i || !p.picker.taken[k]) &&", "if ((k == i) &&"),
@@ -289,6 +289,9 @@ FAULTS = [
     # WP-34. Rungs 4 and 6 take too long for this list, and find these too
     ("rung5", "objects/coff.npk", "if (class != COFF_EXTERNAL && class != COFF_WEAK) { pass false; }", "if (class != COFF_WEAK) { pass false; }"),
     ("rung5", "objects/macho.npk", "if ((type & N_EXT) == 0i64 ||", "if ((type & N_EXT) != 0i64 ||"),
+    # The review at CP-6
+    ("cases", "edit/kinds.npk", "ARC_THIN, s.opts.archive, is (thin) :", "ARC_THIN, s.opts.archive, is (!thin) :"),
+    ("stopping", "edit/turns.npk", "    drop say(s, FILE_LOCKED, s.opts.archive, \"\");\n", ""),
 ]
 
 

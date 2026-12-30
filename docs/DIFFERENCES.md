@@ -1,13 +1,13 @@
 # Differences from GNU ar and llvm-ar
 
-npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same output, and success or failure in the same cases. That was tried with 329 small jobs, 100,000 random ones and the 2,300 libraries of two machines. This page lists where it does something else. There are four reasons for that and no others:
+npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 330 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
 
 - GNU `ar` [loses or damages something](#what-gnu-ar-loses);
 - it [calls a failure a success, or never ends](#what-gnu-ar-calls-a-success);
 - it [misreads an archive or an object](#what-gnu-ar-misreads) that others can read;
 - it [can't do something at all](#what-gnu-ar-cant-do).
 
-Each row names the case in [tests/cases](../tests/cases) that shows both. `python3 tests/cases/run.py --tool gnu NAME` tries it with GNU `ar`, which has to behave as the row says. So this list can't go stale.
+Nearly every row names a case in [tests/cases](../tests/cases) that shows both. `python3 tests/cases/run.py --tool gnu NAME` tries it with GNU `ar`, which has to behave as the row says, so these can't go stale. Three rows name a [gate](TESTING.md#the-gates) instead, a larger test that shows what npkar does; what GNU `ar` does there was tried by hand.
 
 - [What you'll notice](#what-youll-notice)
 - [What GNU ar loses](#what-gnu-ar-loses)
@@ -24,30 +24,31 @@ In a build that works, nothing. Else, these:
 - **A build that seemed to work fails.** npkar says so if an archive is cut off, a table can't be written, or `ranlib` gets an option that it doesn't know. The message has a [code](DIAGNOSTICS.md) and the name of the file.
 - **Messages have other words**, and exit codes may be 2 where GNU `ar` has 1 or 9. A script that asks whether the exit code is 0 works as before.
 - **The archive is replaced, not written over.** So whoever has it open sees the old one to the end. A name that's a symbolic link stays one, and an archive with a second name is filled anew, so that both names see the change.
-- **Several npkars at one archive wait for each other**, and no object is lost when `make -j` adds them one by one.
+- **Several npkars at one archive wait for each other**, and no object is lost when `make -j` adds them one by one. If one has to wait for more than half a minute, it goes on with a warning.
+- **A file `.npkar-PID-N` beside an archive** is what's left if npkar was killed at the very end. The archive is whole, and the file can be deleted.
 
 ## What GNU ar loses
 
 | When | GNU `ar` | npkar | Case |
 | :--- | :--- | :--- | :--- |
-| the disk is full or somebody presses Ctrl-C while an archive is written | leaves half of it | leaves the old one | gate `stopping` |
+| the disk is full, or somebody presses Ctrl-C, while the old archive is written over | leaves half of the new one | leaves the old one | gate `stopping` |
 | several archivers change one archive at once | keeps the members of the last one | keeps all | gate `stopping` |
 | an owner has a number above 999,999, with `U` | stores the first six digits | stores 0, with a warning | gate `units` |
 | `x` finds a file that it can't write to | removes the file | leaves it alone | `extracting_over_a_protected_file` |
 | `x` finds a member called like the archive | puts it in the archive's place | error | `extracting_over_the_archive_itself` |
-| `x` fails half way, and the file is a link | removes the link and leaves half of the member behind it | empties the file and leaves the link | `half_a_file_behind_a_link` |
+| `x` fails half way, and the file is a link | removes the link, and leaves half of the member in the file that it led to | empties the file and leaves the link | `half_a_file_behind_a_link` |
 | an archive of the BSDs is changed | writes one that it can't read any more | keeps its kind | `changing_an_archive_of_the_bsds`, `changing_names_of_the_bsds` |
 | one of macOS is changed | the same | keeps its kind | `changing_an_archive_of_macos` |
 | one of Windows is changed | drops the second index, which Windows's linker goes by | keeps its kind | `changing_an_archive_of_windows` |
 | `N` gets `1x`, or a number above 4 billion | takes 1, and deletes a member that nobody named | error, or no such member | `number_that_is_only_partly_one` |
-| `ra PLACE` replaces PLACE itself, or the member right behind it | drops the new file, and says that it's in | replaces it | `replacing_the_place_itself` |
+| `ra PLACE` replaces PLACE itself, or the member right after it | drops the new file, and says that it's in | replaces it | `replacing_the_place_itself` |
 | `r` gets two files of one name, the first without a directory | drops the second one | replaces both | `replacing_two_of_one_name` |
 | a file is called `__.SYMDEF`, `#1/5` or the like | writes an archive that it can't read, or loses the name | stores it so that it can be read | `names_that_look_like_something_else` |
 | `/dev/stdin` is added and is a pipe | adds an empty member | error | `pipe_on_standard_input_is_no_member` |
 | `T` stands with `d`, `m` or `s`, and the archive is an ordinary one | makes a thin one of it, and throws all contents away | error | `T_changes_no_ordinary_archive` |
 | a thin archive is given by its path from the root | stores paths under which it can't find the files | stores the right ones | `thin_archive_by_its_whole_path` |
 | an archive goes into a thin one, and one of its files is gone | leaves the member out, and succeeds | error | `opened_archive_whose_file_is_gone` |
-| an archive goes into a thin one twice | drops what's between or behind with the next change | keeps all | `archive_twice_in_a_thin_archive` |
+| an archive goes into a thin one twice | drops what's between or after them with the next change | keeps all | `archive_twice_in_a_thin_archive` |
 | `l` stands with a thin archive | stores the path of a file that it has just removed | error | `dependencies_of_a_thin_archive` |
 | a script opens a thin archive | makes an ordinary one of it | keeps it thin | `script_keeps_a_thin_archive_thin` |
 | a script replaces members of one name that stand side by side | drops all but the first | replaces each | `script_replaces_neighbours` |
@@ -80,8 +81,8 @@ In a build that works, nothing. Else, these:
 | a header has a path, from `P` | cuts it at the first slash | reads all of it | `full_paths_are_read_again` |
 | a long name has a backslash in it | takes that for a slash | reads it as it is | `long_name_with_a_backslash` |
 | one has a newline in it | ends there | reads all of it | `long_name_with_a_newline` |
-| the same in an archive of Windows, behind a slash | ends there | reads all of it | `windows_name_with_a_newline_behind_a_slash` |
-| a name without a slash behind it has a space | ends there | cuts only the spaces at the end | `names_without_a_slash` |
+| the same in an archive of Windows, after a slash | ends there | reads all of it | `windows_name_with_a_newline_behind_a_slash` |
+| a name without a slash after it has a space | ends there | cuts only the spaces at the end | `names_without_a_slash` |
 | an archive of the BSDs is listed | shows `__.SYMDEF` as a member | knows that it's the index | `index_of_the_bsds_is_no_member` |
 | two fields of a header touch each other | reads one number | reads both | `fields_that_are_full` |
 | a field has other characters in it, or none | takes the digits in front, or those of the next field | 0, with a warning if there are others | `fields_with_other_characters`, `empty_fields` |
@@ -92,6 +93,7 @@ In a build that works, nothing. Else, these:
 | an import library gets an index | lists names of sections too | lists what a program can use | `index_of_an_import_library` |
 | a member is an S-record or Intel hex | makes an index for it | takes it for a file | `text_that_a_loader_reads_is_a_file` |
 | a script has tabs, quotes or letters beyond ASCII in a name | prints them, and takes them for spaces | takes tabs for spaces, and the others for a part of the name | `script_with_other_characters` |
+| a script says `LIST` | names its temporary file and not the archive | names the archive | `script_lists_by_the_name_of_the_archive` |
 | a script's last line has no newline | calls it a mistake, and does it | does it | `script_without_a_last_newline` |
 
 ## What GNU ar can't do
@@ -118,8 +120,8 @@ In a build that works, nothing. Else, these:
 For archives of the BSDs, macOS and Windows, npkar makes the bytes that `llvm-ar` 20.1.8 makes. For the usual kind it follows GNU `ar` where the two don't agree. That's in many small things; these are the ones that you're most likely to meet:
 
 - A name that `t`, `p` or `x` doesn't find is a warning, and `llvm-ar` calls it an error.
-- Several files with `ra PLACE` get in one by one, each right behind PLACE, and so in the opposite order.
-- `t PATH` compares the last part of the path, and only with `P` all of it.
+- Several files with `ra PLACE` get in one by one, each right after PLACE, and so in the opposite order.
+- For a thin archive, `t PATH` compares the last part of the path, and only with `P` all of it.
 - An archive that's a link, or has a second name, stays one file. `llvm-ar` puts another file in the place of the one name.
-- `f`, `V` as a letter, most commands of scripts and the names behind `ADDLIB` are there.
+- `f`, most commands of scripts and the names after `ADDLIB` are there.
 - `--format=bigarchive`, `--rsp-quoting` and `-X` with other values aren't.

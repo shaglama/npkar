@@ -22,7 +22,7 @@ $ npkar t libodd.a
 npkar: NPKAR-ARC-001 [Error] libodd.a: is no archive
 ```
 
-The code and the severity come first, then the archive or file, the member or the place in the archive if it's about one, the text of the code, and details behind a colon. Messages go to standard error, when everything is on standard output that belongs there.
+The code and the severity come first, then the archive or file, the member or the place in the archive if it's about one, the text of the code, and details after a colon. Messages go to standard error, when everything is on standard output that belongs there.
 
 | Severity | Meaning |
 | :--- | :--- |
@@ -69,8 +69,8 @@ There's a report also if all went well. The schema is `DiagnosticReportV1` in [n
 | `NPKAR-CLI-001` | Fatal | no operation given | One of `r`, `q`, `d`, `m`, `t`, `p`, `x`, `s`, `-M` or `--check` has to be there. `npkar --help` shows them. |
 | `NPKAR-CLI-002` | Fatal | two operations given | Only `s` goes with another one. `mr`, for instance, are two. |
 | `NPKAR-CLI-003` | Fatal | unknown option | The first word is the operation, if it has no dash too: a file can't stand there. A long option that's cut has to be clear. |
-| `NPKAR-CLI-004` | Fatal | no archive given | The archive comes behind the letters, and behind PLACE and NUMBER if there are any. |
-| `NPKAR-CLI-005` | Fatal | this modifier doesn't go with this operation | `N` goes with `d` and `x`, `u` with `r`, `L` with `q`, and `--json` with `t`. |
+| `NPKAR-CLI-004` | Fatal | no archive given | The archive comes after the letters, and after PLACE and NUMBER if there are any. |
+| `NPKAR-CLI-005` | Fatal | this modifier doesn't go with this operation | `N` goes with `d` and `x`, `u` with `r`, `L` with `q`, `--json` with `t`, and `T` with the usual kind only, not with `--format bsd` and the like. |
 | `NPKAR-CLI-006` | Fatal | a word is missing | `a`, `b` and `i` want the name of a member in front of the archive, `N` a number, and `--output`, `--format` and `l` a value. |
 | `NPKAR-CLI-007` | Fatal | NUMBER must be a number from 1 | It counts members of one name, the first being 1. |
 | `NPKAR-CLI-008` | Fatal | unknown kind of archive | There are `gnu`, `bsd`, `darwin`, `coff` and `default`. |
@@ -88,6 +88,7 @@ There's a report also if all went well. The schema is `DiagnosticReportV1` in [n
 | `NPKAR-FILE-005` | Fatal | the archive isn't there | `r`, `q`, `d` and `m` make one, the others don't. |
 | `NPKAR-FILE-006` | Note | creating | A new archive was made. `c` leaves this out. |
 | `NPKAR-FILE-007` | Fatal | couldn't be filled anew; the finished copy is at | The archive has a second name or an owner that can't be kept, so it was filled anew, and that failed half way. The new archive is whole in the file that the message names: move it to its place. |
+| `NPKAR-FILE-008` | Warning | was locked by another program for half a minute, and npkar went on without waiting for it | Another npkar works on a very large archive, or a program holds a lock and doesn't give it back. If the archive changes before npkar is done, that's an error and nothing is lost. |
 
 ## Archives
 
@@ -99,7 +100,7 @@ There's a report also if all went well. The schema is `DiagnosticReportV1` in [n
 | `NPKAR-ARC-004` | Error | damaged header | The place in the file and what's wrong follow. Make the archive again. |
 | `NPKAR-ARC-005` | Warning | no member of this name | Names are compared without their directory, unless `P` is given. |
 | `NPKAR-ARC-006` | Error | no member of this name to move | The same. |
-| `NPKAR-ARC-007` | Error | is thin and has to stay so, or the other way round | Give `T` with a thin archive, and leave it out with another. |
+| `NPKAR-ARC-007` | Error | can't change between thin and ordinary | Which of the two it is follows. Give `T` to add files to a thin archive, and leave it out with an ordinary one. |
 | `NPKAR-ARC-008` | Warning | a field of the header is no number | A date, owner or mode counts as 0. `--check` says which. |
 | `NPKAR-ARC-009` | Error | contains itself | A thin archive names itself, so there's no end to it. |
 | `NPKAR-ARC-010` | Error | a number doesn't fit into its field | A member has more than 9,999,999,999 bytes, or a date is far off. |
@@ -126,7 +127,7 @@ They have the number of the line.
 | :--- | :--- | :--- | :--- |
 | `NPKAR-SCR-001` | Error | unknown command | [Scripts](OPTIONS.md#scripts) has all of them. |
 | `NPKAR-SCR-002` | Error | a name is missing, or a bracket | |
-| `NPKAR-SCR-003` | Error | no archive is open | `CREATE` or `OPEN` comes first, and again behind `SAVE`. |
+| `NPKAR-SCR-003` | Error | no archive is open | `CREATE` or `OPEN` comes first, and again after `SAVE`. |
 | `NPKAR-SCR-004` | Error | no member of this name | `DELETE` wants one that's there. |
 | `NPKAR-SCR-005` | Warning | not a member yet, and added | `REPLACE` found nothing to replace. |
 | `NPKAR-SCR-006` | Error | a name too many, or a bracket | |

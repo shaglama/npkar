@@ -54,7 +54,7 @@ pub func:option_table = List<Option>() never fails {
     drop letter(@t, 77u8, Does.OpScript, "read commands of the MRI librarian from standard input");
     drop long(@t, "check", Does.OpCheck, Takes.NoValue, "", "look for faults in archives");
 
-    drop letter(@t, 97u8, Does.PlaceBehind, "put members behind PLACE, which stands in front of ARCHIVE");
+    drop letter(@t, 97u8, Does.PlaceBehind, "put members after PLACE, a member that's named before ARCHIVE");
     drop letter(@t, 98u8, Does.PlaceBefore, "put them before PLACE; i is the same");
     drop letter(@t, 105u8, Does.PlaceBefore, "");
     drop letter(@t, 99u8, Does.Quiet, "say nothing about a new archive");

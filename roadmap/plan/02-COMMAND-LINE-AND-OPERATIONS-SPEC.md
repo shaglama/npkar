@@ -157,9 +157,9 @@ Each member is written to a file of its name in the current directory, or in tha
 
 ## 6. Writing an archive
 
-GNU `ar` empties the archive and then fills it. If the disk is full or somebody presses Ctrl-C meanwhile, the library is gone. `npkar`:
+GNU `ar` writes the new archive to a temporary file, then empties the old one and copies that into it. If the disk is full or somebody presses Ctrl-C during the copy, half of a library is left. `npkar`:
 
-1. **Take a turn.** If the archive is there, it's locked before it's read (`F_OFD_SETLK`), and stays so until the new one is in its place. Another `npkar` waits for that, and then looks at the new one. So when `make -j` adds objects to a library one by one, none gets lost, and none fails: with GNU `ar`, 279 of 300 did. After half a minute it goes on without a lock. Other programs don't notice; `flock` has locks of another kind.
+1. **Take a turn.** If the archive is there, it's locked before it's read (`F_OFD_SETLK`), and stays so until the new one is in its place. Another `npkar` waits for that, and then looks at the new one. So when `make -j` adds objects to a library one by one, none gets lost, and none fails: with GNU `ar`, 279 of 300 did. After half a minute it goes on without a lock, and a warning says so (`NPKAR-FILE-008`). Other programs don't notice; `flock` has locks of another kind.
 2. **Find the file.** If the archive is a symbolic link, that's followed to the end, so a link stays a link (`case:link_to_an_archive_stays_a_link`). All else of its path is left to the kernel: there's no archive at `build/` or `missing/../x.a` (`case:new_archive_at_a_path_that_isnt_there`), and it does no harm if a directory above the current one is closed (`case:archive_below_a_closed_directory`). If the archive is there, `faccessat2` with `AT_EACCESS` has to allow writing: who takes that right away means the archive, also if the directory would let a new file take its place (`case:archive_that_cant_be_written`).
 3. **Make the new one** in the same directory, without a name (`O_TMPFILE`), or where the file system can't do that, as `.npkar-PID-N`. Everything is written before the old one is touched. If somebody has changed the archive meanwhile, or put another one in its place, that's an error (`NPKAR-FILE-004`), and theirs stays. If an archive appears where there was none, all begins again with that. If nothing can be made in the directory, that's an error, as for GNU `ar`.
 4. **Give it what the old one had**: owner, group, mode (`case:archive_keeps_its_mode`), and extended attributes with the access list. What it got from its directory instead goes (`case:archive_keeps_its_attributes`). Setuid goes too, and setgid if the group may run the file, as whenever somebody writes to a file (`case:archive_loses_the_bits_that_run_it_for_others`). A new archive has 666 less the umask (`case:new_archive_obeys_the_umask`), or what its directory's access list says.
@@ -202,7 +202,7 @@ The language of the MRI librarian, from standard input, which is read to its end
 - If `ADDLIB`, `DIRECTORY` or `EXTRACT` names a member that isn't there, a warning says so (`NPKAR-ARC-005`), and the script goes on (`case:script_goes_on_without_a_member`).
 - The first mistake ends the script with an error and the number of its line. What was saved before stays, and nothing else is written or left behind (`case:script_with_a_mistake`, `case:script_with_a_name_too_many`, `case:script_without_an_archive`, `case:script_leaves_nothing_behind`). So does an archive or a table that can't be written (`case:script_that_cant_save`, `case:script_with_a_directory_that_cant_be_written`).
 - One library may be added twice (`case:script_adds_a_library_and_a_part_of_it`).
-- `LIST` names the archive as `CREATE` or `OPEN` did. GNU `ar` names its temporary file there.
+- `LIST` names the archive as `CREATE` or `OPEN` did (`case:script_lists_by_the_name_of_the_archive`).
 - What else the command line says doesn't count, but for `U`, `o`, `v`, `--output` and `--format` (`case:script_beside_other_letters`).
 
 ## 8. `ranlib`
@@ -317,6 +317,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:check_of_an_index_for_code_of_gcc` | D | the same | |
 | `case:check_goes_on` | D | the same | |
 | `case:script_with_other_characters` | C | prints tabs, quotes and all that isn't ASCII, and takes them for spaces | takes tabs for spaces and all others for a part of the name |
+| `case:script_lists_by_the_name_of_the_archive` | C | names its temporary file in the first line of `LIST` | names the archive |
 | `case:script_without_a_last_newline` | C | says that the last line is a mistake, and does it | does it |
 | `case:script_extracts_a_new_file` | D | can't extract what a script has just added | extracts it |
 | `case:script_with_files_called_like_commands` | D | takes such a name for a command, wherever it stands | takes it for a name |
@@ -370,13 +371,14 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-FILE-005` | Fatal | the archive isn't there |
 | `NPKAR-FILE-006` | Note | creating (and the archive's name) |
 | `NPKAR-FILE-007` | Fatal | couldn't be filled anew; the finished copy is at (and its path) |
+| `NPKAR-FILE-008` | Warning | was locked by another program for half a minute, and npkar went on without waiting for it |
 | `NPKAR-ARC-001` | Error | is no archive |
 | `NPKAR-ARC-002` | Error | is an archive of a kind that isn't supported |
 | `NPKAR-ARC-003` | Error | ends inside a member or its header |
 | `NPKAR-ARC-004` | Error | damaged header |
 | `NPKAR-ARC-005` | Warning | no member of this name |
 | `NPKAR-ARC-006` | Error | no member of this name to move |
-| `NPKAR-ARC-007` | Error | is thin and has to stay so, or the other way round |
+| `NPKAR-ARC-007` | Error | can't change between thin and ordinary |
 | `NPKAR-ARC-008` | Warning | a field of the header is no number |
 | `NPKAR-ARC-009` | Error | contains itself |
 | `NPKAR-ARC-010` | Error | a number doesn't fit into its field |
