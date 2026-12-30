@@ -47,7 +47,7 @@ PTRACE_TRACEME, PTRACE_GETREGS, PTRACE_SETREGS, PTRACE_SYSCALL, PTRACE_SETOPTION
 OPTIONS = 1 | 0x100000  # a stop at a call can be told from others; if this dies, so does npkar
 CALLS = {0: "read", 1: "write", 3: "close", 9: "mmap", 10: "mprotect", 11: "munmap", 13: "rt_sigaction", 17: "pread64", 18: "pwrite64", 28: "madvise", 35: "nanosleep", 39: "getpid", 40: "sendfile",
          59: "execve", 72: "fcntl", 77: "ftruncate", 79: "getcwd", 82: "rename", 86: "link", 87: "unlink", 89: "readlink", 91: "fchmod", 93: "fchown", 97: "getrlimit",
-         131: "sigaltstack", 158: "arch_prctl", 190: "fsetxattr", 193: "fgetxattr", 196: "flistxattr", 199: "fremovexattr", 228: "clock_gettime", 231: "exit_group", 257: "openat", 265: "linkat", 280: "utimensat", 318: "getrandom", 326: "copy_file_range",
+         131: "sigaltstack", 158: "arch_prctl", 190: "fsetxattr", 193: "fgetxattr", 196: "flistxattr", 199: "fremovexattr", 228: "clock_gettime", 231: "exit_group", 257: "openat", 265: "linkat", 280: "utimensat", 316: "renameat2", 318: "getrandom", 326: "copy_file_range",
          332: "statx", 439: "faccessat2"}
 NUMBERS = {name: number for number, name in CALLS.items()}
 LENGTH_IN = {"read": "rdx", "write": "rdx", "pread64": "rdx", "copy_file_range": "r8", "sendfile": "r10"}
@@ -65,17 +65,20 @@ libc.ptrace.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_
 Ran = collections.namedtuple("Ran", "code out err calls")
 
 
-def traced(words, folder, at_call):
-    """Runs a command and calls at_call((name, k), regs) in front of each system call, the k-th of its name. That gives None to go on,
-    "kill", ("fail", ERRNO) or ("short", LENGTH)."""
+def traced(words, folder, at_call, script=b""):
+    """Runs a command and calls at_call((name, k), regs) in front of each system call, the k-th of its name; regs.pid says whose. That gives
+    None to go on, "kill", ("fail", ERRNO) or ("short", LENGTH)."""
     calls, count = [], collections.Counter()
-    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-        p = subprocess.Popen(words, cwd=folder, stdin=subprocess.DEVNULL, stdout=out, stderr=err, preexec_fn=lambda: libc.ptrace(PTRACE_TRACEME, 0, None, None),
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err, tempfile.TemporaryFile() as given:
+        given.write(script)
+        given.seek(0)
+        p = subprocess.Popen(words, cwd=folder, stdin=given, stdout=out, stderr=err, preexec_fn=lambda: libc.ptrace(PTRACE_TRACEME, 0, None, None),
                              env={"PATH": os.environ["PATH"], "LC_ALL": "C"})
         os.waitpid(p.pid, 0)
         if libc.ptrace(PTRACE_SETOPTIONS, p.pid, None, OPTIONS) != 0:
             sys.exit("FAILED: this machine allows no ptrace, so npkar can't be stopped")
         regs, inside, fault, sig = Regs(), False, 0, 0
+        regs.pid = p.pid
         while True:
             libc.ptrace(PTRACE_SYSCALL, p.pid, None, sig)
             _, status = os.waitpid(p.pid, 0)
@@ -156,6 +159,16 @@ def no_nameless(name, regs):
     return ("fail", errno.EOPNOTSUPP) if name == "openat" and regs.rdx & O_TMPFILE else None
 
 
+def only_links(name, regs):
+    """The same, and it can't give a file a name that isn't taken in one step."""
+    return ("fail", errno.EINVAL) if name == "renameat2" else no_nameless(name, regs)
+
+
+def no_links(name, regs):
+    """And it knows no second names."""
+    return ("fail", errno.EPERM) if name == "link" else only_links(name, regs)
+
+
 def no_attribute(name, regs):
     return ("fail", errno.EPERM) if name == "fsetxattr" else None
 
@@ -176,6 +189,8 @@ SCENES = {
     "print": Scene(small_archive, ["p", "x.a"]),
     "named": Scene(small_archive, ["r", "x.a", "b.o"], no_nameless, named=True),
     "named-new": Scene(just_the_file, ["rc", "x.a", "b.o", "big"], no_nameless, named=True),
+    "linked-new": Scene(just_the_file, ["rc", "x.a", "b.o", "big"], only_links, named=True),
+    "renamed-new": Scene(just_the_file, ["rc", "x.a", "b.o", "big"], no_links, named=True),
     "two-names": Scene(two_names, ["r", "x.a", "b.o"], fills=True),
     "attribute": Scene(with_attribute, ["r", "x.a", "b.o"]),
     "attribute-refused": Scene(with_attribute, ["r", "x.a", "b.o"], no_attribute, fills=True),
@@ -525,9 +540,10 @@ def together(at_once=12, files=60, rounds=4):
 F_OFD_SETLK = 37
 
 
-def three_in_turn():
+def three_in_turn(words=("r", "x.a", "first"), script=b"", left=("old", "first", "second", "third")):
     """What's wrong when the archive gets replaced right between the moment in which an npkar opens it and the one in which it takes the lock. It then
-    has a lock on a file that nobody asks for any more, so a third one, begun before the last step, wouldn't wait. That one's member would be lost."""
+    has a lock on a file that nobody asks for any more, so a third one, begun before the last step, wouldn't wait. That one's member would be lost.
+    `left` is what the archive has to hold in the end."""
     others = []
 
     def another(folder, name):
@@ -546,12 +562,72 @@ def three_in_turn():
         folder = pathlib.Path(name)
         (folder / "x.a").write_bytes(model.gnu([Member("old", b"old")]))
         (folder / "first").write_text("first")
-        ran = traced([NPKAR, "r", "x.a", "first"], folder, lambda call, regs: at_call(call, regs, folder))
+        ran = traced([NPKAR, *words], folder, lambda call, regs: at_call(call, regs, folder), script)
         said = [other.communicate()[1] for other in others]
         got = subprocess.run([NPKAR, "t", "x.a"], cwd=folder, capture_output=True, text=True).stdout.split()
-    if len(others) == 2 and not ran.code and not any(other.returncode for other in others) and sorted(got) == ["first", "old", "second", "third"]:
+    if len(others) == 2 and not ran.code and not any(other.returncode for other in others) and sorted(got) == sorted(left):
         return []
-    return [f"three in turn: there's {got} in the archive, the first one ends with {ran.code} and says {ran.err[:200]}, and the others say {said}"]
+    return [f"three in turn, {words}: there's {got} in the archive, the first one ends with {ran.code} and says {ran.err[:200]}, and the others say {said}"]
+
+
+def none_yet(words, script=b"", makes=()):
+    """What's wrong when there's no archive as an npkar looks for it, and another one makes it right behind that. Who then takes the new archive for the one
+    to change has no lock on it, and a third npkar, begun before the last step, wouldn't wait. That one's member would be lost."""
+    others, is_missing = [], []
+
+    def another(folder, name):
+        (folder / name).write_text(name)
+        others.append(subprocess.Popen([NPKAR, "rc", "x.a", name], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE))
+
+    def at_call(call, regs, folder):
+        if is_missing and not others:
+            another(folder, "second")
+            others[0].wait()
+        elif call[0] == "openat" and not (folder / "x.a").exists() and memory_text(regs.pid, regs.rsi) == b"x.a":
+            is_missing.append(call)
+        elif call[0] == "rename" and len(others) == 1:
+            another(folder, "third")
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                others[1].wait(0.5)
+    with tempfile.TemporaryDirectory(prefix="npkar-stop-") as name:
+        folder = pathlib.Path(name)
+        (folder / "first").write_text("first")
+        ran = traced([NPKAR, *words], folder, lambda call, regs: at_call(call, regs, folder), script)
+        if len(others) == 1:
+            another(folder, "third")
+        said = [other.communicate()[1] for other in others]
+        got = subprocess.run([NPKAR, "t", "x.a"], cwd=folder, capture_output=True, text=True).stdout.split()
+    if len(others) == 2 and bool(ran.code) != bool(makes) and not any(other.returncode for other in others) and sorted(got) == sorted([*makes, "second", "third"]):
+        return []
+    return [f"none yet, {words}: there's {got} in the archive, the first one ends with {ran.code} and says {ran.err[:200]}, and the others say {said}"]
+
+
+def memory_text(pid, at):
+    """The text at a place in the memory of a program that stands still."""
+    with open(f"/proc/{pid}/mem", "rb", buffering=0) as memory:
+        memory.seek(at)
+        return memory.read(200).partition(b"\0")[0]
+
+
+def late_news():
+    """What's wrong when only the end of a descriptor tells that the new archive hasn't found room, as over a network or where there are quotas. That's
+    told once, and then the old archive has to be there still."""
+    wrong = []
+    for scene in ("replace", "new", "index", "named", "named-new", "two-names"):
+        told = []
+
+        def at_call(call, regs, _):
+            if call[0] != "close" or told:
+                return None
+            path = os.readlink(f"/proc/{regs.pid}/fd/{regs.rdi}")
+            if not (path.endswith(" (deleted)") or DRAFT.search(path)):
+                return None
+            told.append(path)
+            return ("fail", errno.EDQUOT)
+        before, ran, after = Play(scene).run(at_call)
+        if not told or ran.code != 2 or after != before or b"NPKAR-FILE-002" not in ran.err:
+            wrong.append(f"{scene}, no room as the end of the new file tells: it ends with {ran.code}, says {ran.err[:200]}, and {differ(after, before) or 'nothing has changed'}")
+    return wrong
 
 
 def locked():
@@ -603,7 +679,7 @@ def jobs_of(scene):
     chosen = calls if scene == "replace" else calls[first:]
     yield from (("kill", scene, call) for call in chosen)
     yield from (("fail", scene, call, way) for call in chosen for way in ways_to_fail(call[0]))
-    if scene in ("replace", "new", "index", "two-names", "named-new"):
+    if scene in ("replace", "new", "index", "two-names", "named-new", "linked-new"):
         yield from (("beside", scene, call, wait) for call in chosen if call[0] not in MEMORY and call != ("exit_group", 0) for wait in (False, True))
     if scene in ("replace", "delete", "extract", "print", "named"):
         files_too = [call for call in calls[first:] if call[0] not in MEMORY]
@@ -634,8 +710,17 @@ def main():
     waiting = concurrent.futures.ThreadPoolExecutor(1).submit(locked) if "together" in chosen else None  # meanwhile, since it only waits
     disk = "disk" in chosen and subprocess.Popen(["unshare", "-Urm", sys.executable, __file__, "--in-a-namespace"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     with concurrent.futures.ProcessPoolExecutor(a.j) as pool:
+        several = [
+            pool.submit(together), pool.submit(three_in_turn), pool.submit(late_news),
+            pool.submit(three_in_turn, ["-M"], b"create x.a\naddmod first\nsave\n", ["first", "third"]),
+            pool.submit(none_yet, ["rc", "x.a", "first"], makes=["first"]), pool.submit(none_yet, ["s", "x.a"]),
+            pool.submit(none_yet, ["-M"], b"open x.a\naddmod first\nsave\n"),
+        ] if waiting else []
         said = [line for line in pool.map(one, jobs, chunksize=16) if line]
-    said += together() + three_in_turn() + waiting.result() if waiting else []
+        for scene in several:
+            said += scene.result()
+    if waiting:
+        said += waiting.result()
     if disk:
         text = disk.communicate()[0].strip()
         said += [line for line in text.splitlines()[:-1] if line] if disk.returncode == 1 else [] if disk.returncode == 0 else [f"no file system could be mounted: {text[-300:]}"]

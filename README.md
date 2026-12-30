@@ -4,7 +4,7 @@
 
 An archiver for static libraries, `ar` and `ranlib` in one program, written in [Nitpick](https://github.com/alternative-intelligence-cp/nitpick). It takes the place of GNU `ar` in builds and makes the same archives, byte for byte.
 
-It's one static file of 450 KB without any library. It was written from public descriptions and from what other archivers do, without a look at their source.
+It's one static file of less than 500 KB without any library. It was written from public descriptions and from what other archivers do, without a look at their source.
 
 > **Status: nearly 0.1.0.** Everything on this page is there and tested. The libraries of two machines, 2,300 of them, come out the same as with GNU `ar`, and so do zlib, Lua, SQLite, libpng and [others](docs/TESTING.md#the-ladder) and the 467 archives of a small Linux kernel, which boots. npkar is young, and so is the compiler that builds it, which calls itself experimental.
 
@@ -108,7 +108,7 @@ $ npkar --check libwork.a
 | [Messages and exit codes](docs/DIAGNOSTICS.md) | what each means and what helps, and the JSON report |
 | [Performance](docs/PERFORMANCE.md) | time and memory, and where they go |
 | [How npkar is built](docs/ARCHITECTURE.md) | for whoever wants to change it |
-| [Testing](docs/TESTING.md) | 341 cases, random jobs, damaged input, planted faults, and how to run all of it |
+| [Testing](docs/TESTING.md) | 347 cases, random jobs, damaged input, planted faults, and how to run all of it |
 | [What npkar found out](docs/FINDINGS.md) | about Nitpick and the tools around it |
 | [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and the packages of work |
 | [For agents](AGENTS.md) | the rules for whoever works on this, human or not |

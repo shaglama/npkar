@@ -26,6 +26,16 @@ pub enum:Form = {
     InFront;             // in front of the contents
 };
 
+// The index of the BSDs and macOS stands at the very beginning. Whatever is called like it further on is a file of somebody.
+pub func:role_at = Role(string:name, int64:at) never fails {
+    pass is (at != MAGIC_LEN && raw is_index_of_bsd(name)) : Role.Member : raw role_of(name);
+};
+
+pub func:is_index_of_bsd = bool(string:name) never fails {
+    Role:role = raw role_of(name);
+    pass role == Role.IndexOfBsd || role == Role.IndexOfMacos;
+};
+
 pub func:role_of = Role(string:name) never fails {
     if (name.len == 0i64) { pass Role.Member; }
     if (name.ptr[0i64] == 47u8) {

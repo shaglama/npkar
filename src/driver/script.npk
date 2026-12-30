@@ -25,6 +25,7 @@ use "../layout/thin_names.npk".*;
 use "../list/clock.npk".*;
 use "../list/extract.npk".*;
 use "../list/table.npk".*;
+use "../objects/symbols_of.npk".*;
 use "../read/archive.npk".*;
 use "../read/found.npk".*;
 use "../read/thin.npk".*;
@@ -42,7 +43,7 @@ struct:Desk = {
     Ways:w;
     Dates:dates;
     int64:line;          // of the command at hand
-    int64:turn;          // the lock on the archive, or -1
+    Turn:turn;           // the lock on the archive
 };
 
 func:mistake = bool(Session->:s, Desk->:d, int64:code, string:detail) never fails {
@@ -64,7 +65,7 @@ func:close_desk = NIL(Session->:s, Desk->:d) never fails {
     d.a = raw nothing_found();
     d.is_open = false;
     drop end_turn(d.turn);
-    d.turn = 0i64 - 1i64;
+    d.turn = raw no_turn();
     pass NIL;
 };
 
@@ -78,6 +79,7 @@ func:begin = bool(Session->:s, Desk->:d, NameId:archive, bool:is_new, bool:thin)
     if (is_new) { s.kind = raw kind_for_new(s); }
     else {
         d.turn = raw take_turn(s);
+        if (!d.turn.is_there) { drop say(s, FILE_NO_ARCHIVE, archive, ""); pass false; }
         d.a = raw open_archive(s);
         if (d.a.source.i == 0i64) { pass false; }
         s.opts.thin = s.kind == ArchiveKind.GnuThin;
@@ -252,11 +254,26 @@ func:list_open = NIL(Session->:s, Desk->:d, Out->:o) never fails {
     pass NIL;
 };
 
+// Whether a file is an archive or an object. Then it's no earlier table: in `DIRECTORY x.a foo.o` the brackets are missing.
+func:is_no_table = bool(Session->:s, NameId:path) never fails {
+    if (raw is_archive(s, path)) { pass true; }
+    SourceId:id = raw src_add(s, path);
+    if ((raw src_open(s, id)) != 0i64) { pass false; }
+    bool:yes = (raw looks_like(s, id, 0i64, s.sources[id.i - 1i64].size)) != ObjectKind.NoObject;
+    drop src_close(s, id);
+    pass yes;
+};
+
 // The table of another archive, or of the members with the names in brackets, from the last name to the first.
 func:put_directory = bool(Session->:s, Out->:o, NameId:archive, List<NameId>->:words, int64:from, int64:until, NameId:output) never fails {
     Aside:mine = raw put_aside(s, archive);
     Found:a = raw open_archive(s);
     bool:good = a.source.i != 0i64;
+    if (good && output.i != 0i64 && raw is_no_table(s, output)) {
+        drop say(s, FILE_WRITE, output, "it's there, and it's an archive or an object");
+        drop src_close(s, a.source);
+        good = false;
+    }
     if (good && output.i != 0i64) { // the file is only made when there's something to write into it
         Answer:made = raw open_to_fill(raw name_text(s, output), NEW_MODE);
         good = made.fault == 0i64;
@@ -312,7 +329,8 @@ func:show_directory = bool(Session->:s, Desk->:d, Out->:o, List<NameId>->:words)
 func:save = bool(Session->:s, Desk->:d) never fails {
     s.entries = raw list_init::<Entry>(16i64);
     if (d.is_new && !s.opts.thin && !(raw is_empty(@d.p))) { s.kind = raw kind_by_first(s, d.p.items[d.p.first].entry); }
-    if (d.is_new && (raw facts_of(raw name_text(s, s.opts.archive))).fault != ENOENT) { // whatever is there, this takes its place
+    if (d.is_new) { d.turn = raw take_turn(s); }
+    if (d.is_new && d.turn.is_there) { // whatever it is, this takes its place
         SourceId:there = raw src_add(s, s.opts.archive);
         int64:fault = raw src_open(s, there);
         if (fault != 0i64) { drop say(s, FILE_WRITE, s.opts.archive, raw why(fault)); pass false; }
@@ -379,7 +397,7 @@ pub func:run_script = NIL(Session->:s, Out->:o) never fails {
     if (t.fault != 0i64) { pass raw say(s, FILE_READ, raw name_add(s, "standard input"), raw error_words(t.fault)); }
     Found:nothing = raw nothing_found();
     Desk:d = Desk{
-        is_open: false, is_new: false, a: raw nothing_found(), p: raw plan_for(s, @nothing), w: raw ways_from("/"), dates: raw dates_by_environment(), line: 0i64, turn: 0i64 - 1i64
+        is_open: false, is_new: false, a: raw nothing_found(), p: raw plan_for(s, @nothing), w: raw ways_from("/"), dates: raw dates_by_environment(), line: 0i64, turn: raw no_turn()
     };
     List<NameId>:words = raw list_init::<NameId>(16i64);
     while (!(raw is_at_end(@t))) unbounded { // each command takes a part of the text

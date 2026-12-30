@@ -21,7 +21,7 @@ The first run gets the Nitpick compiler into `.nitpick/` and builds it, which ta
 
 | Command | What it does |
 | :--- | :--- |
-| `scripts/verify_all.sh plan seed` | runs only these gates |
+| `scripts/verify_all.sh plan seed` | runs only these gates, at the same time. A second call in the same directory is refused until the first one ends |
 | `scripts/verify_all.sh --skip nikos` | runs all others |
 | `scripts/verify_all.sh --list` | names the gates |
 | `python3 tests/cases/run.py --tool gnu thin` | runs the cases with "thin" in their name, with GNU `ar` |
@@ -83,7 +83,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 
 ## The cases
 
-A case is a small job whose result is known: 341 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
+A case is a small job whose result is known: 347 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
 
 Where one of the two tools does something else than the case says, the case names it in `differs`, with a reason. It then **has to** fail with that tool. So a reason can't stay when it no longer holds, and npkar can't be given an expectation that nobody else shares without a word about it.
 

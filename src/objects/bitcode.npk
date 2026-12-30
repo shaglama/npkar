@@ -101,19 +101,26 @@ func:read_module = bool(Session->:s, Bits->:bits, Block:block, Record->:r, Noted
     pass named && !bits.broken;
 };
 
-// Whose code it is, by the triple of the first module, as in `aarch64-pc-windows-msvc19.33.0`.
+// The part of a triple from `at` to the next dash.
+func:part_from = string(string:t, int64:at) never fails {
+    int64:n = at;
+    while (n < t.len && t.ptr[n] != 45u8) decreases t.len - n { n = n + 1i64; }
+    pass raw text_part(t, at, n - at);
+};
+
+// Whose code it is, by the triple of the first module, as in `aarch64-pc-windows-msvc19.33.0`: the processor, who made the machine, the system.
 func:read_triple = NIL(Session->:s, Record->:r) never fails {
     if (s.processor != Processor.Unasked) { pass NIL; }
     string:t = raw name_text(s, raw text_of_record(s, r));
-    int64:n = 0i64;
-    while (n < t.len && t.ptr[n] != 45u8) decreases t.len - n { n = n + 1i64; }
-    string:arch = raw text_part(t, 0i64, n);
-    bool:windows = false;
-    for (int64:i in n...t.len) { windows = windows || raw same_text(raw text_part(t, i, 8i64), "-windows"); }
-    s.processor = Processor.Another;
-    if (raw same_text(arch, "arm64ec")) { s.processor = Processor.Arm64ec; }
-    else if ((raw same_text(arch, "aarch64")) || (raw same_text(arch, "arm64")) || raw same_text(arch, "arm64e")) {
-        s.processor = is (windows) : Processor.Arm64 : Processor.Arm64Elsewhere;
+    string:arch = raw part_from(t, 0i64);
+    int64:maker = arch.len + 1i64;
+    string:system = is (maker < t.len) : raw part_from(t, maker + (raw part_from(t, maker)).len + 1i64) : "";
+    bool:windows = (raw same_text(raw text_part(system, 0i64, 7i64), "windows")) || raw same_text(raw text_part(system, 0i64, 5i64), "win32");
+    s.processor = Processor.Indifferent;
+    if ((raw same_text(arch, "x86_64")) || (raw same_text(arch, "amd64")) || raw same_text(arch, "x86_64h")) { s.processor = Processor.Another; }
+    if (raw same_text(arch, "arm64ec")) { s.processor = is (windows) : Processor.Arm64ec : Processor.Another; }
+    if (windows && ((raw same_text(arch, "aarch64")) || (raw same_text(arch, "arm64")) || (raw same_text(arch, "arm64e")) || raw same_text(arch, "arm64x"))) {
+        s.processor = Processor.Arm64;
     }
     pass NIL;
 };

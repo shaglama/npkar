@@ -106,16 +106,15 @@ pub func:import_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len)
     pass true;
 };
 
-// Whether a symbol is something for others. An archive of the kind of Windows goes by the record behind a weak one,
-// `how`, and lists those without a section too, which only say what to take if nobody else has the name. The usual kind goes
-// by section and value, for all.
-func:is_offered = bool(int64:class, int64:section, int64:value, bool:has_record, int64:how, bool:for_windows) never fails {
+// Whether a symbol is something for others. With `all_weak` it goes by the record behind a weak one, `how`, and lists those without a section
+// too, which only say what to take if nobody else has the name. Else it goes by section and value, for all.
+func:is_offered = bool(int64:class, int64:section, int64:value, bool:has_record, int64:how, bool:all_weak) never fails {
     if (class != COFF_EXTERNAL && class != COFF_WEAK) { pass false; }
-    if (for_windows && class == COFF_WEAK) { pass !has_record || how == COFF_WEAK_ALIAS; }
+    if (all_weak && class == COFF_WEAK) { pass !has_record || how == COFF_WEAK_ALIAS; }
     pass section != 0i64 || value != 0i64;
 };
 
-pub func:coff_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len, bool:for_windows) never fails {
+pub func:coff_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len, bool:all_weak) never fails {
     Loaded:l = raw src_load(s, src, base, is (len < BIGOBJ_HEADER) : COFF_HEADER : BIGOBJ_HEADER);
     if (l.fault != 0i64) { pass false; }
     uint8[]:b = raw src_window(s);
@@ -152,7 +151,9 @@ pub func:coff_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len, b
         i = i + 1i64 + records;
         if (i > h.symbols) { pass false; }
         int64:how = is (records > 0i64) : raw u32_at(b, at + h.row + 4i64, false) : 0i64;
-        if (!(raw is_offered(raw u8_at(b, at + class_at), section, raw u32_at(b, at + 8i64, false), records > 0i64, how, for_windows))) { continue; }
+        int64:class = raw u8_at(b, at + class_at);
+        if (class == COFF_WEAK && !all_weak) { s.weak_left_out = true; }
+        if (!(raw is_offered(class, section, raw u32_at(b, at + 8i64, false), records > 0i64, how, all_weak))) { continue; }
         int64:from = at;
         int64:until = at + 8i64;
         if ((raw u32_at(b, at, false)) == 0i64) {

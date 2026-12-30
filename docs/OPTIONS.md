@@ -308,7 +308,7 @@ one.o
 | `REPLACE FILE, …` | Replace all members of these names. |
 | `EXTRACT NAME, …` | Write members to the current directory. |
 | `LIST` | Print the name of the archive and its members. |
-| `DIRECTORY FILE [(NAME, …)] [OUTPUT]` | Print the table of an archive, or write it to a file. |
+| `DIRECTORY FILE [(NAME, …)] [OUTPUT]` | Print the table of an archive, or write it to a file. That can't be an archive or an object. |
 | `VERBOSE` | Longer tables from here on, or shorter ones again. |
 | `CLEAR` | Throw away all members. |
 | `SAVE` | Write the archive, and close it. |

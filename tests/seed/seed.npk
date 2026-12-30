@@ -60,9 +60,9 @@ func:check_places = bool() never fails {
 
 func:check_index = bool() never fails {
     int64:n = 305419896i64; // 12 34 56 78, hexadecimal
-    if ((raw index_byte(n, 0i64)) != 012hexu8 || (raw index_byte(n, 1i64)) != 034hexu8) { pass false; }
-    if ((raw index_byte(n, 2i64)) != 056hexu8 || (raw index_byte(n, 3i64)) != 078hexu8) { pass false; }
-    if ((raw index_byte(4294967295i64, 0i64)) != 255u8) { pass false; }
+    if ((raw index_byte(n, 0i64, 4i64, true)) != 012hexu8 || (raw index_byte(n, 1i64, 4i64, true)) != 034hexu8) { pass false; }
+    if ((raw index_byte(n, 2i64, 4i64, true)) != 056hexu8 || (raw index_byte(n, 3i64, 4i64, true)) != 078hexu8) { pass false; }
+    if ((raw index_byte(4294967295i64, 0i64, 4i64, true)) != 255u8) { pass false; }
     pass !(raw needs_wide_index(4294967295i64)) && (raw needs_wide_index(WIDE_FROM));
 };
 
@@ -80,8 +80,8 @@ pub func:any_number_holds = bool(int64:n, int64:m, int64:last) never fails {
     bool:fits = (raw fits_field(last, SIZE_WIDTH)) || (raw fits_date(last)) || (raw stands_in_header(last)) || (raw needs_wide_index(last));
     int64:place = raw place_after(n, m);
     int64:room = (raw align_up(n, 8i64)) + (raw align_up(m, 1i64)) + (raw index_len(m, n, false)) + (raw index_len(m, n, true));
-    uint8:high = raw index_byte(n, 0i64);
-    uint8:low = raw index_byte(n, 3i64);
+    uint8:high = raw index_byte(n, 0i64, 4i64, true);
+    uint8:low = raw index_byte(n, 3i64, 4i64, true);
     pass fits || sum > 2i64 || place > n || room > m || high == low;
 };
 

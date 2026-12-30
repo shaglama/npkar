@@ -92,8 +92,11 @@ func:drop_draft = int64(Draft->:d) never fails {
 // Puts the new archive where there's none. If one has appeared there meanwhile, it stays.
 func:put_new = int64(Draft->:d, string:to) never fails {
     if (d.name.len == 0i64) { pass (raw name_file(d.file, to)).fault; }
-    Answer:a = raw second_name(d.name, to);
-    // Some file systems know no second names
+    Answer:a = raw rename_to_new(d.name, to);
+    if (a.fault == 0i64) { d.name = ""; }
+    if (a.fault != EINVAL && a.fault != ENOSYS && a.fault != EPERM) { pass a.fault; }
+    a = raw second_name(d.name, to);
+    // Some file systems know no second names either
     if (a.fault == EPERM || a.fault == EOPNOTSUPP) { if ((raw facts_of_link(to)).fault == ENOENT) { a = raw rename_file(d.name, to); } }
     pass a.fault;
 };
@@ -175,15 +178,16 @@ pub func:commit_archive = bool(Session->:s, Layout->:y, int64:date, SourceId:the
     if (d.fault != 0i64) { pass raw cant_write(s, d.fault); }
     Out:o = raw out_new(d.file);
     bool:good = raw write_archive(s, @o, y, date);
-    if (!good || o.fault != 0i64) {
+    int64:unwritten = o.fault;
+    if (good && unwritten == 0i64) { unwritten = (raw has_arrived(d.file)).fault; }
+    if (!good || unwritten != 0i64) {
         discard(raw drop_draft(@d));
-        pass is (o.fault != 0i64) : (raw cant_write(s, o.fault)) : false;
+        pass is (unwritten != 0i64) : (raw cant_write(s, unwritten)) : false;
     }
     if (there.i != 0i64) { pass raw put_over(s, @d, there, dir, to); }
     int64:fault = raw put_new(@d, to);
-    int64:closed = raw drop_draft(@d);
+    discard(raw drop_draft(@d)); // it had all arrived
     s.came_late = fault == EEXIST;
     if (s.came_late) { pass false; }
-    if (fault == 0i64) { fault = closed; }
     pass is (fault == 0i64) : true : raw cant_write(s, fault);
 };

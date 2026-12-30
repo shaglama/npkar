@@ -46,8 +46,8 @@ func:change_archive = NIL(Session->:s, Out->:o) never fails {
     int64:diags = s.diags.count;
     int64:tries = 0i64;
     while (true) unbounded { // `again` counts
-        int64:turn = raw take_turn(s);
-        drop change_once(s, o);
+        Turn:turn = raw take_turn(s);
+        drop change_once(s, o, !turn.is_there);
         drop end_turn(turn);
         tries = tries + 1i64;
         if (!(raw again(s, diags, tries))) { break; }
@@ -55,12 +55,14 @@ func:change_archive = NIL(Session->:s, Out->:o) never fails {
     pass NIL;
 };
 
-func:change_once = NIL(Session->:s, Out->:o) never fails {
-    bool:is_new = (raw facts_of(raw name_text(s, s.opts.archive))).fault == ENOENT;
+func:change_once = NIL(Session->:s, Out->:o, bool:is_new) never fails {
     Found:a = raw nothing_found();
     if (!is_new) {
         a = raw open_archive(s);
-        if (a.source.i == 0i64) { pass NIL; }
+        if (a.source.i == 0i64) { // gone since it was there: then it's to be made
+            s.came_late = (raw facts_of(raw name_text(s, s.opts.archive))).fault == ENOENT;
+            pass NIL;
+        }
     }
     ArchiveKind:was = s.kind;
     bool:good = raw check_kind(s);
@@ -86,7 +88,9 @@ func:run = NIL(Session->:s, Out->:o) never fails {
         (Operation.Index) { pass raw index_archive(s); },
         (Operation.Script) { pass raw run_script(s, o); },
         (Operation.Check) { pass raw check_archives(s); },
-        (Operation.List)  { if (s.opts.make_index) { pass raw index_archive(s); } }, // ts makes the index and lists nothing
+        (Operation.List)  { // ts makes the index and lists nothing
+            if (s.opts.make_index) { s.opts.operation = Operation.Index; pass raw index_archive(s); }
+        },
         (*)               { }
     }
     Found:a = raw open_archive(s);

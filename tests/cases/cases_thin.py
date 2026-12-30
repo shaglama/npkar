@@ -251,6 +251,17 @@ def ordinary_archive_doesnt_become_thin(t):
 
 
 @case(differs={"gnu": "throws the contents of all members away", "llvm": "makes a thin archive of it"})
+def T_with_ts_changes_no_ordinary_archive(t):
+    """`ts` makes the index anew like `s`, and with T it's as wrong for an ordinary archive."""
+    t.files("ab")
+    t.good("rc", "x.a", "a", "b")
+    before = t.bytes("x.a")
+    for words in (("tsT", "x.a"), ("tTs", "x.a"), ("t", "--thin", "-s", "x.a")):
+        t.refused(*words, about="it isn't thin, so leave out T", code="ARC-007")
+        t.is_archive("x.a", before)
+
+
+@case(differs={"gnu": "throws the contents of all members away", "llvm": "makes a thin archive of it"})
 def T_changes_no_ordinary_archive(t):
     """The other operations don't make a thin archive of an ordinary one either."""
     t.files("ab")

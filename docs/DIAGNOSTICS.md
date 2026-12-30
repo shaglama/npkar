@@ -31,7 +31,7 @@ The code and the severity come first, then the archive or file, the member or th
 | Error | Something is wrong with an archive, an object or a script. |
 | Fatal | Something is wrong with the command line, or a file can't be read or written. |
 
-If a command that changes an archive fails, the archive is what it was.
+If a command that changes an archive fails, the archive is what it was. There are two exceptions: `NPKAR-FILE-007` says where the new one is, and what a script has saved before its mistake stays.
 
 ## Exit codes
 
@@ -112,6 +112,7 @@ There's a report also if all went well. The schema is `DiagnosticReportV1` in [n
 | `NPKAR-ARC-016` | Error | --check found a fault | What it is follows. [Checking](OPTIONS.md#checking) has more. |
 | `NPKAR-ARC-017` | Warning | the owner or group doesn't fit into its field and is stored as 0 | It's above 999,999. Without `U` owners aren't stored at all. |
 | `NPKAR-ARC-018` | Error | has no index | `ranlib -t` only changes the date. Leave out `-t` to make one. |
+| `NPKAR-ARC-019` | Error | is called like an index, and would be taken for one if none is in front of it | The first member of an archive of the BSDs or macOS can't be called `__.SYMDEF` with `S`. Leave out `S`, or put another member first. |
 
 ## Objects
 

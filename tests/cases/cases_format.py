@@ -79,6 +79,32 @@ def names_that_look_like_something_else(t):
     t.is_archive("y.a", model.gnu([Member("#1", b"x")]))
 
 
+@case(differs={"gnu": "makes no such kinds", "llvm": "the first member is gone if there's no index in front of it"})
+def members_called_like_the_index_of_the_bsds(t):
+    """In the kinds of the BSDs and macOS, only the first header is an index. A file with such a name is a member anywhere behind it, and if it's the first one, an index stands in front, also an empty one. With S there may be none, and so there's no archive."""
+    names = sorted(model.LIKE_INDEX)
+    x = b"8 bytes\n"  # macOS's kind fills others up
+    for name in [*names, "b"]:
+        t.file(name, x)
+    for kind in ("bsd", "darwin"):
+        t.good(f"--format={kind}", "rc", f"{kind}.a", "b", *names)
+        t.is_archive(f"{kind}.a", model.bsd([Member(name, x) for name in ("b", *names)], darwin=kind == "darwin"))
+        t.names(f"{kind}.a", "b", *names)
+        for name in names:
+            t.says("p", f"{kind}.a", name, out="8 bytes\n")
+        t.good("d", f"{kind}.a", "b")
+        t.is_archive(f"{kind}.a", model.bsd([Member(name, x) for name in names], darwin=kind == "darwin"))
+        t.names(f"{kind}.a", *names)
+        for name in names:
+            t.good("d", f"{kind}.a", name)
+        t.names(f"{kind}.a")
+        t.refused(f"--format={kind}", "rcS", "new.a", names[0], "b", about=names[0], code="ARC-019")
+        if t.there("new.a"):
+            raise Wrong("there is an archive that loses its first member")
+        t.good(f"--format={kind}", "rcS", f"{kind}2.a", "b", names[0])
+        t.names(f"{kind}2.a", "b", names[0])
+
+
 @case()
 def names_may_have_any_bytes(t):
     """Spaces, also at the end, a newline, and bytes that are no ASCII are part of a name."""

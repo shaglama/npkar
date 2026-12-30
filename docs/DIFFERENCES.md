@@ -1,6 +1,6 @@
 # Differences from GNU ar and llvm-ar
 
-npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 341 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
+npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 347 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
 
 - GNU `ar` [loses or damages something](#what-gnu-ar-loses);
 - it [calls a failure a success, or never ends](#what-gnu-ar-calls-a-success);
@@ -42,13 +42,14 @@ In a build that works, nothing. Else, these:
 | one of Windows is changed | drops the second index, which Windows's linker goes by | keeps its kind | `changing_an_archive_of_windows` |
 | `N` gets `1x`, or a number above 4 billion | takes 1, and deletes a member that nobody named | error, or no such member | `number_that_is_only_partly_one` |
 | `ra PLACE` replaces PLACE itself, or the member right after it | drops the new file, and says that it's in | replaces it | `replacing_the_place_itself` |
-| `r` gets two files of one name, the first without a directory | drops the second one | replaces both | `replacing_two_of_one_name` |
+| `r` gets two files of one name, the first without a directory | drops the second one, or moves its member | replaces both in their places | `replacing_two_of_one_name` |
 | `r` gets three files of one path for a thin archive that has two of them | drops the third one | adds it | `replacing_two_and_adding_one_of_one_path` |
 | an archive with code for ARM64EC is changed | drops all indexes but the usual one, and no linker finds that code any more | makes them anew | `changing_an_archive_for_arm64ec` |
 | a name has exactly 15 bytes and a space in it | ends it there when it's read again, and damages the archive with the next change | reads all of it | `name_of_15_bytes_with_a_space` |
 | a file is called `__.SYMDEF`, `#1/5` or the like | writes an archive that it can't read, or loses the name | stores it so that it can be read | `names_that_look_like_something_else` |
 | `/dev/stdin` is added and is a pipe | adds an empty member | error | `pipe_on_standard_input_is_no_member` |
-| `T` stands with `d`, `m` or `s`, and the archive is an ordinary one | makes a thin one of it, and throws all contents away | error | `T_changes_no_ordinary_archive` |
+| `T` stands with `d`, `m`, `s` or `ts`, and the archive is an ordinary one | makes a thin one of it, and throws all contents away | error | `T_changes_no_ordinary_archive`, `T_with_ts_changes_no_ordinary_archive` |
+| `DIRECTORY` in a script names an archive or an object as the file for the table | writes the table over it | error | `script_with_a_directory_over_an_archive` |
 | a thin archive is given by its path from the root | stores paths under which it can't find the files | stores the right ones | `thin_archive_by_its_whole_path` |
 | an archive goes into a thin one, and one of its files is gone | leaves the member out, and succeeds | error | `opened_archive_whose_file_is_gone` |
 | an archive goes into a thin one twice | drops what's between or after them with the next change | keeps all | `archive_twice_in_a_thin_archive` |

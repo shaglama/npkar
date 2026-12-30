@@ -135,7 +135,7 @@ def replacing_the_place_itself(t):
 
 @case(differs={"gnu": "loses the second file"})
 def replacing_two_of_one_name(t):
-    """Two files of one name replace two members of it, each in its place."""
+    """Two files of one name replace two members of it, each in its place, whether these are neighbours or not."""
     t.file("a", "old 1\n")
     t.file("some/a", "old 2\n")
     t.good("rc", "x.a", "a", "some/a")
@@ -143,6 +143,13 @@ def replacing_two_of_one_name(t):
     t.file("some/a", "new 2\n")
     t.good("r", "x.a", "a", "some/a")
     t.says("p", "x.a", out="new 1\nnew 2\n")
+    t.file("b", "b\n")
+    t.good("rc", "y.a", "b")
+    t.good("rb", "b", "y.a", "a")
+    t.good("q", "y.a", "a")
+    t.good("r", "y.a", "a", "some/a")
+    t.names("y.a", "a", "b", "a")
+    t.says("p", "y.a", out="new 1\nb\nnew 2\n")
 
 
 @case(differs={"gnu": "drops the third, and says that it's in"})

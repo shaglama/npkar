@@ -99,7 +99,7 @@ pub func:entry_of_file = Entry(Session->:s, Ways->:w, NameId:path, Dates:dates) 
         e.mode = src.mode;
     }
     if (!s.opts.no_index) {
-        e.is_object = (raw symbols_of(s, id, 0i64, src.size, s.kind == ArchiveKind.Coff)) != ObjectKind.NoObject;
+        e.is_object = (raw symbols_of(s, id, 0i64, src.size, raw list_all_weak(s.kind))) != ObjectKind.NoObject;
         e.processor = s.processor;
         e.symbols = s.symbols.count - e.first_symbol;
     }

@@ -359,6 +359,22 @@ def script_with_a_directory_that_cant_be_written(t):
     same(t.there("list.txt"), False, "whether there's a table of nothing")
 
 
+@case(differs={"gnu": "writes the table over it", "llvm": "doesn't know DIRECTORY"})
+def script_with_a_directory_over_an_archive(t):
+    """DIRECTORY writes its table over an earlier one, but not over an archive or an object: then the brackets around a member's name are missing, or the second archive was to be shown too."""
+    t.file("a.o", objects.elf("f"))
+    for name in ("x.a", "y.a"):
+        t.good("rc", name, "a.o")
+    before, other, old = t.bytes("x.a"), t.bytes("y.a"), t.bytes("a.o")
+    for output in ("x.a", "y.a", "a.o"):
+        ran = script(t, "open x.a", f"directory x.a {output}", "end", code=1)
+        true(not ran.out, f"it prints {ran.out}")
+        same((t.bytes("x.a"), t.bytes("y.a"), t.bytes("a.o")), (before, other, old), f"the files after a table over {output}")
+    t.file("list.txt", "an earlier table\n")
+    script(t, "directory x.a list.txt", "end")
+    same(t.bytes("list.txt"), b"a.o\n", "the table")
+
+
 @case(differs={"gnu": "prints tabs and some other characters, and takes them for spaces", "llvm": "takes a line for the name"})
 def script_with_other_characters(t):
     """Tabs part words like spaces, and names may have all characters but those that mean something."""

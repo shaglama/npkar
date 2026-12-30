@@ -123,7 +123,6 @@ pub fixed int64:N_EXT         = 1i64;
 
 pub fixed int64:BITCODE_MAGIC   = 0DEC04342hexi64;  // 'BC', C0 DE, lowest byte first
 pub fixed int64:BITCODE_WRAPPER = 00B17C0DEhexi64;
-pub fixed int64:BLOCK_INFO      = 0i64;
 pub fixed int64:BLOCK_MODULE    = 8i64;
 pub fixed int64:BLOCK_STRTAB    = 23i64;
 pub fixed int64:MODULE_VERSION    = 1i64;        // records of a module

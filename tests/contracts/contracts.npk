@@ -69,8 +69,10 @@ func:index_holds = bool() never fails {
     if ((raw index_len(0i64, 0i64, false)) != 4i64 || (raw index_len(0i64, 0i64, true)) != 8i64) { pass false; }
     if ((raw index_len(5i64, 17i64, false)) != 42i64 || (raw index_len(2i64, 8i64, true)) != 32i64) { pass false; }
     int64:n = 4278255360i64; // FF 00 FF 00
-    if ((raw index_byte(n, 0i64)) != 255u8 || (raw index_byte(n, 1i64)) != 0u8) { pass false; }
-    if ((raw index_byte(n, 2i64)) != 255u8 || (raw index_byte(n, 3i64)) != 0u8) { pass false; }
+    if ((raw index_byte(n, 0i64, 4i64, true)) != 255u8 || (raw index_byte(n, 1i64, 4i64, true)) != 0u8) { pass false; }
+    if ((raw index_byte(n, 2i64, 4i64, true)) != 255u8 || (raw index_byte(n, 3i64, 4i64, true)) != 0u8) { pass false; }
+    if ((raw index_byte(n, 0i64, 4i64, false)) != 0u8 || (raw index_byte(n, 1i64, 4i64, false)) != 255u8) { pass false; }
+    if ((raw index_byte(258i64, 0i64, 2i64, false)) != 2u8 || (raw index_byte(258i64, 7i64, 8i64, true)) != 2u8 || (raw index_byte(258i64, 5i64, 8i64, true)) != 0u8) { pass false; }
     pass (raw needs_wide_index(WIDE_FROM)) && !(raw needs_wide_index(WIDE_FROM - 1i64));
 };
 
