@@ -477,6 +477,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** each rung is green, and red when `npkar` leaves one symbol out of an index.
 
+**As built.** `tools.py` has the sources, the guard on `PATH` and the way a rung ends. The guard showed that libpng's makefile has `AR` where an older one had `AR_RC`. Each project of rung 2 is built twice in one place, with npkar and with GNU `ar`, and the libraries are compared before its tests run; SQLite takes the longest, three minutes on a busy machine. A linker doesn't notice when one name of a thousand is missing, so rung 1 also asks `nm` what the index has to have. All three run in CI, in a job of their own.
+
 ### WP-34 — Rungs 4 to 6
 
 **Read.** Doc 04 §9. `../npkld/tests/trophies/rung2_freestanding_qemu.py`, `../npkmake/tests/trophies/toolchain.py`.

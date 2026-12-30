@@ -16,7 +16,7 @@
 | [`02-COMMAND-LINE-AND-OPERATIONS-SPEC.md`](./02-COMMAND-LINE-AND-OPERATIONS-SPEC.md) | The command line, each operation with its modifiers and output, how a file is written, scripts, `ranlib`, messages, **the list of differences**. |
 | [`03-OBJECT-SYMBOLS-AND-INDEX-SPEC.md`](./03-OBJECT-SYMBOLS-AND-INDEX-SPEC.md) | Which symbols of which kinds of objects are in an index, and in what order. |
 | [`04-VERIFICATION-ORACLES-AND-TARGET-LADDER.md`](./04-VERIFICATION-ORACLES-AND-TARGET-LADDER.md) | The cases, the separate reader, random and damaged inputs, kills and full disks, proofs, planted faults, and the **6-rung ladder**. |
-| [`05-MASTER-PARALLEL-EXECUTION-PLAN.md`](./05-MASTER-PARALLEL-EXECUTION-PLAN.md) | Stages, **36 work packages**, 22 gates, **8 checkpoints** to merge at, and the routine for each package. **Whoever builds starts here.** |
+| [`05-MASTER-PARALLEL-EXECUTION-PLAN.md`](./05-MASTER-PARALLEL-EXECUTION-PLAN.md) | Stages, **36 work packages**, 23 gates, **8 checkpoints** to merge at, and the routine for each package. **Whoever builds starts here.** |
 | [`06-WORK-PACKAGE-CARDS.md`](./06-WORK-PACKAGE-CARDS.md) | One card for each package: what to read, the steps, the tests, and when it's done. |
 | [`npkar-contracts.schema.json`](./npkar-contracts.schema.json) | JSON Schema (2020-12) with three entry points: `DiagnosticReportV1`, `ArchiveListingV1` and `WorkspaceConfigV1`. |
 | [`npkar-workspace.toml`](./npkar-workspace.toml) | An example of a `WorkspaceConfigV1`. Nothing reads it; the versions that count are in `tests/tools.toml`. |
