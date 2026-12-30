@@ -6,7 +6,7 @@ An archiver for static libraries, `ar` and `ranlib` in one program, written in [
 
 It's one static file of less than 500 KB without any library. It was written from public descriptions and from what other archivers do, without a look at their source.
 
-> **Status: nearly 0.1.0.** Everything on this page is there and tested. The libraries of two machines, 2,300 of them, come out the same as with GNU `ar`, and so do zlib, Lua, SQLite, libpng and [others](docs/TESTING.md#the-ladder) and the 467 archives of a small Linux kernel, which boots. npkar is young, and so is the compiler that builds it, which calls itself experimental.
+> **Status: 0.1.0.** Everything on this page is there and tested. The libraries of two machines, 2,300 of them, come out the same as with GNU `ar`, and so do zlib, Lua, SQLite, libpng and [others](docs/TESTING.md#the-ladder) and the 467 archives of a small Linux kernel, which boots. npkar is young, and so is the compiler that builds it, which calls itself experimental.
 
 ## Quick start
 
@@ -111,6 +111,7 @@ $ npkar --check libwork.a
 | [Testing](docs/TESTING.md) | 377 cases, random jobs, damaged input, planted faults, and how to run all of it |
 | [What npkar found out](docs/FINDINGS.md) | about Nitpick and the tools around it |
 | [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and the packages of work |
+| [Changes](CHANGELOG.md) | what's in which version |
 | [For agents](AGENTS.md) | the rules for whoever works on this, human or not |
 
 ## The family

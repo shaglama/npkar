@@ -501,4 +501,6 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** the owner has said so.
 
+**As built.** The version and `CHANGELOG.md` are there. The tag, a release and the state of this package and of checkpoint 7 wait for the owner's word.
+
 **Checkpoint CP-7.** Follow doc 05 §5.5.
