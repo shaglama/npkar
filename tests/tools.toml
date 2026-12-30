@@ -36,6 +36,11 @@ version = "15.2.0"
 [nasm]
 version = "3.01"
 
+# The sister linker, which has to find what it needs in npkar's archives (tests/links.py). It's built with the compiler above.
+[npkld]
+repo = "https://github.com/shaglama/npkld"
+commit = "4b1e462fd1cf5fecb6a687cc71b90a3d9ef8e3e9"
+
 [nikos]
 version = "2.5.2"
 

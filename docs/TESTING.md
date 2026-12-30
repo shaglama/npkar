@@ -45,7 +45,7 @@ Linux on x86-64 with the tools of [`tests/tools.toml`](../tests/tools.toml). Ubu
 
 Z3 comes with `python3 -m venv build/venv && build/venv/bin/pip install --no-deps --require-hashes -r .github/ci/requirements.txt`.
 
-`NITPICK_REPO=../nitpick` takes the compiler from a clone beside this repository instead of the net.
+`NITPICK_REPO=../nitpick` takes the compiler from a clone beside this repository instead of the net. `links` fetches the sister linker [npkld](https://github.com/shaglama/npkld) once, at the commit in `tests/tools.toml`, and builds it in `build/tools`; `python3 tests/links.py --without-npkld` does without.
 
 ## The gates
 
@@ -71,6 +71,8 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `thin` | AT-07 | Archives that npkar makes are GNU `ar`'s, and `ld.lld` links a program from one that runs. |
 | `proofs` | AT-08 | What the arithmetic of `src/contracts/ar_spec.npk` and `src/layout/sizes.npk` promises holds for every number there is: Z3 decides it. Then each promise and each step is changed, and the proof has to fail. |
 | `planted` | AT-09 | Mistakes that somebody could make in npkar, put into a copy one at a time, are found by the gate that should find them. The gate takes some twenty of the list; `python3 tests/planted.py` takes all. |
+| `real` | AT-21 | The libraries below `/usr/lib` and `/usr/local/lib`, 200 MB of them, come out the same as with GNU `ar`: listed, printed, with a new index, taken apart and put together again, and with a member more, another and one less. `python3 tests/real.py --all` takes every one. |
+| `links` | AT-18 | GNU `ld`, `ld.lld` and the sister linker npkld make programs with npkar's libraries, and these say what they should: with members for strong, common and weak symbols, libraries that need each other, thin archives, 3,000 members, and GCC's and LLVM's own code. `lld-link` and `ld64.lld` make of npkar's archives what they make of `llvm-ar`'s. |
 | `speed` | AT-20 | With 10,000 members npkar takes at most twice the time of `llvm-ar`, 100,000 take in proportion, and its memory depends on neither the size of the members nor that of the archive. It runs when all others are done. [Performance](PERFORMANCE.md) has the results. |
 | `units` | AT-06 | The parts of npkar that can be called alone do what Python works out: paths through links, numbers of either byte order, files that are cut short or changed while they're read, output that nobody takes; archives of every kind, thin and damaged ones, with each field of each member; the symbols of random objects; archives of every kind made from lists of members; how a new archive takes the place of an old one. |
 | `contracts` | AT-05 | The arithmetic in `src/contracts` holds at its limits. Its constants are those of the system's `ar.h` and `elf.h`, and its messages those of the plan. |

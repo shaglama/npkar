@@ -31,6 +31,8 @@ GATES = {
     "diff": [sys.executable, "tests/diff_ar.py", "300", "-j", "4"],
     "repeat": [sys.executable, "tests/repeat.py", "100", "-j", "4"],
     "reports": [sys.executable, "tests/reports.py", "500", "-j", "4", "--without-system"],
+    "links": [sys.executable, "tests/links.py", "--without-npkld"],
+    "real": [sys.executable, "tests/real.py", "--most", "20", "-j", "4"],
     "speed": [sys.executable, "tests/speed.py", "--rounds", "1"],
 }
 
@@ -271,6 +273,13 @@ FAULTS = [
     # WP-30
     ("speed", "edit/by_name.npk", "pass h ^ (h >> 32u64);", "pass h & 7u64;"),
     ("speed", "io/source.npk", "AHEAD = 65536i64", "AHEAD = 67108864i64"),
+    # WP-31, whose gates find these in real work
+    ("links", "objects/elf.npk", "    if (section == SHN_COMMON) { pass true; }\n", "    if (section == SHN_COMMON) { pass false; }\n"),
+    ("links", "objects/gcc.npk", "bool:defined = kind != GCC_UNDEFINED && kind != GCC_WEAK_UNDEFINED;", "bool:defined = kind == GCC_UNDEFINED;"),
+    ("links", "objects/macho.npk", "if ((type & N_EXT) == 0i64 ||", "if ((type & N_EXT) != 0i64 ||"),
+    ("real", "emit/copy.npk", "raw copy_range(from, at + done, file, len - done)", "raw copy_range(from, done, file, len - done)"),
+    ("real", "layout/name_places.npk", "pass raw stands_in_header(name.len) &&", "pass"),
+    ("real", "io/source.npk", "at - s.window.from <= have - len) {", "at - s.window.from <= have) {"),
 ]
 
 

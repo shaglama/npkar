@@ -444,6 +444,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** no archive of this machine differs, or each difference is in doc 02 §9.
 
+**As built.** None differs: 369 libraries here, 479 MB, in 3,658 comparisons, and 1,967 on a runner of GitHub, in 19,168, among them Android's for five kinds of processors, Swift's, Haskell's, Go's and those of three versions of LLVM. `--check` looked at 2,128 there and raised no false alarm. As a gate, `real` takes 200 MB of what a machine has. `links` builds npkld from its public repository, once, into `build/tools`, which GitHub keeps as it keeps the compiler.
+
 ### WP-32 — The user's documents
 
 **Read.** The documents of `../npkld/docs`, for their shape. All of this plan.
