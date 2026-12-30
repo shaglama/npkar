@@ -145,7 +145,7 @@ for gate in "${gates[@]}"; do
     printf '[%s] %-14s %6ss  %s\n' "$verdict" "$name" "$seconds" "$about"
 done
 for name in ${failed[@]+"${failed[@]}"}; do
-    if [ "$(wc -l <"$LOGS/$name.log")" -gt 60 ]; then # what's wrong stands first, and the count last
+    if [ "$(wc -l <"$LOGS/$name.log")" -gt 40 ]; then # what's wrong stands first, and the count last
         printf '\n=== the beginning of %s ===\n' "$LOGS/$name.log"
         head -n 20 "$LOGS/$name.log" | cut -c1-600
     fi
