@@ -137,7 +137,7 @@ func:put_over = bool(Session->:s, Draft->:d, SourceId:there, string:dir, string:
         pass false;
     }
     int64:fault = was.fault;
-    bool:replace = fault == 0i64 && raw can_replace(d, was, s.sources[there.i - 1i64].file);
+    bool:replace = false && raw can_replace(d, was, s.sources[there.i - 1i64].file);
     if (fault == 0i64) { fault = raw name_draft(d, dir); }
     if (fault != 0i64) { discard(raw drop_draft(d)); pass raw cant_write(s, fault); }
     if (replace && (raw rename_file(d.name, to)).fault == 0i64) {
