@@ -37,6 +37,7 @@ gates=(
     "contracts|python3 tests/contracts/check.py --self-test|AT-05: the constants and messages are those of the plan"
     "units|python3 tests/units/run.py --self-test|AT-06: the parts that can be called alone"
     "repeat|python3 tests/repeat.py|AT-17: the same command makes the same archive, wherever it runs"
+    "reports|python3 tests/reports.py|AT-19: the list as JSON and --check say what somebody else finds in an archive"
     "audit|python3 tests/ar_audit.py --self-test|AT-11: a reader that shares nothing with npkar knows right archives from wrong ones"
     "seed|tests/at01_seed.sh|AT-01: the compiler makes a program that works"
     "nikos|python3 tests/at02_nikos.py --self-test|AT-02: no number stops the arithmetic of the formats"

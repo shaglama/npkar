@@ -54,7 +54,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `--format KIND` | the archive's kind (doc 01 §6): `gnu`, `bsd`, `darwin` or `coff`. `default` says nothing | all that write |
 | `--plugin NAME`, `--target NAME`, `-X32_64` | taken without effect: every known kind of object is read (`case:target_of_another_machine`) | all |
 | `--json-diag[=FILE]` | messages as JSON (§10, `case:messages_as_json`, `case:report_with_all_parts`). FILE isn't written if it's the archive (`case:report_that_has_no_place`) | all |
-| `--json` | the list as JSON (§4.3) | `t` |
+| `--json` | the list as JSON (§4.3) | `t`; with others it's an error (`case:json_goes_with_t`) |
 | `--check` | look for faults in archives (§8.3) | an operation of its own |
 
 `N` with another operation than `d` and `x`, and `u` with another than `r`, are errors (`case:modifiers_that_dont_fit`). With `s` they mean nothing (`case:letters_without_a_meaning_for_s`). **`mc` is `r`** (`case:moving_with_c_is_replacing`). Other modifiers that don't fit have no effect, as with GNU `ar`.
@@ -137,7 +137,12 @@ The contents, one behind the other. `v` puts an empty line, `<NAME>` and an empt
 
 ### 4.3 `t --json`
 
-One `ArchiveListingV1` on standard output: the kind, each member with its fields and places, the index with its names. It's what `tests/ar_audit.py` writes about an archive too, so both can be compared.
+One `ArchiveListingV1` on standard output (`npkar-contracts.schema.json`, `case:list_as_json`): the kind and the size of the archive, each member with its fields and places, and the index with its names (`case:list_as_json_of_every_kind`). It's what `tests/ar_audit.py` writes about an archive too, so both can be compared.
+
+- A member of a thin archive has the `path` of its file from here, and one of another archive the place of its header there as `inside` (`case:list_as_json_of_a_thin_archive`).
+- With names, only these members are listed, in the order of the command, and only their symbols; the numbers of the members are those of this list (`case:list_as_json_of_some_members`).
+- A field that's no number stands as 0. A symbol whose place is no member's is left out. `--check` says what's wrong.
+- Each member and each symbol has a line of its own, so `grep` and `diff` are of use too.
 
 ## 5. `x`
 
@@ -214,7 +219,19 @@ Of several archives, one that isn't there or is empty is an error, but the other
 
 ### 8.3 `--check`
 
-`npkar --check ARCHIVE...` reads all of each archive and says what's wrong: fields that are no numbers, padding of other bytes, an index that isn't the one that `s` would make, files that a thin archive misses or whose size has changed. It writes nothing. Exit code 0 if there's nothing to say.
+`npkar --check ARCHIVE...` reads all headers, names, indexes and objects of each archive, and says what's wrong, one message for each fault (`NPKAR-ARC-016`, `case:check_finds_what_is_wrong`). It writes nothing. The exit code is 0 if there's nothing to say, and 1 if there is. An archive that can't be read has the message that `t` would have, and the next one is looked at all the same (`case:check_goes_on`).
+
+| What | Is a fault if |
+| :--- | :--- |
+| fields | one isn't a number, written from the left without needless zeros. The table of long names has none but its size |
+| padding | an odd length isn't filled with a newline, zeros behind a name are something else or don't fill it to a multiple of 8, or the last header isn't the end |
+| names | one is empty, has a 0 in it, stands in the header where a reader takes it for something else, or isn't a row of the table; or a row is nobody's name |
+| special members | one is there twice, behind others, or in an archive of another kind |
+| the index | it isn't the one that `s` would make (`case:check_compares_the_index_with_the_members`): a symbol is missing or too many, in another order, or at a place where no member begins. It's a fault as well if there's none, though members have symbols |
+| the second index of Windows | it doesn't have the places of all members and the names of the first one, sorted |
+| files of a thin archive | one is gone, or has another size now (`case:check_of_a_thin_archive`) |
+
+What some archiver writes on purpose is no fault (`case:check_of_right_archives`): names without a slash in an archive without a table and an index, as in packages of Debian; names of FreeBSD without zeros; the empty owners and the order of members of Microsoft's tools; an index that Apple's tools have sorted by name. Where archivers list different symbols, each of them is right: the order of those in a compiler's own code, whether that code or the machine's counts if an object has both (`case:check_of_an_index_for_code_of_gcc`), and weak names of Windows. The symbols of WebAssembly objects aren't looked at, since `npkar` doesn't read these.
 
 ## 9. Where `npkar` differs from GNU `ar` 2.46
 
@@ -276,6 +293,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:thin_member_is_printed_as_it_is_now` | C | prints as many bytes as it had when it was added, and refuses a file that has fewer now | prints the file |
 | `case:thin_member_in_an_archive_that_has_changed` | C | the same | lists it, and calls the member `ARCHIVE:PLACE` |
 | `case:index_of_an_import_library` | C | has names of sections in the index | has the names that a program can use |
+| `case:windows_name_with_a_newline_behind_a_slash` | C | ends such a name at the slash | reads all of it |
 | `case:text_that_a_loader_reads_is_a_file` | C | makes an index for S-records and Intel hex, which no linker asks | takes them for files |
 | `case:words_from_a_pipe` | D | takes `@FILE` as it stands if that's a pipe, as from `<(...)` | reads the words from it |
 | `case:target_of_another_machine` | D | knows only the formats that it was built with | takes any, since it reads the objects of all machines |
@@ -288,6 +306,16 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:other_kinds_without_symbols` | D | the same | |
 | `case:option_of_aix` | D | refuses `-X32_64`, though its manual says that it's ignored | ignores it |
 | `case:messages_as_json` | D | has no `--json-diag` | has it |
+| `case:list_as_json` | D | has no `--json` | has it |
+| `case:list_as_json_of_every_kind` | D | the same | |
+| `case:list_as_json_of_a_thin_archive` | D | the same | |
+| `case:list_as_json_of_some_members` | D | the same | |
+| `case:check_of_right_archives` | D | has no `--check` | has it |
+| `case:check_finds_what_is_wrong` | D | the same | |
+| `case:check_compares_the_index_with_the_members` | D | the same | |
+| `case:check_of_a_thin_archive` | D | the same | |
+| `case:check_of_an_index_for_code_of_gcc` | D | the same | |
+| `case:check_goes_on` | D | the same | |
 | `case:script_with_other_characters` | C | prints tabs, quotes and all that isn't ASCII, and takes them for spaces | takes tabs for spaces and all others for a part of the name |
 | `case:script_without_a_last_newline` | C | says that the last line is a mistake, and does it | does it |
 | `case:script_extracts_a_new_file` | D | can't extract what a script has just added | extracts it |

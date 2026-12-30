@@ -17,6 +17,7 @@ use "./io/calls.npk".*;
 use "./io/names.npk".*;
 use "./io/source.npk".*;
 use "./io/text.npk".*;
+use "./check/check.npk".*;
 use "./driver/cli.npk".*;
 use "./driver/messages.npk".*;
 use "./driver/ranlib.npk".*;
@@ -32,6 +33,7 @@ use "./edit/remove.npk".*;
 use "./edit/turns.npk".*;
 use "./list/contents.npk".*;
 use "./list/extract.npk".*;
+use "./list/listing.npk".*;
 use "./list/table.npk".*;
 use "./read/archive.npk".*;
 use "./read/found.npk".*;
@@ -77,35 +79,20 @@ func:change_once = NIL(Session->:s, Out->:o) never fails {
     pass NIL;
 };
 
-// What stands in the plan and isn't here yet, by the package that brings it. Empty if all is there that
-// this command needs.
-func:missing_yet = string(Session->:s) never fails {
-    Options->:p = @s.opts;
-    pick (p.operation) {
-        (Operation.Replace, Operation.Append, Operation.Delete, Operation.Move, Operation.List, Operation.Print, Operation.Extract,
-         Operation.Index, Operation.Nothing) { },
-        (Operation.Script)  { },
-        (Operation.Check)   { pass "--check"; }
-    }
-    if (p.json_list)   { pass "--json"; }
-    pass "";
-};
-
 func:run = NIL(Session->:s, Out->:o) never fails {
-    string:missing = raw missing_yet(s);
-    if (missing.len > 0i64) { pass raw say(s, CLI_UNKNOWN, NO_NAME, string_concat("npkar doesn't have this yet: ", missing)); }
     if (s.opts.as_ranlib) { pass raw index_archives(s); }
     pick (s.opts.operation) {
         (Operation.Replace, Operation.Append, Operation.Delete, Operation.Move) { pass raw change_archive(s, o); },
         (Operation.Index) { pass raw index_archive(s); },
         (Operation.Script) { pass raw run_script(s, o); },
+        (Operation.Check) { pass raw check_archives(s); },
         (Operation.List)  { if (s.opts.make_index) { pass raw index_archive(s); } }, // ts makes the index and lists nothing
         (*)               { }
     }
     Found:a = raw open_archive(s);
     if (a.source.i == 0i64) { pass NIL; }
     pick (s.opts.operation) {
-        (Operation.List)  { drop list_members(s, @a, o); },
+        (Operation.List)  { if (s.opts.json_list) { drop list_as_json(s, @a, o); } else { drop list_members(s, @a, o); } },
         (Operation.Print) { drop print_members(s, @a, o); },
         (*)               { drop extract_members(s, @a, o); }
     }

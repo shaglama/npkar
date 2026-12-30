@@ -17,7 +17,7 @@ pub struct:NamePlaces = {
 
 // Whether a name in a header with a slash behind it is read as that name. Others are taken for a reference to a long name, for one in
 // front of the contents, or for a table: GNU ar writes these all the same, and can't read some of its own archives then.
-func:is_plain = bool(string:name) never fails {
+pub func:is_plain = bool(string:name) never fails {
     if (name.ptr[0i64] == 47u8 || raw same_text(raw text_part(name, 0i64, 3i64), "#1/") || raw same_text(name, "#1")) { pass false; }
     pass !(raw same_text(raw text_part(name, 0i64, 9i64), "__.SYMDEF")) && !(raw same_text(name, "ARFILENAMES"));
 };

@@ -60,7 +60,7 @@
               "date": { "type": "integer" },
               "owner": { "$ref": "#/$defs/Count" },
               "group": { "$ref": "#/$defs/Count" },
-              "mode": { "description": "In octal, as in the archive.", "type": "string", "pattern": "^[0-7]{1,8}$" }
+              "mode": { "description": "In octal, without needless zeros.", "type": "string", "pattern": "^[0-7]{1,8}$" }
             }
           }
         },

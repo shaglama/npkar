@@ -139,6 +139,7 @@ The kind is found by looking, in this order: the magic; then the first special m
 | What's there | What `npkar` does |
 | :--- | :--- |
 | a name in the table that ends in a 0, or in a newline alone if the table has neither a 0 nor a slash and a newline | takes it (`case:table_with_other_row_ends`) |
+| two indexes in front of the table | only a 0 ends a name in it, as Windows has it, if there's one (`case:windows_name_with_a_newline_behind_a_slash`) |
 | a newline or a backslash in a long name | is part of the name (`case:long_name_with_a_newline`, `case:long_name_with_a_backslash`) |
 | `/0             /`: a long name, and the slash that GNU `ar` leaves there in thin archives (§5), and old versions in others | the long name (`case:slash_left_behind_a_long_name`) |
 | a table of long names with the name `ARFILENAMES/` | the table (`case:table_with_its_old_name`) |
