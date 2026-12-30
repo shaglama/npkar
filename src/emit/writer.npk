@@ -29,7 +29,7 @@ func:put_index = NIL(Session->:s, Out->:o, Layout->:y) never fails {
     drop put_header(o, NAME_INDEX, 0i64, 0i64, 0i64, 0i64, y.index_len);
     drop put_index_number(o, y.symbols);
     for (int64:i in 0i64...s.entries.count) {
-        for (int64:k in 0i64...s.entries[i].symbols) { drop put_index_number(o, s.places[i].header); }
+        for (int64:k in 0i64...s.entries[i].symbols) { drop put_index_number(o, s.places[i].contents); }
     }
     int64:len = 4i64 + (4i64 * y.symbols);
     for (int64:i in 0i64...s.symbols.count) {
