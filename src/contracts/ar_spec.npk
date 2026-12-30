@@ -159,7 +159,7 @@ pub func:place_after = int64(int64:header, int64:stored_len) pure never fails
     ensures result >= old(header) + HEADER_LEN + old(stored_len)
     ensures result <= old(header) + HEADER_LEN + old(stored_len) + 1i64
     ensures (result % 2i64) == (old(header) % 2i64) {
-    pass header + HEADER_LEN + (raw padded_len(stored_len));
+    pass header + HEADER_LEN + stored_len;
 };
 
 // --- the index -----------------------------------------------------------------------------
