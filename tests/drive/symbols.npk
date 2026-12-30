@@ -1,9 +1,9 @@
 // Prints which kind of object each file is and what it offers to a linker, for tests/units/run.py and
 // tests/symbols.py (plan doc 03, WP-11).
 //
-//   symbols [@] FILE...      NAME: KIND, then a line with a dot, a blank and the name in base 16 for each symbol
+//   symbols [@] [+] FILE...      NAME: KIND, then a line with a dot, a blank and the name in base 16 for each symbol
 //
-// With @, each FILE is an archive, and every member of it is done, as `NAME of the archive(place)`.
+// With + it's what an archive of the kind of Windows would list. With @, each FILE is an archive, and every member of it is done, as `NAME of the archive(place)`.
 
 mod:symbols;
 
@@ -19,9 +19,9 @@ use "../../src/read/archive.npk".*;
 use "../../src/read/found.npk".*;
 use "../../src/read/thin.npk".*;
 
-func:do_range = NIL(Session->:s, Out->:o, string:name, int64:place, Span:c) never fails {
+func:do_range = NIL(Session->:s, Out->:o, string:name, int64:place, Span:c, bool:for_windows) never fails {
     s.symbols = raw list_init::<NameId>(16i64);
-    ObjectKind:kind = raw symbols_of(s, c.source, c.at, c.len);
+    ObjectKind:kind = raw symbols_of(s, c.source, c.at, c.len, for_windows);
     drop put(o, name);
     if (place > 0i64) { drop put(o, "("); drop put_number(o, place, 0i64); drop put(o, ")"); }
     drop put(o, ": ");
@@ -39,7 +39,7 @@ func:do_range = NIL(Session->:s, Out->:o, string:name, int64:place, Span:c) neve
     pass NIL;
 };
 
-func:do_archive = NIL(Session->:s, Out->:o, string:name) never fails {
+func:do_archive = NIL(Session->:s, Out->:o, string:name, bool:for_windows) never fails {
     s.opts.archive = raw name_add(s, name);
     s.members = raw list_init::<Member>(16i64);
     Found:a = raw open_archive(s);
@@ -47,7 +47,7 @@ func:do_archive = NIL(Session->:s, Out->:o, string:name) never fails {
     for (int64:i in 0i64...s.members.count) {
         Span:c = raw contents_of(s, @a, i);
         if (c.source.i == 0i64) { continue; }
-        drop do_range(s, o, name, s.members[i].header, c);
+        drop do_range(s, o, name, s.members[i].header, c, for_windows);
         if (c.source.i != a.source.i) { drop src_close(s, c.source); }
     }
     pass raw src_close(s, a.source);
@@ -57,13 +57,15 @@ func:main = int32(cstring[]:argv) {
     Session:s = raw session_init();
     Out:o = raw out_new(1i64);
     bool:archives = false;
+    bool:for_windows = false;
     for (int64:i in 1i64...argv.len) {
         string:name = string_from_bytes(argv[i].ptr, argv[i].len);
         if (name.len == 1i64 && name.ptr[0i64] == 64u8) { archives = true; continue; }
-        if (archives) { drop do_archive(@s, @o, name); continue; }
+        if (name.len == 1i64 && name.ptr[0i64] == 43u8) { for_windows = true; continue; }
+        if (archives) { drop do_archive(@s, @o, name, for_windows); continue; }
         SourceId:src = raw src_add(@s, raw name_add(@s, name));
         if ((raw src_open(@s, src)) != 0i64) { drop put(@o, name); drop put(@o, ": can't be read\n"); continue; }
-        drop do_range(@s, @o, name, 0i64, Span{ source: src, at: 0i64, len: s.sources[src.i - 1i64].size });
+        drop do_range(@s, @o, name, 0i64, Span{ source: src, at: 0i64, len: s.sources[src.i - 1i64].size }, for_windows);
         drop src_close(@s, src);
     }
     drop out_flush(@o);

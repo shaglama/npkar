@@ -36,6 +36,7 @@ Linux on x86-64 with the tools of [`tests/tools.toml`](../tests/tools.toml). Ubu
 | LLVM 20.1.8: `llc`, `opt`, `ld.lld`, `llvm-as`, `llvm-ar`, `llvm-ranlib`, `clang` | the compiler, `cases-llvm`, objects with LLVM's own code | `LLVM_BIN`, else `/usr/lib/llvm-20/bin` |
 | GNU `ar` and `ranlib` 2.46 with the plugins of GCC and LLVM (`binutils`, `gcc-15`, `llvm-20-linker-tools`) | `cases-gnu`, `self-test` | `PATH` |
 | GCC 15.2 | objects with GCC's own code | `PATH` |
+| NASM 3.01 | objects of Windows and macOS | `PATH` |
 | Python 3.12 or later | all | `PATH` |
 | `python3-jsonschema` | a part of `plan`, which says so if it's missing | |
 | Z3 4.16.0 | `proofs` | `Z3`, else `build/venv/bin/z3` (see below) |
@@ -69,7 +70,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 
 ## The cases
 
-A case is a small job whose result is known: 230 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
+A case is a small job whose result is known: 232 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
 
 Where one of the two tools does something else than the case says, the case names it in `differs`, with a reason. It then **has to** fail with that tool. So a reason can't stay when it no longer holds, and npkar can't be given an expectation that nobody else shares without a word about it.
 

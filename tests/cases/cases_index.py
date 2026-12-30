@@ -259,6 +259,23 @@ def index_of_windows_objects_for_arm(t):
 
 
 @case(differs={"llvm": "makes an archive of the kind of Windows"})
+def index_of_windows_objects_with_many_sections(t):
+    """The form for more than 65,279 sections has another header and longer rows. Records that say more about a symbol aren't symbols."""
+    one = objects.coff("short", "a_name_with_more_than_8", ("more", 2, 1, 0, 2), ("undefined", 2, 0), ("common", 2, 0, 16), ("absolute", 2, -1), big=True)
+    holds(t, [Member("big.obj", one, ["short", "a_name_with_more_than_8", "more", "common", "absolute"]),
+              Member("small.obj", objects.coff(("more", 2, 1, 0, 3), "b"), ["more", "b"])])
+
+
+@case(differs={"gnu": "makes an index for what it can't read, and complains on standard output", "llvm": "makes an archive of the kind of Windows"})
+def windows_objects_with_odd_headers(t):
+    """An optional header is for programs, and tables that lie outside make a file of it. Bytes that aren't read may be wrong."""
+    good = objects.coff("foo", "a_name_with_more_than_8")
+    holds(t, [Member("program", good[:16] + b"\4\0" + good[18:]), Member("sections", good[:2] + b"\x63\0" + good[4:]),
+              Member("contents.obj", good[:40] + b"\xff\xff\0\0" + good[44:], ["foo", "a_name_with_more_than_8"]),
+              Member("text", b"d\x86 is how this text begins, and it isn't an object of Windows for all that.\n")])
+
+
+@case(differs={"llvm": "makes an archive of the kind of Windows"})
 def index_of_weak_windows_symbols(t):
     """A weak external of Windows is in the index if it has a section."""
     holds(t, [Member("w.obj", objects.coff("a", ("weak_here", 105, 1), ("weak_elsewhere", 105, 0)), ["a", "weak_here"])])

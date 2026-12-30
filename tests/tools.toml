@@ -32,6 +32,10 @@ ranlib_sha256 = "7fe291422f532b8f9fa559a61724385975af01db8b4a63a8109c49f9a3e019e
 [gcc]
 version = "15.2.0"
 
+# Makes objects of every format, some of them with what LLVM never writes.
+[nasm]
+version = "3.01"
+
 [nikos]
 version = "2.5.2"
 

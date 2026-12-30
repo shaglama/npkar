@@ -50,20 +50,28 @@ def elf(*symbols, bits=64, order="<", machine=EM_X86_64, extra=b"", table=True, 
     return head + parts + b"".join(sections)
 
 
-def coff(*symbols, machine=0x8664):
-    """A Windows object. A symbol: (name, storage class=2, section=1, value=0). Class 2 is global, 3 is
-    static, 105 is weak; an undefined symbol has the section 0, and with a value it's a common one."""
+BIGOBJ_CLASS = bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8")
+
+
+def coff(*symbols, machine=0x8664, big=False):
+    """A Windows object. A symbol: (name, storage class=2, section=1, value=0, records=0). Class 2 is global, 3 is
+    static, 105 is weak; an undefined symbol has the section 0, and with a value it's a common one. So many
+    `records` that say more about it stand behind it. `big` is the form for many sections (/bigobj)."""
     rows = [(s,) if isinstance(s, str) else s for s in symbols]
-    rows = [(*r, *(2, 1, 0)[len(r) - 1:]) for r in rows]
+    rows = [(*r, *(2, 1, 0, 0)[len(r) - 1:]) for r in rows]
     strings, table = b"", b""
-    for name, storage, section, value in rows:
+    for name, storage, section, value, records in rows:
         name = name.encode()
         short = name.ljust(8, b"\0") if len(name) <= 8 else struct.pack("<II", 0, 4 + len(strings))
         strings += b"" if len(name) <= 8 else name + b"\0"
-        table += short + struct.pack("<IhHBB", value, section, 0, storage, 0)
+        table += short + struct.pack("<IiHBB" if big else "<IhHBB", value, section, 0, storage, records)
+        table += b"\1\2\3\4moretextbehind"[:20 if big else 18].ljust(20 if big else 18, b"\7") * records
     text = b"\xc3\0\0\0"
-    head = struct.pack("<HHIIIHH", machine, 1, 0, 20 + 40 + len(text), len(rows), 0, 0)
-    section = struct.pack("<8sIIIIIIHHI", b".text", 0, 0, len(text), 60, 0, 0, 0, 0, 0x60500020)
+    count, start = len(table) // (20 if big else 18), 56 if big else 20
+    head = struct.pack("<HHIIIHH", machine, 1, 0, start + 40 + len(text), count, 0, 0)
+    if big:
+        head = struct.pack("<HHHHI16sIIIIIII", 0, 0xFFFF, 2, machine, 0, BIGOBJ_CLASS, 0, 0, 0, 0, 1, start + 40 + len(text), count)
+    section = struct.pack("<8sIIIIIIHHI", b".text", 0, 0, len(text), start + 40, 0, 0, 0, 0, 0x60500020)
     return head + section + text + table + struct.pack("<I", 4 + len(strings)) + strings
 
 

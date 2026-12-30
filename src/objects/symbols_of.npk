@@ -10,18 +10,23 @@ use "../contracts/formats.npk".*;
 use "../contracts/session.npk".*;
 use "../io/bytes.npk".*;
 use "../io/source.npk".*;
+use "./coff.npk".*;
 use "./elf.npk".*;
 
 #[derive(Copy)]
 pub enum:ObjectKind = {
     NoObject;
     Elf;
+    Import;              // a short object of an import library
+    Coff;
 };
 
 pub func:object_kind_name = string(ObjectKind:k) never fails {
     pick (k) {
         (ObjectKind.NoObject) { pass "file"; },
-        (ObjectKind.Elf)      { pass "ELF"; }
+        (ObjectKind.Elf)      { pass "ELF"; },
+        (ObjectKind.Import)   { pass "import"; },
+        (ObjectKind.Coff)     { pass "COFF"; }
     }
 };
 
@@ -33,18 +38,22 @@ pub func:looks_like = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len)
     if (l.fault != 0i64) { pass ObjectKind.NoObject; }
     uint8[]:b = raw src_window(s);
     if (len >= ELFMAG.len && raw has_text(b, l.at, ELFMAG)) { pass ObjectKind.Elf; }
+    if (raw begins_import(b, l.at, len)) { pass ObjectKind.Import; }
+    if (raw begins_coff(b, l.at, len)) { pass ObjectKind.Coff; } // last, since it has no magic
     pass ObjectKind.NoObject;
 };
 
 // Puts the names that the `len` bytes at `at` of an open source offer behind s.symbols, in the object's own order.
-// NoObject if it's none, or can't be read to its end.
-pub func:symbols_of = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len) never fails {
+// NoObject if it's none, or can't be read to its end. An archive of the kind of Windows lists a few more names.
+pub func:symbols_of = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len, bool:for_windows) never fails {
     int64:before = s.symbols.count;
     ObjectKind:kind = raw looks_like(s, src, at, len);
     bool:good = false;
     pick (kind) {
         (ObjectKind.NoObject) { },
-        (ObjectKind.Elf)      { good = raw elf_symbols(s, src, at, len); }
+        (ObjectKind.Elf)      { good = raw elf_symbols(s, src, at, len); },
+        (ObjectKind.Import)   { good = raw import_symbols(s, src, at, len); },
+        (ObjectKind.Coff)     { good = raw coff_symbols(s, src, at, len, for_windows); }
     }
     if (good) { pass kind; }
     while (s.symbols.count > before) decreases s.symbols.count - before { discard(raw list_pop(@s.symbols)); }
