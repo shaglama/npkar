@@ -1,0 +1,123 @@
+"""Taking members out: x. Doc 02 §5."""
+import os
+import time
+
+import model
+from harness import OLD, case, same, true
+from model import Member
+
+
+def two(t, **how):
+    t.file("x.a", model.gnu([Member("a", b"1\n", **how), Member("b", b"22\n", **how)]))
+    (t.path / "in").mkdir()
+
+
+@case()
+def extracting_all(t):
+    """x writes each member to a file of its name, in the current directory."""
+    two(t)
+    t.says("x", "../x.a", out="", folder="in")
+    same((t.bytes("in/a"), t.bytes("in/b")), (b"1\n", b"22\n"), "the files")
+    t.is_archive("x.a", model.gnu([Member("a", b"1\n"), Member("b", b"22\n")]))
+
+
+@case()
+def extracting_with_v(t):
+    """v prints `x - NAME`."""
+    two(t)
+    t.says("xv", "../x.a", out="x - a\nx - b\n", folder="in")
+
+
+@case()
+def extracting_some(t):
+    """With names, only these are written."""
+    two(t)
+    t.good("x", "../x.a", "b", folder="in")
+    same(os.listdir(t.path / "in"), ["b"], "the files")
+
+
+@case(differs={"llvm": "calls it an error"})
+def extracting_what_isnt_there(t):
+    """A name that isn't there is worth a message, and the exit code stays 0."""
+    two(t)
+    ran = t.ar("x", "../x.a", "zz", "a", folder="in")
+    same(ran.code, 0, "the exit code")
+    true(b"zz" in ran.err, f"the message should name zz:\n{ran}")
+    same(os.listdir(t.path / "in"), ["a"], "the files")
+
+
+@case(differs={"llvm": "takes the umask from it"})
+def extracted_file_has_its_mode(t):
+    """The file gets the member's mode, whatever the umask, and the time of now."""
+    two(t, mode=0o100751, date=OLD)
+    t.good("x", "../x.a", folder="in", umask=0o077)
+    same(oct(t.stat("in/a").st_mode & 0o7777), oct(0o751), "the mode")
+    true(abs(t.stat("in/a").st_mtime - time.time()) < 60, "its date should be now")
+
+
+@case()
+def extracted_file_has_its_date_with_o(t):
+    """With o it gets the member's date."""
+    two(t, date=OLD)
+    t.good("xo", "../x.a", folder="in")
+    same(int(t.stat("in/a").st_mtime), OLD, "the date")
+
+
+@case()
+def extracting_equal_names(t):
+    """Of members with one name, the last one stays when all are extracted. A name takes the first, and N a certain one."""
+    t.file("x.a", model.gnu([Member("a", b"1"), Member("a", b"2"), Member("a", b"3")]))
+    t.good("x", "x.a")
+    same(t.bytes("a"), b"3", "the file after x")
+    t.good("x", "x.a", "a")
+    same(t.bytes("a"), b"1", "the file after x with the name")
+    t.good("xN", "2", "x.a", "a")
+    same(t.bytes("a"), b"2", "the file after xN 2")
+
+
+@case(differs={"llvm": "makes the directory"})
+def extracting_to_a_directory(t):
+    """--output names the directory for the files. It has to be there."""
+    two(t)
+    t.good("x", "--output", "in", "x.a")
+    t.good("x", "--output=in", "x.a", "a")
+    same(sorted(os.listdir(t.path / "in")), ["a", "b"], "the files")
+    t.says("xv", "--output=in", "x.a", "b", out="x - in/b\n")
+    t.refused("x", "--output=missing", "x.a", about="missing")
+
+
+@case()
+def extracting_over_a_file(t):
+    """A file of that name is overwritten."""
+    two(t)
+    t.file("in/a", "something longer than the member")
+    t.good("x", "../x.a", folder="in")
+    same(t.bytes("in/a"), b"1\n", "the file")
+
+
+@case(differs={"gnu": "removes the file that it couldn't write to"})
+def extracting_over_a_protected_file(t):
+    """A file that can't be written is an error, and it stays."""
+    two(t)
+    t.file("in/a", "precious", mode=0o444)
+    t.refused("x", "../x.a", about="a", folder="in")
+    same(t.bytes("in/a"), b"precious", "the file")
+
+
+@case()
+def names_that_lead_out_of_the_directory(t):
+    """No member is written above the directory or to a path from the root. Of such a name only the last part counts."""
+    for i, name in enumerate(("../outside_of_here.txt", "in/../../outside_of_here.txt", f"{t.path}/outside_of_here.txt")):
+        t.file("x.a", model.gnu([Member(name, b"evil")]))
+        (t.path / f"at{i}").mkdir()
+        t.ar("x", "../x.a", folder=f"at{i}")
+        true(not t.there("outside_of_here.txt"), f"{name} was written outside")
+
+
+@case(differs={"llvm": "takes the last part of the name"})
+def name_with_directories(t):
+    """A name with directories in it, which P has stored, is written there with P if they exist."""
+    t.file("x.a", model.gnu([Member("some_dir/deeper/a.txt", b"1")]))
+    (t.path / "in/some_dir/deeper").mkdir(parents=True)
+    t.good("xP", "../x.a", folder="in")
+    same(t.bytes("in/some_dir/deeper/a.txt"), b"1", "the file")

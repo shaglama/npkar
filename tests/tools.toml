@@ -1,0 +1,39 @@
+# What npkar is built and checked with. scripts/pins.sh and the tests read this file. Another
+# version of a tool is refused; the checksums say which build of it the answers came from.
+
+[nitpick]
+repo = "https://github.com/alternative-intelligence-cp/nitpick.git"
+commit = "2ab8d2c4b258d516400371dc8211d513b915d3cf"
+# Of the LLVM IR that the compiler makes of itself, which is the same on every machine, and
+# of the runtime that LLVM makes of runtime/npkrt.ll.
+npkc_ll_sha256 = "31d899c566849f8e892cb79d47076b7f87964defffe71cc67b4e224a6d41d92a"
+npkrt_o_sha256 = "9720172130fe5f21658a1e835e14b9dfa24f710fb876ffce76e91e43ea97ff13"
+
+# llc, opt and ld.lld build npkar. llvm-ar and llvm-ranlib are the reference for the archives
+# of the BSDs, macOS and Windows. clang makes objects with LLVM's own code in them.
+[llvm]
+version = "20.1.8"
+llc_sha256 = "c3023d70e6b48a70e04036066e6aa6bbaf22e684ae7c3783ca5101599e2ffc86"
+opt_sha256 = "32bfeace80e4b4d6cd7fc432dfe6578b810970e88eb42a63b4ff1217dd31d720"
+ld_lld_sha256 = "4848484540866db45efe3403354bc9f9cecc4501d98e11cde3534ff355c64d35"
+llvm_as_sha256 = "770978495d13383492a46f7bf9331ff5c3f79115217fce731eaaca5474733b74"
+llvm_ar_sha256 = "0bbafb238599f82c5989247504f3c1593f9db1cf053b2f57a131d04c119f8d57"
+llvm_nm_sha256 = "476e6a6c4368bf265c46c87c7f7e58886b59ffd8887c80141e4c172c3c9a28e4"
+clang_sha256 = "7c19dc665abb898a09fe5976c44f7691d7c137534dd5fcf6a76dfaab334c90c8"
+
+# The reference for everything else: the command line, the operations and the usual archives.
+# ar and ranlib are run as programs and compared with. Nobody who works on this repository reads their source.
+[gnu_ar]
+version = "2.46"
+ar_sha256 = "d4f8177c94179667d79cc3401446d09a9dca11e6de03b98d6f9e537171dc093a"
+ranlib_sha256 = "7fe291422f532b8f9fa559a61724385975af01db8b4a63a8109c49f9a3e019e7"
+
+# Its -flto makes objects whose symbols ar finds through GCC's plugin.
+[gcc]
+version = "15.2.0"
+
+[nikos]
+version = "2.5.2"
+
+[z3]
+version = "4.16.0"

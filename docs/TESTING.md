@@ -1,0 +1,108 @@
+# Testing npkar
+
+There's no npkar yet. What there is: the tests that it has to pass, and proof that they're right about the two archivers that npkar is measured by. What they'll grow into is in [doc 04 of the plan](../roadmap/plan/04-VERIFICATION-ORACLES-AND-TARGET-LADDER.md).
+
+- [Running the tests](#running-the-tests)
+- [What the tests need](#what-the-tests-need)
+- [The gates](#the-gates)
+- [The cases](#the-cases)
+- [Writing a case](#writing-a-case)
+- [On GitHub](#on-github)
+- [When something fails](#when-something-fails)
+
+## Running the tests
+
+```bash
+scripts/verify_all.sh --quick     # before each push
+scripts/verify_all.sh             # everything
+```
+
+The first run gets the Nitpick compiler into `.nitpick/` and builds it, which takes a minute and a half. Then the *gates* run side by side, and a table says which of them passed. What a gate printed is in `build/verify/GATE.log`.
+
+| Command | What it does |
+| :--- | :--- |
+| `scripts/verify_all.sh plan seed` | runs only these gates |
+| `scripts/verify_all.sh --skip nikos` | runs all others |
+| `scripts/verify_all.sh --list` | names the gates |
+| `python3 tests/cases/run.py --tool gnu thin` | runs the cases with "thin" in their name, with GNU `ar` |
+| `python3 tests/cases/run.py -l` | names all cases, with what each says and who does otherwise |
+
+## What the tests need
+
+Linux on x86-64 with the tools of [`tests/tools.toml`](../tests/tools.toml). Ubuntu 26.04 and what's built on it have all but NIKOS in these versions; others won't do, because the answers are those of these versions.
+
+| What | Needed for | Where it's looked for |
+| :--- | :--- | :--- |
+| LLVM 20.1.8: `llc`, `opt`, `ld.lld`, `llvm-as`, `llvm-ar`, `llvm-ranlib`, `clang` | the compiler, `cases-llvm`, objects with LLVM's own code | `LLVM_BIN`, else `/usr/lib/llvm-20/bin` |
+| GNU `ar` and `ranlib` 2.46 with the plugins of GCC and LLVM (`binutils`, `gcc-15`, `llvm-20-linker-tools`) | `cases-gnu`, `self-test` | `PATH` |
+| GCC 15.2 | objects with GCC's own code | `PATH` |
+| Python 3.12 or later | all | `PATH` |
+| `python3-jsonschema` | a part of `plan`, which says so if it's missing | |
+| NIKOS 2.5.2 | `nikos` | `NIKOS_BIN`, else `~/.local/nikos/bin` |
+
+`NITPICK_REPO=../nitpick` takes the compiler from a clone beside this repository instead of the net.
+
+## The gates
+
+The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION-PLAN.md#4-gates).
+
+| Gate | | What it checks |
+| :--- | :--- | :--- |
+| `seed` | AT-01 | The pinned compiler, LLVM and runtime make a program that works, at `-O0` and at `-O2`. |
+| `nikos` | AT-02 | The arithmetic of an archive's headers can't overflow, divide by zero or shift too far. |
+| `cases-gnu` | AT-03 | Each case holds for GNU `ar`, or says why it doesn't, and then it mustn't. |
+| `cases-llvm` | AT-03 | The same for `llvm-ar`. |
+| `self-test` | AT-03 | The cases find six archivers that do something wrong. |
+| `plan` | AT-04 | The plan, the cases, the scripts and all documents agree with each other. |
+
+## The cases
+
+A case is a small job whose result is known: 172 cases in `tests/cases/cases_*.py`. They're the first thing that npkar will have to pass, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
+
+Where one of the two tools does something else than the case says, the case names it in `differs`, with a reason. It then **has to** fail with that tool. So a reason can't stay when it no longer holds, and npkar can't be given an expectation that nobody else shares without a word about it.
+
+Two modules help. Neither uses an archiver or a compiler:
+
+- `tests/model.py` writes archives of every kind, from a list of members.
+- `tests/objects.py` writes ELF, COFF and Mach-O objects with the symbols that you name.
+
+## Writing a case
+
+```python
+@case(differs={"llvm": "keeps the order of the archive"})
+def table_of_some_members(t):
+    """With names, only these are listed, in the order of the command, and of equal ones the first."""
+    t.file("x.a", model.gnu([Member("a", b"1"), Member("b", b"2"), Member("a", b"3"), Member("c", b"4")]))
+    t.says("t", "x.a", "a", out="a\n")
+    t.says("t", "x.a", "c", "b", out="c\nb\n")
+```
+
+`t` is a directory of its own with the tool under test. The first line of the docstring says what's right. A case asks one question; its name says which.
+
+| To do this | write |
+| :--- | :--- |
+| make files | `t.file("a.txt", "text", mode=0o600, date=OLD)`, `t.files("abc")` |
+| make an object | `t.file("o.o", objects.elf("foo", ("local", LOCAL)))`, `t.compiled("gcc", "o.o", "-flto")` |
+| run it, and have it succeed without a message | `t.good("rc", "x.a", "a.txt")` |
+| compare what it prints | `t.says("t", "x.a", out="a.txt\n")` |
+| compare the members | `t.names("x.a", "a.txt")` |
+| compare every byte | `t.is_archive("x.a", model.gnu([Member("a.txt", b"text")]))` |
+| have it fail, with a message that names something | `t.refused("r", "x.a", "missing", about="missing")` |
+| see what it does, whatever that is | `ran = t.ar("t", "x.a")`, then `ran.code`, `ran.out`, `ran.err` |
+
+Then run it with both tools. If one of them does otherwise, find out whether the case is wrong before you write `differs`: npkar follows GNU `ar` unless [doc 00 §2](../roadmap/plan/00-ARCHITECTURE-AND-NITPICK-STRESS-MATRIX.md#2-the-rule-for-differences) gives a reason. A difference from GNU `ar` also needs a row in doc 02 §9, and the gate `plan` asks for it.
+
+**Every repair comes with a case that fails without it.** That's how npkar's regression tests grow.
+
+## On GitHub
+
+Every pull request goes through the gates on one of GitHub's machines, and so does what gets into `main`. [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs `scripts/verify_all.sh` as you do here, on Ubuntu 26.04. [`setup-tools.sh`](../.github/ci/setup-tools.sh) gets the tools, and stops if one doesn't have the version or the checksum that's in `tests/tools.toml` or [`pins.env`](../.github/ci/pins.env).
+
+`nikos` is left out there, because GitHub's machines don't have NIKOS. Run it here before you merge a change to the arithmetic, and at every checkpoint.
+
+## When something fails
+
+- The table names the gate, and the end of what it printed stands below. A case prints all commands that it ran, with their output.
+- `python3 tests/cases/run.py --tool gnu --keep NAME` leaves the directory of the case and prints where it is.
+- `NPKAR=PROGRAM python3 tests/cases/run.py` tries any other archiver in npkar's place.
+- If a case fails with a reference tool on another machine only, look at the version first, then at the file system and at who runs it: some cases need a user who isn't root.

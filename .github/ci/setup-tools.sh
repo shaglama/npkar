@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Gets what scripts/verify_all.sh needs onto a GitHub-hosted Ubuntu 26.04 runner.
+#
+#   .github/ci/setup-tools.sh
+#
+# LLVM and a few other packages come from Ubuntu's archive. The Nitpick compiler is built from source in
+# .nitpick/ unless the cache had it. Packages, programs, the compiler's code and the compiler itself have to
+# have the checksums of pins.env and tests/tools.toml, wherever they came from. binutils and GCC are the
+# runner image's own and get its updates, so they're held to their versions only.
+#
+# With NPKAR_CI_SKIP_APT=1 the packages are fetched and checked but not installed, for a trial without root.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+. scripts/pins.sh # pin, die, sha256_of
+. .github/ci/pins.env
+
+export LLVM_BIN=/usr/lib/llvm-20/bin
+
+# 1. The packages
+folder=$(mktemp -d)
+trap 'rm -rf "$folder"' EXIT
+names=() files=()
+while IFS=: read -r name want; do
+    file=$folder/${name}_${LLVM_PACKAGE_VERSION}_amd64.deb
+    for from in $UBUNTU_MIRRORS; do
+        if curl -fsSL --retry 3 --connect-timeout 15 -o "$file" "$from/$LLVM_FOLDER/${file##*/}"; then break; fi
+    done
+    [ -f "$file" ] || die "no mirror has ${file##*/}"
+    got=$(sha256_of "$file")
+    [ "$got" = "$want" ] || die "${file##*/} has digest $got, and $want is pinned"
+    names+=("$name=1:$LLVM_PACKAGE_VERSION")
+    files+=("$file")
+done <<<"$LLVM_PACKAGES"
+echo "${#files[@]} packages fetched, and they're the pinned ones"
+if [ "${NPKAR_CI_SKIP_APT:-0}" != 1 ]; then
+    sudo apt-get update -qq
+    # shellcheck disable=SC2086 # a list of words
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --allow-downgrades \
+        "${names[@]}" $OTHER_PACKAGES >/dev/null
+    # What these depend on is there now. The files themselves replace what the runner prefers.
+    sudo dpkg --install "${files[@]}" >/dev/null
+fi
+
+# 2. The programs
+for name in llc opt ld.lld llvm-as llvm-ar llvm-nm clang; do
+    want=$(pin llvm "$(tr .- __ <<<"$name")_sha256")
+    got=$(sha256_of "$LLVM_BIN/$name")
+    [ -n "$want" ] && [ "$got" = "$want" ] || die "$LLVM_BIN/$name has digest $got, and $want is pinned"
+done
+echo "LLVM $(pin llvm version) is as pinned"
+is_version() { # is_version SECTION COMMAND...
+    local want got
+    want=$(pin "$1" version)
+    got=$("${@:2}" 2>/dev/null | sed -n 1p) || true
+    case " $got " in *[\ -]"$want"[\ .-]*) echo "$got" ;; *) die "$2 says \"$got\", and $want is pinned" ;; esac
+}
+is_version gnu_ar ar --version
+is_version gnu_ar ranlib --version
+is_version gcc gcc --version
+for name in ar ranlib; do
+    [ "$(sha256_of "$(readlink -f "$(command -v $name)")")" = "$(pin gnu_ar ${name}_sha256)" ] ||
+        echo "$name is of the pinned version, but another build than the one in tests/tools.toml"
+done
+# Without these two, GNU ar leaves the symbols of GCC's and LLVM's own code out, without a word.
+for plugin in liblto_plugin.so LLVMgold-20.so; do
+    [ -e "/usr/lib/bfd-plugins/$plugin" ] || die "GNU ar has no plugin /usr/lib/bfd-plugins/$plugin"
+done
+
+# 3. The Nitpick compiler
+commit=$(pin nitpick commit)
+if [ ! -d .nitpick/.git ]; then
+    git init -q .nitpick
+    git -C .nitpick fetch -q --depth 1 "$(pin nitpick repo)" "$commit"
+    git -C .nitpick checkout -q --detach FETCH_HEAD
+fi
+scripts/toolchain.sh # which checks the commit, the compiler's code and the runtime
+got=$(sha256_of .nitpick/build/npkc)
+[ "$got" = "$NPKC_SHA256" ] || die ".nitpick/build/npkc has digest $got, and $NPKC_SHA256 is pinned"
+echo "the compiler is as pinned"

@@ -1,0 +1,138 @@
+"""What archives look like, byte for byte: the tests' own writer.
+
+It shares no code with npkar and was written from doc 01 of the plan. The cases compare what a
+tool wrote with what these functions give. That GNU ar and llvm-ar write the same is a case too,
+so the model can't be wrong without anybody noticing.
+"""
+import struct
+from dataclasses import dataclass
+
+MAGIC, THIN = b"!<arch>\n", b"!<thin>\n"
+
+
+@dataclass
+class Member:
+    name: str
+    data: bytes = b""
+    symbols: list = None  # of an object, the names in its index, in order; None if it's no object
+    date: int = 0
+    uid: int = 0
+    gid: int = 0
+    mode: int = 0o644
+    inside: int = 0  # in a thin archive: where in the archive `name` the member is
+
+    def raw_name(self):
+        return self.name.encode("utf-8", "surrogateescape")
+
+
+def header(name, size, date=0, uid=0, gid=0, mode=0o644):
+    """The 60 bytes in front of a member. A number that's None leaves its field empty."""
+    text = lambda n, form="d": b"" if n is None else format(n, form).encode()
+    name = name if isinstance(name, bytes) else name.encode()
+    head = (name.ljust(16) + text(date).ljust(12) + text(uid).ljust(6) + text(gid).ljust(6)
+            + text(mode, "o").ljust(8) + text(size).ljust(10) + b"`\n")
+    assert len(head) == 60, head
+    return head
+
+
+def padded(data, to=2, by=b"\n"):
+    return data + by * (-len(data) % to)
+
+
+def names_of(members):
+    return [(name, i) for i, m in enumerate(members) for name in m.symbols or []]
+
+
+def has_index(members):
+    return any(m.symbols is not None for m in members)
+
+
+def gnu(members, index=True, thin=False, date=0, wide=False):
+    """The kind that Linux uses. `wide` is the index with 64-bit numbers."""
+    table, fields, last = b"", [], None
+    for m in members:
+        name = m.raw_name()
+        if not thin and len(name) < 16:
+            fields.append(name + b"/")
+            continue
+        if not thin or name != last:  # GNU ar lets neighbours share a row in thin archives only
+            at, table, last = len(table), table + name + b"/\n", name
+        fields.append(b"/%d" % at + (b":%d" % m.inside if m.inside else b""))
+    front = header("//", len(padded(table)), None, None, None, None) + padded(table) if table else b""
+    symbols = names_of(members)
+    size, form = (8, ">Q") if wide else (4, ">I")
+    texts = b"".join(name.encode() + b"\0" for name, _ in symbols)
+    length = size * (1 + len(symbols)) + len(texts)
+    length += length % 2
+    at = 8 + len(front) + (60 + length if index and has_index(members) else 0)
+    places, bodies = [], b""
+    for m, name in zip(members, fields):
+        places.append(at + len(bodies))
+        bodies += header(name, len(m.data), m.date, m.uid, m.gid, m.mode) + (b"" if thin else padded(m.data))
+    out = THIN if thin else MAGIC
+    if index and has_index(members):
+        body = struct.pack(form, len(symbols)) + b"".join(struct.pack(form, places[i]) for _, i in symbols) + texts
+        out += header("/SYM64/" if wide else "/", length, date, 0, 0, 0) + body.ljust(length, b"\0")
+    return out + front + bodies
+
+
+def bsd(members, index=True, darwin=False, date=0, wide=False):
+    """The kind of the BSDs, and that of macOS, which aligns the members to 8 bytes as well."""
+    symbols = names_of(members)
+    texts = b"".join(name.encode() + b"\0" for name, _ in symbols)
+    size, form = (8, "<Q") if wide else (4, "<I")
+    front = 0
+    usual = wide and not darwin  # llvm-ar gives the BSDs the usual index when it needs 64 bits
+    if index and (has_index(members) or darwin):
+        front = 60 + 12 + size + 2 * size * len(symbols) + size + len(texts)
+        front += -(8 + front) % 8
+        if usual:
+            front = 60 + size * (1 + len(symbols)) + len(texts)
+            front += front % 2
+    places, bodies = [], b""
+    for m in members:
+        at = 8 + front + len(bodies)
+        places.append(at)
+        name = m.raw_name()
+        # The contents begin at a multiple of 8, counted without the index. That's the same place, unless the index is the usual one.
+        name += b"\0" * (-(8 + len(bodies) + 60 + len(name)) % 8)
+        data = padded(m.data, 8) if darwin else m.data
+        bodies += header(b"#1/%d" % len(name), len(name) + len(data), m.date, m.uid, m.gid, m.mode) + padded(name + data)
+    out = MAGIC
+    if front and usual:
+        body = struct.pack(">Q", len(symbols)) + b"".join(struct.pack(">Q", places[i]) for _, i in symbols) + texts
+        out += header("/SYM64/", front - 60, date, 0, 0, 0) + body.ljust(front - 60, b"\0")
+    elif front:
+        body, at = (b"__.SYMDEF_64" if wide else b"__.SYMDEF\0\0\0") + struct.pack(form, 2 * size * len(symbols)), 0
+        for name, i in symbols:
+            body += struct.pack(form, at) + struct.pack(form, places[i])
+            at += len(name.encode()) + 1
+        body += struct.pack(form, len(texts)) + texts
+        out += header("#1/12", front - 60, date, 0, 0, 0) + body.ljust(front - 60, b"\0")
+    return out + bodies
+
+
+def coff(members):
+    """The kind of Windows: two indexes, of which the second one is sorted, and names that end in 0."""
+    table, fields = b"", []
+    for m in members:
+        name = m.raw_name()
+        fields.append(name + b"/" if len(name) < 16 else b"/%d" % len(table))
+        table += b"" if len(name) < 16 else name + b"\0"
+    long = header("//", len(padded(table)), None, None, None, None) + padded(table) if table else b""
+    symbols = names_of(members)
+    even = lambda n: n + n % 2
+    texts = b"".join(name.encode() + b"\0" for name, _ in symbols)
+    first = even(4 + 4 * len(symbols) + len(texts))
+    second = even(8 + 4 * len(members) + 2 * len(symbols) + len(texts))
+    at = 8 + 60 + first + 60 + second + len(long)
+    places, bodies = [], b""
+    for m, name in zip(members, fields):
+        places.append(at + len(bodies))
+        bodies += header(name, len(m.data), m.date, m.uid, m.gid, m.mode) + padded(m.data)
+    one = struct.pack(">I", len(symbols)) + b"".join(struct.pack(">I", places[i]) for _, i in symbols) + texts
+    by_name = sorted(symbols, key=lambda s: s[0].encode())
+    two = (struct.pack("<I", len(members)) + b"".join(struct.pack("<I", p) for p in places) + struct.pack("<I", len(symbols))
+           + b"".join(struct.pack("<H", i + 1) for _, i in by_name) + b"".join(name.encode() + b"\0" for name, _ in by_name))
+    return (MAGIC + header("/", first, 0, 0, 0, 0) + one.ljust(first, b"\0")
+            + header("/", second, 0, 0, 0, 0) + two.ljust(second, b"\0") + long + bodies)

@@ -1,0 +1,76 @@
+# 03 — Which Symbols Are in an Index
+
+## 1. The question
+
+For a range of bytes, `PORT-05` answers: is this an object, and which names does it offer to a linker, in which order? Everything else in it is of no interest. It has to answer for any bytes, also damaged ones:
+
+- **What isn't an object of a known kind** is a file. That's no error (`case:no_index_without_objects`).
+- **What begins like an object but can't be read** is a file too (`case:broken_object_is_just_a_file`). Every place and length is checked against the range before it's used, also sums. One that's wrong ends the reading, and the names found so far are dropped.
+- **An object without symbols** is an object, so the archive gets an index (`case:index_of_a_stripped_object`).
+- **An archive** isn't opened (`case:archive_in_an_ordinary_archive_is_a_member`), but for thin ones and `L`.
+
+The order is that of the object's own table. Nothing is sorted but the second index of Windows (doc 01 §6.3). A name may come twice.
+
+| First bytes | Kind | § |
+| :--- | :--- | :---: |
+| `7F 45 4C 46` | ELF | 2 |
+| `42 43 C0 DE`, or `DE C0 17 0B` around it | LLVM's bitcode | 5 |
+| `FE ED FA CE`, `FE ED FA CF` and both turned round | Mach-O | 6 |
+| `00 00 FF FF` with version 0 | short import object | 7 |
+| `00 00 FF FF` with version 2 or more and the class ID of `/bigobj` | COFF with many sections | 7 |
+| two bytes with a known processor, and a table of sections that fits | COFF | 7 |
+
+COFF has no magic, so it comes last, and its header has to make sense: the table of symbols and the sections lie within the range, and the optional header is empty.
+
+## 2. ELF
+
+32 and 64 bits, both byte orders, any processor (`case:index_of_other_processors`), and relocatable, executable or shared alike.
+
+- The table is the first section of type `SHT_SYMTAB`; its names are in the section that `sh_link` says. `.dynsym` isn't looked at.
+- `e_shnum` 0 means that the number of sections is in `sh_size` of section 0. The section's number of a symbol isn't needed beyond the special ones, so `SHT_SYMTAB_SHNDX` isn't read.
+- **In the index**: every symbol whose binding isn't `STB_LOCAL` and whose section isn't `SHN_UNDEF`. So weak, unique, common and absolute ones, whatever their type and visibility (`case:index_of_every_kind_of_symbol`). A name with a version, `g2@@V1`, stays as it is. An empty name is left out.
+- If the object has GCC's own code, or LLVM's in a section `.llvm.lto`, §4 or §5 decides instead.
+
+## 3. What decides when there's more than one table
+
+GCC's list, then LLVM's bitcode, then the table of the object (`case:index_of_gccs_code_beside_machine_code`). GNU `ar` gets there through the plugins of GCC and LLVM, which Ubuntu installs. `npkar` needs no plugin and gives the same names.
+
+## 4. GCC's own code
+
+An object of `gcc -flto` has sections `.gnu.lto_.symtab.ID` (`case:index_of_gccs_own_code`). `../npkld/src/input/gcc_code.npk` reads them, and this can be taken from there. An entry is: the name and a 0; the COMDAT group and a 0; the kind in one byte; the visibility in one byte; the size in 8; the number of the symbol in 4.
+
+In the index are kinds 0 (defined), 1 (weak) and 4 (common), and not 2 and 3 (undefined). The order is that of the list. Assembly outside of functions isn't in the list, and so its symbols are in no index, as with GNU `ar`.
+
+With `-gz`, `-gz=zstd` and the assembler's `--compress-debug-sections` GCC 15.2 packs other sections, but not this one. If one is packed all the same (`SHF_COMPRESSED`), it's skipped, and the table of the object counts.
+
+## 5. LLVM's bitcode
+
+What's described publicly is enough: the *LLVM Bitcode File Format* has the stream of blocks and abbreviations, the module block with its records, and the table of strings.
+
+1. If the file begins with the wrapper's magic, its header says where the bitcode is.
+2. Walk over the top-level blocks. Remember `MODULE_BLOCK` (8) and `STRTAB_BLOCK` (23). Skip others by their length.
+3. In the module block, read the records with abbreviations, and skip inner blocks: `VERSION`, `TRIPLE`, `DATALAYOUT`, `ASM`, `GLOBALVAR`, `FUNCTION`, `ALIAS`, `IFUNC`.
+4. **In the index**: what's no declaration and whose linkage isn't internal or private, `available_externally` counting as a declaration. The order is functions, variables, aliases, ifuncs, each in the order of its records (`case:index_of_llvms_own_code`), and then the symbols of the assembly (`case:index_of_assembly_in_llvms_code`).
+5. **Names** as the machine has them: the `m:` of the data layout says what's in front (`_` for `o` and `x`, nothing for `e` and `w`), and a name that begins with the byte 1 stands as it is, without that byte. Names that begin with `llvm.` are left out.
+6. **Assembly.** Reading it all would take an assembler. The global labels of simple text are found: a name that a `.globl`, `.global` or `.weak` names, and that's a label or the target of `.set` somewhere. If there's a macro, a conditional or an `.include`, the warning `NPKAR-OBJ-001` says that names may be missing.
+
+A file may have several modules (`-fsplit-lto-unit`); all count, in their order.
+
+## 6. Mach-O
+
+32 and 64 bits, both byte orders. Of the load commands, `LC_SYMTAB` (2) says where the symbols and their names are.
+
+**In the index**: a symbol whose type has `N_EXT` (`01`), no bit of `N_STAB` (`E0`), and isn't undefined (`N_TYPE`, `0E`, is 0) unless it has a value, when it's common. Those with `N_PEXT` (`10`) are in it too (`case:objects_of_macos_get_their_own_kind`).
+
+A file for several processors (`CA FE BA BE`) isn't an object; `llvm-ar` gives it no index either.
+
+## 7. COFF
+
+- **The usual form**: header of 20 bytes, table of symbols with 18 bytes each and the names behind it, whose first four bytes are their length. `/bigobj` has a header of 56 bytes and symbols of 20. Auxiliary records are skipped, by the number in the symbol before them.
+- **In the index of the usual kind of archive**: storage class external (2), with a section that isn't 0, or with a value, when it's common (`case:index_of_windows_objects`). Weak externals (105) aren't in it, as with GNU `ar`.
+- **In the index of the kind of Windows**: these and the weak externals, as with `llvm-ar`.
+- **A short import object** has `__imp_NAME`, and for code NAME as well (`case:index_of_an_import_library`). How NAME comes from what's stored depends on the name's type in bits 2 to 4: as it stands, without a prefix, or also cut at the `@`.
+
+## 8. How the index is made
+
+`layout/index` takes the symbols of all entries that are objects, in order. Names aren't made unique: they're written as often as they come. The sizes follow from the number of symbols and the length of their names, before any place is known (doc 01 §3, §4). A member of an old archive is read like a new file: an index that's there is never believed.

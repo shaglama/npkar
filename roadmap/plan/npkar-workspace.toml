@@ -1,0 +1,17 @@
+[workspace_config]
+project = "npkar"
+
+[workspace_config.toolchain]
+llvm = "20.1.8"
+primary_triple = "x86_64-unknown-linux-gnu"
+z3 = "4.16.0"
+nikos = "2.5.2"
+
+[workspace_config.references]
+gnu_ar = "2.46"
+llvm_ar = "20.1.8"
+
+[workspace_config.defaults]
+kind = "Gnu"
+deterministic = true
+index = true
