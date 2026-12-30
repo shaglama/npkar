@@ -48,7 +48,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-11` | 3 | `done` | `src/objects/symbols_of.npk`, `src/objects/elf.npk`, `tests/drive/` | `PORT-01, PORT-03 -> PORT-05` | `WP-03` | `AT-06` |
 | `WP-12` | 3 | `done` | `src/objects/coff.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-13` | 3 | `done` | `src/objects/macho.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
-| `WP-14` | 3 | `open` | `src/objects/gcc.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
+| `WP-14` | 3 | `done` | `src/objects/gcc.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-15` | 3 | `open` | `src/objects/bit_stream.npk`, `src/objects/bitcode.npk`, `src/objects/assembly.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-16` | 3 | `open` | `tests/symbols.py` | `PORT-05 -> NONE` | `WP-10`, `WP-12`, `WP-13`, `WP-14`, `WP-15` | `AT-12`, `AT-14` |
 | `WP-17` | 4 | `open` | `src/layout/names.npk`, `src/layout/index.npk`, `src/layout/places.npk` | `PORT-01, PORT-04, PORT-05 -> PORT-07` | `WP-10`, `WP-16` | `AT-06`, `AT-08` |

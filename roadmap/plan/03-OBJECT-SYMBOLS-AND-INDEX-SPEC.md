@@ -42,7 +42,7 @@ An object of `gcc -flto` has sections `.gnu.lto_.symtab.ID` (`case:index_of_gccs
 
 In the index are kinds 0 (defined), 1 (weak) and 4 (common), and not 2 and 3 (undefined). The order is that of the list. Assembly outside of functions isn't in the list, and so its symbols are in no index, as with GNU `ar`.
 
-With `-gz`, `-gz=zstd` and the assembler's `--compress-debug-sections` GCC 15.2 packs other sections, but not this one. If one is packed all the same (`SHF_COMPRESSED`), it's skipped, and the table of the object counts.
+With `-gz`, `-gz=zstd` and the assembler's `--compress-debug-sections` GCC 15.2 packs other sections, but not this one. If one is packed all the same (`SHF_COMPRESSED`), it's skipped, and the table of the object counts. An object may have several lists, as after `ld -r`; all count, in the order of the sections. A list that doesn't end with an entry, or has a kind above 4 or an empty name, makes a file of the object.
 
 ## 5. LLVM's bitcode
 

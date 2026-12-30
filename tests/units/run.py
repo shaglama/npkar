@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Gate `units` (AT-06, plan doc 05 §4): the parts of npkar that can be called alone.
 
-    run.py [--self-test]
+    run.py [--self-test [WORD...]]
 
 Builds each driver of this directory at -O0 and at -O2, gives it jobs, and compares what it says with
 what Python works out. The random jobs are the same in every run.
 
-With --self-test it then plants faults in a copy of the source, and has to find each.
+With --self-test it then plants faults in a copy of the source, and has to find each. With words, it does only
+that, and only for files that have one in their name.
 """
 import functools
 import os
 import pathlib
 import random
-import shutil
 import struct
 import subprocess
 import sys
@@ -489,7 +489,21 @@ def random_macho(dice, most=8):
     return data, [name for name, kind, _, value in rows if kind & 1 and not kind & 0xE0 and (kind & 0x0E or value)]
 
 
-RANDOM_OBJECTS = {"Mach-O": random_macho, "ELF": random_elf, "COFF": random_coff, "import": random_import}
+def random_gcc(dice, most=8):
+    """An ELF object with GCC's own code: its lists count, and the table of the object doesn't."""
+    rows = [[(dice.choice(["foo", "bar", "_Z1fv", "ü"]) + str(i), dice.randrange(5), dice.choice(["", "group"])) for i in range(dice.randrange(most))]
+            for _ in range(dice.choice([1, 1, 2, 3]))]
+    others = [(".text.gnu", 1, 6, b"x"), (".gnu.lto_.ext_symtab.1", 1, 0, b"\1\2"), (".gnu.lto_.symtab.packed", 1, 0x800, b"packed")]
+    lists = [objects.gcc_list(*names, part=f"{i:x}") for i, names in enumerate(rows)]
+    data = objects.elf("slim", ("local", 0), bits=dice.choice([32, 64]), order=dice.choice("<>"), more=[*others, *lists], extended=dice.random() < 0.2,
+                       table=dice.random() < 0.8)
+    return data, [name for names in rows for name, kind, _ in names if kind in (0, 1, 4)]
+
+
+RANDOM_OBJECTS = {"GCC": random_gcc, "Mach-O": random_macho, "ELF": random_elf, "COFF": random_coff, "import": random_import}
+
+
+KIND_NAMES = {"GCC": "ELF"}  # what the driver calls it, if that's something else
 
 
 @functools.cache  # they take longer to make than npkar takes to read them
@@ -499,12 +513,17 @@ def random_objects():
     for kind, make in RANDOM_OBJECTS.items():
         for i in range(200):
             data, symbols = make(dice)
-            made[f"{kind}{i}"] = (data, kind, symbols)
+            made[f"{kind}{i}"] = (data, KIND_NAMES.get(kind, kind), symbols)
         data, symbols = make(dice, 70_000)
-        made[f"{kind}-large"] = (data, kind, symbols)
+        made[f"{kind}-large"] = (data, KIND_NAMES.get(kind, kind), symbols)
     many = objects.elf("foo")
     many = many[:60] + b"\xff\0" + many[62:]  # so many sections that their headers would go on behind the end
-    for i, data in enumerate([many, b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
+    lists = [objects.gcc_list("one", "two")]
+    for wrong in (lists[0][3][:-1], lists[0][3] + b"x", lists[0][3].replace(b"two", b"\0wo"), lists[0][3].replace(b"two\0\0\0", b"two\0\0\5"), b"no list"):
+        lists.append((*lists[0][:3], wrong))
+    lists.append(objects.gcc_list("one", ("", 0, "group")))
+    broken = [objects.elf("foo", more=[lists[0], wrong]) for wrong in lists[1:]]
+    for i, data in enumerate([*broken, many, b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
         made[f"file{i}"] = (data, "file", [])
     return made
 
@@ -547,7 +566,13 @@ def try_symbols(program):
             for section in (None, 2, 3):
                 (folder / "z.a").write_bytes(model.gnu([Member("a", elsewhere(one, section, 60 + len(one) + len(one) % 2)), Member("b", one)]))
                 compare_all(["@", "z.a"], [said_of("z.a(8)", "file", []), said_of(f"z.a({68 + len(one) + len(one) % 2})", "ELF", ["foo", "bar"])])
-        return wrong, 2 * len(made) + len(halves) + 6
+        for kind, one in (("Mach-O", objects.macho("foo", "bar")), ("COFF", objects.coff("foo", "bar"))):
+            for at in (8,) if kind == "COFF" else (one.index(struct.pack("<II", 2, 24)) + 8, one.index(struct.pack("<II", 2, 24)) + 16):
+                moved = bytearray(one)
+                struct.pack_into("<I", moved, at, struct.unpack_from("<I", one, at)[0] + 60 + len(one) + len(one) % 2)
+                (folder / "z.a").write_bytes(model.gnu([Member("a", bytes(moved)), Member("b", one)]))
+                compare_all(["@", "z.a"], [said_of("z.a(8)", "file", []), said_of(f"z.a({68 + len(one) + len(one) % 2})", kind, ["foo", "bar"])])
+        return wrong, 2 * len(made) + len(halves) + 9
 
 
 # --- running them ------------------------------------------------------------------------------------
@@ -593,12 +618,19 @@ PLANTED = [
     ("src/read/thin.npk", "if (raw same_name(s, a.inner[k].path, path)) { pass k; }", "if (true) { pass k; }"),
     ("src/read/archive.npk", "h.role != Role.Table && a.index == 0i64", "h.role != Role.Table"),
     ("src/read/archive.npk", "if (size - at >= HEADER_LEN) { pass false; }", ""),
-    ("src/objects/elf.npk", "raw fits(texts.at, texts.len, 1i64, e.len)", "raw fits(texts.at, texts.len, 1i64, 1000000000i64)"),
-    ("src/objects/elf.npk", "raw fits(t.at, t.len, 1i64, e.len)", "raw fits(t.at, t.len, 1i64, 1000000000i64)"),
+    ("src/objects/elf.npk", "texts.type != SHT_STRTAB || !(raw is_inside(e, texts))", "texts.type != SHT_STRTAB"),
+    ("src/objects/elf.npk", "t.row != row || !(raw is_inside(e, t))", "t.row != row"),
     ("src/objects/elf.npk", "pass raw fits(e.sections, e.count, row, len);", "pass true;"),
     ("src/objects/elf.npk", "int64:section = is (e.wide) : 6i64 : 14i64;", "int64:section = is (e.wide) : 6i64 : 12i64;"),
-    ("src/objects/elf.npk", "x.link = raw u32_at(b, l.at + 8i64 + (4i64 * size), e.big);", "x.link = raw u32_at(b, l.at + 40i64, e.big);"),
+    ("src/objects/elf.npk", "link: raw u32_at(b, at + 8i64 + (4i64 * size), e.big)", "link: raw u32_at(b, at + 40i64, e.big)"),
     ("src/objects/elf.npk", "is (count == 0i64) : zero.len : count", "count"),
+    ("src/objects/gcc.npk", "kind != GCC_UNDEFINED && kind != GCC_WEAK_UNDEFINED", "kind != GCC_UNDEFINED"),
+    ("src/objects/gcc.npk", "if (kind > GCC_COMMON) { pass false; }", ""),
+    ("src/objects/gcc.npk", "if (group == until || until - group <= BEHIND_NAMES) { pass false; }", "if (group == until) { pass false; }"),
+    ("src/objects/gcc.npk", "if (to == at || to == until) { pass false; }", "if (to == until) { pass false; }"),
+    ("src/objects/elf.npk", "x.type == SHT_PROGBITS && (x.flags & SHF_COMPRESSED) == 0i64", "x.type == SHT_PROGBITS"),
+    ("src/objects/elf.npk", "if (f.gcc.count > 0i64 || f.table.type == 0i64) { pass true; }", "if (f.table.type == 0i64) { pass true; }"),
+    ("src/objects/symbols_of.npk", "while (s.symbols.count > before)", "while (false)"),
     ("src/objects/macho.npk", "(type & N_TYPE) != 0i64 || value != 0i64", "(type & N_TYPE) != 0i64"),
     ("src/objects/macho.npk", "(type & N_STAB) != 0i64", "false"),
     ("src/objects/macho.npk", "bool:big = magic == MH_CIGAM || magic == MH_CIGAM_64;", "bool:big = magic == MH_CIGAM_64;"),
@@ -632,31 +664,40 @@ def one(root, name, level):
         return [f"{level} {line}" for line in wrong], count
 
 
-def self_test():
+def self_test(words):
     names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "src", "tests/units", "tests/drive", "tests/tools.toml", "scripts"],
                            cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+    # As it is now, whatever happens to it in the next minutes
+    contents = {name: ((ROOT / name).read_bytes(), (ROOT / name).stat().st_mode & 0o777) for name in names if (ROOT / name).exists()}
 
     def planted(row):
         name, there, instead = row
         with tempfile.TemporaryDirectory(prefix="npkar-units-") as folder:
             copy = pathlib.Path(folder)
-            for file in names:
-                if (ROOT / file).exists():
-                    (copy / file).parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy(ROOT / file, copy / file)
+            for file, (data, mode) in contents.items():
+                (copy / file).parent.mkdir(parents=True, exist_ok=True)
+                (copy / file).write_bytes(data)
+                (copy / file).chmod(mode)
             os.symlink(ROOT / ".nitpick", copy / ".nitpick")
             text = (copy / name).read_text()
+            if text.count(there) != 1:
+                return f"{name} has this {text.count(there)} times: {there!r}"
             (copy / name).write_text(text.replace(there, instead))
             wrong = one(copy, DRIVER_OF[name.rsplit("/", 1)[0]], "-O0")[0]
-            if text.count(there) != 1 or not wrong or "can't be built" in wrong[0]:
-                return f"planted in {name}, and not found: {instead!r} (there {text.count(there)} times) {wrong[:1]}"
+            if not wrong or "can't be built" in wrong[0]:
+                return f"planted in {name}, and not found: {instead!r} {wrong[:1]}"
         return ""
 
+    chosen = [row for row in PLANTED if not words or any(word in row[0] for word in words)]
     with ThreadPoolExecutor(max(2, min(8, (os.cpu_count() or 2)))) as pool:
-        return [missed for missed in pool.map(planted, PLANTED) if missed]
+        missed = [line for line in pool.map(planted, chosen) if line]
+    print("\n".join(missed) or f"each of {len(chosen)} planted faults is found")
+    return 1 if missed else 0
 
 
 def main():
+    if sys.argv[1:2] == ["--self-test"] and sys.argv[2:]:
+        return self_test(sys.argv[2:])
     jobs = [(name, level) for name in DRIVERS for level in LEVELS]
     with ThreadPoolExecutor(len(jobs)) as pool:
         results = list(pool.map(lambda job: one(ROOT, *job), jobs))
@@ -666,9 +707,7 @@ def main():
         return 1
     print(f"{sum(count for _, count in results)} jobs for {len(DRIVERS)} drivers, each built at -O0 and -O2, as they should be")
     if "--self-test" in sys.argv:
-        missed = self_test()
-        print("\n".join(missed) or f"each of {len(PLANTED)} planted faults is found")
-        return 1 if missed else 0
+        return self_test([])
     return 0
 
 

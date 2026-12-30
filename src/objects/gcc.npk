@@ -1,0 +1,38 @@
+// The names in GCC's own code (plan doc 03 §4, WP-14). An object of `gcc -flto` has sections .gnu.lto_.symtab.ID, which
+// list what the code in it defines and needs. That's enough for an index.
+//
+// The list has one entry behind the other: the name and the name of its COMDAT group, each with a 0 behind
+// it, then the kind and the visibility in a byte each, the size of a common symbol in 8 bytes, and the symbol's
+// number for the compiler in 4. That's from npkld's src/input/gcc_code.npk (commit 4b1e462), and the kinds are those of the
+// interface between GCC and linkers, https://gcc.gnu.org/wiki/whopr/driver.
+
+mod:gcc;
+
+use "../contracts/handles.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/source.npk".*;
+
+fixed int64:BEHIND_NAMES = 14i64; // so many bytes of an entry stand behind its two names
+
+// Puts the names of a list that somebody can use behind s.symbols. False if it isn't such a list to its end.
+pub func:gcc_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
+    Loaded:l = raw src_load(s, src, base, len);
+    if (l.fault != 0i64) { pass false; }
+    uint8[]:b = raw src_window(s);
+    int64:at = l.at;
+    int64:until = l.at + len;
+    while (at < until) decreases until - at {
+        int64:to = raw zero_from(b, at, until);
+        if (to == at || to == until) { pass false; }
+        int64:group = raw zero_from(b, to + 1i64, until);
+        if (group == until || until - group <= BEHIND_NAMES) { pass false; }
+        int64:kind = raw u8_at(b, group + 1i64);
+        if (kind > GCC_COMMON) { pass false; }
+        if (kind != GCC_UNDEFINED && kind != GCC_WEAK_UNDEFINED) { drop list_push(@s.symbols, raw name_add_bytes(s, b, at, to - at)); }
+        at = group + 1i64 + BEHIND_NAMES;
+    }
+    pass true;
+};

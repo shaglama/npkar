@@ -118,7 +118,7 @@ Every pull request goes through the gates on one of GitHub's machines, and so do
 ## When something fails
 
 - The table names the gate, and the end of what it printed stands below. A case prints all commands that it ran, with their output.
-- `python3 tests/units/run.py` prints each job that went wrong. `scripts/build.sh tests/units/try_io.npk build/try_io` builds one of the drivers, whose head says which jobs it takes.
+- `python3 tests/units/run.py` prints each job that went wrong, and `--self-test elf` behind it tries the faults planted in files of that name. `scripts/build.sh tests/units/try_io.npk build/try_io` builds one of the drivers, whose head says which jobs it takes.
 - `python3 tests/cases/run.py --tool gnu --keep NAME` leaves the directory of the case and prints where it is.
 - `NPKAR=PROGRAM python3 tests/cases/run.py` tries any other archiver in npkar's place.
 - If a case fails with a reference tool on another machine only, look at the version first, then at the file system and at who runs it: some cases need a user who isn't root.
