@@ -292,7 +292,7 @@ D5, D6, D2 = ("roadmap/plan/" + n for n in ("05-MASTER-PARALLEL-EXECUTION-PLAN.m
 # file, what's there, what's put in its place, and a word that the checker has to say about it
 PLANTED = [
     (D5, "`src/list/clock.npk`, `src/io/environment.npk`", "`src/list/table.npk`, `src/io/environment.npk`", "belongs to WP-07"),
-    (D5, "| `WP-34` | 7 | `open` |", "| `WP-34` | 7 | `done` |", "there's no tests/trophies/rung4_kernel.py"),
+    (D5, "`tests/trophies/rung4_kernel.py`", "`tests/trophies/rung4_colonel.py`", "there's no tests/trophies/rung4_colonel.py"),
     (D5, "`PORT-01, PORT-03 -> PORT-05`", "`PORT-04, PORT-03 -> PORT-05`", "it takes PORT-04"),
     (D5, "| `WP-19` | `AT-10` |\n| `WP-21`", "| `WP-29` | `AT-10` |\n| `WP-21`", "which isn't before it"),
     (D5, "| the ladder; version 0.1.0 | `open` |", "| the ladder; version 0.1.0 | `done` |", "not all of its packages"),

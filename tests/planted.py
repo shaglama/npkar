@@ -35,6 +35,7 @@ GATES = {
     "real": [sys.executable, "tests/real.py", "--most", "20", "-j", "4"],
     "rung1": [sys.executable, "tests/trophies/rung1_itself.py"],
     "rung2": [sys.executable, "tests/trophies/rung2_libraries.py", "zlib", "lua"],
+    "rung5": [sys.executable, "tests/trophies/rung5_other_systems.py"],
     "speed": [sys.executable, "tests/speed.py", "--rounds", "1"],
 }
 
@@ -285,6 +286,9 @@ FAULTS = [
     # WP-33: each rung is red if a symbol is missing in an index
     ("rung1", "objects/elf.npk", "    for (int64:k in 0i64...wanted.count) {\n        int64:from", "    for (int64:k in 1i64...wanted.count) {\n        int64:from"),
     ("rung2", "objects/elf.npk", "    for (int64:k in 0i64...wanted.count) {\n        int64:from", "    for (int64:k in 0i64...(wanted.count - 1i64)) {\n        int64:from"),
+    # WP-34. Rungs 4 and 6 take too long for this list, and find these too
+    ("rung5", "objects/coff.npk", "if (class != COFF_EXTERNAL && class != COFF_WEAK) { pass false; }", "if (class != COFF_WEAK) { pass false; }"),
+    ("rung5", "objects/macho.npk", "if ((type & N_EXT) == 0i64 ||", "if ((type & N_EXT) != 0i64 ||"),
 ]
 
 
