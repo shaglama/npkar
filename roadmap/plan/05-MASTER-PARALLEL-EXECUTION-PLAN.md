@@ -64,7 +64,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-27` | 5 | `done` | `src/edit/libraries.npk` | `PORT-06 -> NONE` | `WP-24`, `WP-25`, `WP-26` | `AT-10`, `AT-16` |
 | `WP-28` | 5 | `done` | `src/driver/script.npk`, `src/driver/script_words.npk` | `PORT-06, PORT-08 -> NONE` | `WP-27` | `AT-10`, `AT-12`, `AT-16` |
 | `WP-29` | 6 | `done` | `src/list/listing.npk`, `src/check/check.npk`, `src/check/check_index.npk`, `src/read/symbols_listed.npk`, `tests/reports.py` | `PORT-04, PORT-05 -> NONE` | `WP-28` | `AT-10`, `AT-12`, `AT-19` |
-| `WP-30` | 6 | `open` | `tests/speed.py`, `docs/PERFORMANCE.md` | `PORT-08 -> NONE` | `WP-28` | `AT-20` |
+| `WP-30` | 6 | `done` | `tests/speed.py`, `docs/PERFORMANCE.md` | `PORT-08 -> NONE` | `WP-28` | `AT-20` |
 | `WP-31` | 6 | `open` | `tests/real.py`, `tests/links.py` | `PORT-08 -> NONE` | `WP-29` | `AT-18`, `AT-21` |
 | `WP-32` | 6 | `open` | `docs/OPTIONS.md`, `docs/DIFFERENCES.md`, `docs/DIAGNOSTICS.md`, `docs/FORMATS.md`, `docs/ARCHITECTURE.md`, `tests/check_docs.py` | `NONE -> NONE` | `WP-30`, `WP-31` | `AT-04` |
 | `WP-33` | 7 | `open` | `tests/trophies/tools.py`, `tests/trophies/rung1_itself.py`, `tests/trophies/rung2_libraries.py`, `tests/trophies/rung3_system.py`, `tests/trophies/pins.toml` | `NONE -> NONE` | `WP-32` | `AT-22` |
