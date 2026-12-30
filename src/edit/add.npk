@@ -97,6 +97,7 @@ func:entry_of_file = Entry(Session->:s, NameId:path, Dates:dates) never fails {
         e.symbols = s.symbols.count - e.first_symbol;
     }
     drop src_close(s, id);
+    if ((raw src_fault(s, id)) != 0i64) { drop say(s, FILE_READ, path, raw why(raw src_fault(s, id))); pass e; }
     e.source = id;
     pass e;
 };

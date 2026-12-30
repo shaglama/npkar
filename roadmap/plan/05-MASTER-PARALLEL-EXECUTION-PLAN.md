@@ -56,7 +56,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-19` | 4 | `done` | `src/edit/plan.npk`, `src/edit/add.npk`, `src/edit/change.npk` | `PORT-04, PORT-07, PORT-08 -> PORT-06` | `WP-18` | `AT-10` |
 | `WP-20` | 4 | `done` | `src/edit/remove.npk`, `src/edit/moving.npk` | `PORT-06 -> NONE` | `WP-19` | `AT-10` |
 | `WP-21` | 4 | `done` | `src/driver/ranlib.npk`, `src/edit/reindex.npk` | `PORT-06, PORT-08 -> NONE` | `WP-20` | `AT-10` |
-| `WP-22` | 4 | `open` | `tests/stopping.py` | `PORT-08 -> NONE` | `WP-21` | `AT-15` |
+| `WP-22` | 4 | `done` | `tests/stopping.py` | `PORT-08 -> NONE` | `WP-21` | `AT-15` |
 | `WP-23` | 4 | `open` | `tests/diff_ar.py`, `tests/repeat.py` | `PORT-06 -> NONE` | `WP-22` | `AT-16`, `AT-17` |
 | `WP-24` | 5 | `open` | `src/layout/thin_names.npk` | `PORT-06, PORT-07 -> NONE` | `WP-23` | `AT-10`, `AT-16` |
 | `WP-25` | 5 | `open` | `src/layout/bsd_kind.npk` | `PORT-07 -> NONE` | `WP-23` | `AT-10`, `AT-16` |

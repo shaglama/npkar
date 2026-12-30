@@ -27,6 +27,7 @@ GATES = {
     "zones": [sys.executable, "tests/zones.py", "--zones", "60", "-j", "4"],
     "symbols": [sys.executable, "tests/symbols.py", "--random", "100"],
     "malformed": [sys.executable, "tests/malformed.py", "2000", "-j", "4"],
+    "stopping": [sys.executable, "tests/stopping.py", "-j", "4"],
 }
 
 # the gate that has to find it, the file below src/, what's there, what's put in its place
@@ -170,7 +171,18 @@ FAULTS = [
     ("cases", "edit/reindex.npk", "s.entries = raw list_init::<Entry>(16i64);", ""),
     ("cases", "edit/reindex.npk", "if (is_wrong && counts) { pass NIL; }", ""),
     ("cases", "driver/ranlib.npk", "raw last_part_at(path)", "0i64"),
-    ("cases", "npkar.npk", "if (s.opts.make_index) { pass raw index_archive(s); }", "")
+    ("cases", "npkar.npk", "if (s.opts.make_index) { pass raw index_archive(s); }", ""),
+    # WP-22
+    ("stopping", "emit/commit.npk", "bool:replace = fault == 0i64 && raw can_replace(d, was, s.sources[there.i - 1i64].file);", "bool:replace = false;"),
+    ("stopping", "emit/commit.npk", "    if (d.name.len > 0i64) { discard(raw remove_file(d.name)); }\n    pass fault;", "    pass fault;"),
+    ("stopping", "emit/commit.npk", " || (was.fault == 0i64 && !(raw src_is(s, there, was)))", ""),
+    ("stopping", "emit/commit.npk", "drop say(s, FILE_COPY_KEPT, s.opts.archive, raw name_text(s, copy));", ""),
+    ("stopping", "emit/commit.npk", "discard(raw close_file(d.file));\n    drop say(s, FILE_WRITE,", "discard(raw drop_draft(d));\n    drop say(s, FILE_WRITE,"),
+    ("stopping", "edit/change.npk", "if ((raw src_fault(s, c.source)) != 0i64) {", "if (false) {"),
+    ("stopping", "edit/add.npk", "if ((raw src_fault(s, id)) != 0i64) {", "if (false) {"),
+    ("stopping", "io/source.npk", "if (a.fault != 0i64 && got < len) { pass raw no_bytes(s, id, a.fault); }", "if (a.fault != 0i64 && got < len) { pass Loaded{ at: 0i64, fault: a.fault }; }"),
+    ("stopping", "list/extract.npk", "fixed int64:OWN_MODE = 384i64;", "fixed int64:OWN_MODE = 420i64;"),
+    ("stopping", "list/extract.npk", "if (fault != 0i64) { drop say(s, is (fault == SRC_CHANGED)", "if (false) { drop say(s, is (fault == SRC_CHANGED)")
 ]
 
 

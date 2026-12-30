@@ -333,6 +333,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** each system call that an `r` makes was the last one once, and the gate finds a `commit.npk` that empties the old file first.
 
+**As built.** Eleven scenes of `r`, `d`, `s`, `x` and `p`, in half a minute. Calls are named by what they are and how many of the kind came before, since the number of `mmap` differs from run to run. An owner that can't be kept is one of the user's other groups, with an `fchown` that always fails. The gate found two faults on its first day: an object that couldn't be read while its symbols were looked for was taken for a file, and the index lacked its names without a word; and an archive that somebody else had replaced by another file, as npkar itself does, was written over.
+
 ### WP-23 — Random jobs, and the same bytes
 
 **Read.** Doc 04 §4, §7. `../npkld/tests/diff_lld.py`, `repeat.py`.

@@ -129,14 +129,13 @@ func:fill_old = bool(Session->:s, Draft->:d, string:to) never fails {
 
 // Replaces the archive that's there, whose source is `there`.
 func:put_over = bool(Session->:s, Draft->:d, SourceId:there, string:dir, string:to) never fails {
-    // Somebody else may have changed it since it was read. Then what's been made of it is out of date.
-    int64:changed = raw src_unchanged(s, there);
-    if (changed != 0i64) {
+    // Somebody else may have changed it since it was read, or put another one there. Then what's been made of it is out of date.
+    Facts:was = raw facts_of(to);
+    if (was.fault == ENOENT || (was.fault == 0i64 && !(raw src_is(s, there, was)))) {
         discard(raw drop_draft(d));
-        drop say(s, is (changed == SRC_CHANGED) : FILE_CHANGED : FILE_READ, s.opts.archive, is (changed == SRC_CHANGED) : "" : raw why(changed));
+        drop say(s, FILE_CHANGED, s.opts.archive, "");
         pass false;
     }
-    Facts:was = raw facts_of(to);
     int64:fault = was.fault;
     bool:replace = fault == 0i64 && raw can_replace(d, was, s.sources[there.i - 1i64].file);
     if (fault == 0i64) { fault = raw name_draft(d, dir); }
