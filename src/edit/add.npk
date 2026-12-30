@@ -159,7 +159,7 @@ pub func:add_files = bool(Session->:s, Plan->:p, Out->:o) never fails {
         }
         Entry:e = is (k == s.opts.libdeps_at) : raw entry_of_text(s, dates) : raw entry_of_file(s, @w, path, dates);
         if (e.origin == Origin.File && e.source.i == 0i64) { pass false; }
-        int64:date = is (e.origin == Origin.File) : s.sources[e.source.i - 1i64].date : raw seconds_now();
+        int64:date = is (e.origin == Origin.File) : s.sources[e.source.i - 1i64].date : e.date;
         int64:i = is (s.opts.operation == Operation.Replace) : raw plan_pick(s, p, path) : 0i64 - 1i64;
         if (i < 0i64) {
             drop plan_add(s, p, e, path, false);

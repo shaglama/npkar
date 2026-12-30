@@ -276,6 +276,8 @@ def scripted(folder, number, data, dice):
     if not said and state(folder) != before:
         said = "something outside of the directory has changed"
     for path in desk.rglob("*") if not said else ():
+        if path.is_file():
+            path.chmod(0o600)  # what's extracted has the mode that the archive says
         content = path.read_bytes() if path.is_file() else b""
         if content[:8] in (model.MAGIC, model.THIN) and content not in there.values():
             said = said or faults_of(path, ["-M"])

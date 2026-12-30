@@ -349,6 +349,8 @@ def script_with_a_directory_that_cant_be_written(t):
     t.file("x.a", model.gnu([Member("a", b"1")]))
     ran = script(t, "directory x.a missing/list.txt", "end", code=1)
     same(ran.out, b"", "what it prints")
+    script(t, "directory missing.a list.txt", "end", code=1)
+    same(t.there("list.txt"), False, "whether there's a table of nothing")
 
 
 @case(differs={"gnu": "prints tabs and some other characters, and takes them for spaces", "llvm": "takes a line for the name"})

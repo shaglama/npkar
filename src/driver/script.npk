@@ -248,10 +248,16 @@ func:list_open = NIL(Session->:s, Desk->:d, Out->:o) never fails {
 };
 
 // The table of another archive, or of the members with the names in brackets, from the last name to the first.
-func:put_directory = bool(Session->:s, Out->:o, NameId:archive, List<NameId>->:words, int64:from, int64:until) never fails {
+func:put_directory = bool(Session->:s, Out->:o, NameId:archive, List<NameId>->:words, int64:from, int64:until, NameId:output) never fails {
     Aside:mine = raw put_aside(s, archive);
     Found:a = raw open_archive(s);
     bool:good = a.source.i != 0i64;
+    if (good && output.i != 0i64) { // the file is only made when there's something to write into it
+        Answer:made = raw open_to_fill(raw name_text(s, output), NEW_MODE);
+        good = made.fault == 0i64;
+        if (good) { o.file = made.value; }
+        else { drop say(s, FILE_WRITE, output, raw error_words(made.fault)); drop src_close(s, a.source); }
+    }
     if (good) {
         Zone:zone = raw find_zone();
         if (until <= from) { for (int64:i in 0i64...s.members.count) { drop put_row(s, @a, o, @zone, i); } }
@@ -286,14 +292,13 @@ func:show_directory = bool(Session->:s, Desk->:d, Out->:o, List<NameId>->:words)
     }
     if (count - next > 1i64) { pass raw mistake(s, d, SCR_TOO_MUCH, raw name_text(s, (<-words)[next + 1i64])); }
     NameId:archive = (<-words)[1i64];
-    if (next == count) { pass raw put_directory(s, o, archive, words, from, until); }
+    if (next == count) { pass raw put_directory(s, o, archive, words, from, until, NO_NAME); }
     NameId:output = (<-words)[next];
-    Answer:made = raw open_to_fill(raw name_text(s, output), NEW_MODE);
-    if (made.fault != 0i64) { drop say(s, FILE_WRITE, output, raw error_words(made.fault)); pass false; }
-    Out:file = raw out_new(made.value);
-    bool:good = raw put_directory(s, @file, archive, words, from, until);
+    Out:file = raw out_new(0i64 - 1i64);
+    bool:good = raw put_directory(s, @file, archive, words, from, until, output);
+    if (file.file < 0i64) { pass false; }
     drop out_flush(@file);
-    int64:closed = (raw close_file(made.value)).fault;
+    int64:closed = (raw close_file(file.file)).fault;
     int64:fault = is (file.fault != 0i64) : file.fault : closed;
     if (fault != 0i64) { drop say(s, FILE_WRITE, output, raw error_words(fault)); }
     pass good && fault == 0i64;

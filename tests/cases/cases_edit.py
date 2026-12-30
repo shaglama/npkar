@@ -493,6 +493,7 @@ def dependencies_stand_behind_the_first_file(t):
     t.files("abc")
     t.says("rcvl", "one", "x.a", "a", "b", "c", out="a - a\na - __.LIBDEP\na - b\na - c\n")
     t.says("rvl", "other", "x.a", out="r - __.LIBDEP\n")
+    same(t.ar("ruvl", "new", "x.a").out, b"", "what u prints")  # its date is 0 like the other's
     t.says("p", "x.a", out="a\nother\0b\nc\n")
     t.says("tl", "any", "x.a", "c", out="c\n__.LIBDEP\n")
     t.says("dvl", "any", "x.a", "a", "b", out="d - a\nd - __.LIBDEP\nd - b\n")
