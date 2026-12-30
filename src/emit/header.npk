@@ -38,7 +38,7 @@ pub func:put_header = NIL(Out->:o, string:name, int64:date, int64:owner, int64:g
     drop put_octal(o, mode);
     drop put_spaces(o, MODE_WIDTH - (raw octal_digits_of(mode)));
     drop put_field(o, size, SIZE_WIDTH);
-    pass raw put(o, HEADER_END);
+    pass raw put(o, "`N\n");
 };
 
 // That of the table of long names, which has nothing but a name and a size.
@@ -46,5 +46,5 @@ pub func:put_table_header = NIL(Out->:o, int64:size) never fails {
     drop put_name_and(o, NAME_TABLE);
     drop put_spaces(o, DATE_WIDTH + OWNER_WIDTH + GROUP_WIDTH + MODE_WIDTH);
     drop put_field(o, size, SIZE_WIDTH);
-    pass raw put(o, HEADER_END);
+    pass raw put(o, "`N\n");
 };
