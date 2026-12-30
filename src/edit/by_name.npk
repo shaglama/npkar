@@ -37,7 +37,7 @@ pub func:by_name_new = ByName() never fails {
 func:hash_of = uint64(string:t) never fails {
     uint64:h = 04BF29CE484222325hexu64;
     for (int64:i in 0i64...t.len) { h = (h ^ (t.ptr[i] => uint64)) *% 0100000001B3hexu64; }
-    pass h ^ (h >> 32u64);
+    pass h & 7u64;
 };
 
 // The slot of a name, or the free one where it belongs.
