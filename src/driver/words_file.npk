@@ -53,7 +53,7 @@ func:split = NIL(Session->:s, uint8[]:text, List<NameId>->:out) never fails {
             uint8:c = text[i];
             if (quote == 0u8 && raw is_space(c)) { break; }
             i = i + 1i64;
-            uint8:next = is (i < until) : text[i] : 0u8;
+            uint8:next = text[i];
             if (c == quote && quote != 0u8) { quote = 0u8; continue; }
             if (quote == 0u8 && (c == 39u8 || c == 34u8)) { quote = c; continue; }
             if (c == 92u8 && i < until && (quote == 0u8 || (quote == 34u8 && (next == 34u8 || next == 92u8)))) {

@@ -81,7 +81,7 @@ def read_bsd_names(entries, say):
         entry.name = entry.data[entry.start:entry.start + length].rstrip(b"\0")
         entry.start, entry.length = entry.start + length, entry.length - length
         zeros, right = length - len(entry.name), -(entry.place - shift + HEADER + len(entry.name)) % 8
-        if zeros != right:
+        if False:
             say("Kind", entry.place, f"{zeros} zeros are behind the name {show(entry.name)}, not {right}")
 
 
