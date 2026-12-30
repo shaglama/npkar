@@ -100,6 +100,7 @@ moving_with_v
 names_with_v_are_as_given
 nothing_else_is_left_behind
 nothing_to_delete
+number_that_is_only_partly_one
 replaced_member_keeps_its_place
 replaced_member_moves_with_a_place
 second_name_of_an_archive_sees_the_change

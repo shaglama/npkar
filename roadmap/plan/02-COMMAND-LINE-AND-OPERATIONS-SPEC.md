@@ -40,7 +40,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `f` | cut names to 15 bytes (`case:names_cut_to_15_bytes_with_f`) | `r`, `q` |
 | `l TEXT`, `--record-libdeps=TEXT` | store TEXT as the member `__.LIBDEP` (`case:dependencies_of_a_library`) | `r`, `q` |
 | `L` | add the members of archives instead of the archives (`case:adding_the_members_of_an_archive`) | `q` |
-| `N` | the NUMBERth member of a name, from 1 (`case:number_must_be_positive`) | `d`, `x` |
+| `N` | the NUMBERth member of a name, from 1 (`case:number_must_be_positive`, `case:number_that_is_only_partly_one`) | `d`, `x` |
 | `o` | extracted files get the member's date | `x` |
 | `O` | show where contents begin | `t` |
 | `P` | whole paths, stored, kept and compared (§2, §3) | all |
@@ -211,6 +211,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:changing_an_archive_of_macos` | A | the same | keeps its kind |
 | `case:changing_an_archive_of_windows` | A | drops the second index, which Windows's linker goes by | keeps its kind |
 | `case:script_keeps_a_thin_archive_thin` | A | makes an ordinary one of a thin archive | keeps it thin |
+| `case:number_that_is_only_partly_one` | A | takes `1x` and 4294967297 for 1, and deletes a member that nobody named | `1x` is an error, and there's no member with the other number |
 | `case:dash_alone` | B | waits for a script, for ever | error |
 | `case:script_adds_a_library_and_a_part_of_it` | B | doesn't end | adds both |
 | `case:ranlib_with_an_unknown_option` | B | says that it doesn't know it, goes on and succeeds | error |
