@@ -152,7 +152,7 @@ func:read_table = bool(Session->:s, Elf->:e, Section:t) never fails {
     l = raw src_load(s, e.src, e.base + texts.at, texts.len);
     if (l.fault != 0i64) { pass false; }
     b = raw src_window(s);
-    for (int64:k in 0i64...wanted.count) {
+    for (int64:k in 0i64...(wanted.count - 1i64)) {
         int64:from = l.at + wanted[k];
         int64:to = raw zero_from(b, from, l.at + texts.len);
         drop list_push(@s.symbols, raw name_add_bytes(s, b, from, to - from));
