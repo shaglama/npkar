@@ -50,7 +50,7 @@ GNU `ar` has 1 for nearly everything and 9 for some missing files.
 
 ```console
 $ npkar --json-diag t libmissing.a
-{"archiverVersion": "0.1.0-dev", "archive": "libmissing.a", "operation": "List", "exitCode": 2, "diagnostics": [{"code": "NPKAR-FILE-005", "severity": "Fatal", "message": "the archive isn't there", "file": "libmissing.a"}]}
+{"archiverVersion": "0.1.0", "archive": "libmissing.a", "operation": "List", "exitCode": 2, "diagnostics": [{"code": "NPKAR-FILE-005", "severity": "Fatal", "message": "the archive isn't there", "file": "libmissing.a"}]}
 ```
 
 | Field | What it is |

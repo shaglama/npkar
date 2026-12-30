@@ -5,7 +5,7 @@ mod:usage;
 
 use "../io/text.npk".*;
 
-pub fixed string:VERSION = "0.1.0-dev";
+pub fixed string:VERSION = "0.1.0";
 
 #[derive(Copy)]
 pub enum:Does = {
