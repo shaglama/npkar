@@ -1,0 +1,125 @@
+// Every operation, modifier and option, once: cli.npk reads the command line by this table, and --help
+// prints it (plan doc 02 §1.1, §1.2, WP-05).
+
+mod:usage;
+
+use "../io/text.npk".*;
+
+pub fixed string:VERSION = "0.1.0-dev";
+
+#[derive(Copy)]
+pub enum:Does = {
+    OpReplace; OpAppend; OpDelete; OpMove; OpList; OpPrint; OpExtract; OpIndex; OpScript; OpCheck;
+    PlaceBehind; PlaceBefore; Quiet; NoData; RealData; CutNames; LibDeps; OpenArchives; ByNumber; KeepDates;
+    ShowPlaces; WholePaths; MakeIndex; NoIndex; Thin; OnlyNewer; Verbose; Version; Help;
+    OutDir; Kind; JsonList; JsonMessages; Ignored;
+};
+
+#[derive(Copy)]
+pub enum:Takes = {
+    NoValue;
+    Value;               // the next word, or for a long option what's behind a `=`
+    MaybeValue;          // only what's behind a `=`
+};
+
+pub struct:Option = {
+    uint8:letter;        // or 0
+    string:name;         // behind `--`, or nothing
+    Does:does;
+    Takes:takes;
+    string:value;        // what the value is called in the help
+    string:help;         // empty if the line of help belongs to another way to write it
+};
+
+func:letter = NIL(List<Option>->:t, uint8:c, Does:does, string:help) never fails {
+    drop list_push(t, Option{ letter: c, name: "", does: does, takes: Takes.NoValue, value: "", help: string_concat(help, "") });
+    pass NIL;
+};
+
+func:long = NIL(List<Option>->:t, string:name, Does:does, Takes:takes, string:value, string:help) never fails {
+    drop list_push(t, Option{ letter: 0u8, name: string_concat(name, ""), does: does, takes: takes, value: string_concat(value, ""), help: string_concat(help, "") });
+    pass NIL;
+};
+
+pub func:option_table = List<Option>() never fails {
+    List<Option>:t = raw list_init::<Option>(48i64);
+    drop letter(@t, 114u8, Does.OpReplace, "add files, or replace the members of their names");
+    drop letter(@t, 113u8, Does.OpAppend, "add files at the end, whatever is there");
+    drop letter(@t, 100u8, Does.OpDelete, "delete members");
+    drop letter(@t, 109u8, Does.OpMove, "move members to the end, or to a place");
+    drop letter(@t, 116u8, Does.OpList, "list members");
+    drop letter(@t, 112u8, Does.OpPrint, "print what members hold");
+    drop letter(@t, 120u8, Does.OpExtract, "write members to files of their names");
+    drop letter(@t, 115u8, Does.OpIndex, "make the index of symbols, as ranlib does; also a modifier");
+    drop letter(@t, 77u8, Does.OpScript, "read commands of the MRI librarian from standard input");
+    drop long(@t, "check", Does.OpCheck, Takes.NoValue, "", "look for faults in archives");
+
+    drop letter(@t, 97u8, Does.PlaceBehind, "put members behind PLACE, which stands in front of ARCHIVE");
+    drop letter(@t, 98u8, Does.PlaceBefore, "put them before PLACE; i is the same");
+    drop letter(@t, 105u8, Does.PlaceBefore, "");
+    drop letter(@t, 99u8, Does.Quiet, "say nothing about a new archive");
+    drop letter(@t, 68u8, Does.NoData, "store no dates, owners and modes of files (the default)");
+    drop letter(@t, 85u8, Does.RealData, "store them");
+    drop letter(@t, 102u8, Does.CutNames, "cut names to 15 bytes");
+    drop letter(@t, 76u8, Does.OpenArchives, "with q: add the members of archives instead of the archives");
+    drop letter(@t, 78u8, Does.ByNumber, "with d and x: take the NUMBERth member of a name");
+    drop letter(@t, 111u8, Does.KeepDates, "with x: give files the dates of their members");
+    drop letter(@t, 79u8, Does.ShowPlaces, "with t: show where the contents begin");
+    drop letter(@t, 80u8, Does.WholePaths, "store and compare whole paths");
+    drop letter(@t, 83u8, Does.NoIndex, "make no index, and drop one that's there");
+    drop letter(@t, 84u8, Does.Thin, "the same as --thin");
+    drop letter(@t, 117u8, Does.OnlyNewer, "with r: replace members by newer files only");
+    drop letter(@t, 118u8, Does.Verbose, "say what's done");
+    drop list_push(@t, Option{ letter: 108u8, name: "record-libdeps", does: Does.LibDeps, takes: Takes.Value, value: "TEXT", help: "store what the library needs, as a linker's options" });
+    drop long(@t, "thin", Does.Thin, Takes.NoValue, "", "an archive that only names its members");
+    drop long(@t, "output", Does.OutDir, Takes.Value, "DIR", "with x: write the files there");
+    drop long(@t, "format", Does.Kind, Takes.Value, "KIND", "a new archive is of this kind: default, gnu, bsd, darwin or coff");
+    drop long(@t, "json", Does.JsonList, Takes.NoValue, "", "with t: list members and index as JSON");
+    drop long(@t, "json-diag", Does.JsonMessages, Takes.MaybeValue, "FILE", "write messages as JSON, to standard error or to a file");
+    drop long(@t, "plugin", Does.Ignored, Takes.Value, "NAME", "taken without effect, as no plugin is needed");
+    drop long(@t, "target", Does.Ignored, Takes.Value, "NAME", "taken without effect, as every kind of object is known");
+    drop list_push(@t, Option{ letter: 86u8, name: "version", does: Does.Version, takes: Takes.NoValue, value: "", help: "print the version, and end" });
+    drop list_push(@t, Option{ letter: 104u8, name: "help", does: Does.Help, takes: Takes.NoValue, value: "", help: "print this, and end" });
+    pass move(t);
+};
+
+// How many of the rows are operations: they stand first.
+pub fixed int64:OPERATIONS = 10i64;
+
+pub func:print_version = NIL(Out->:o) never fails {
+    drop put(o, "npkar ");
+    drop put(o, VERSION);
+    drop put(o, " (compatible with GNU ar 2.46)\n");
+    drop put(o, "An archiver for static libraries, written in Nitpick. Apache License 2.0.\n");
+    pass NIL;
+};
+
+func:print_row = NIL(Out->:o, Option->:r) never fails {
+    int64:from = o.mem.used;
+    drop put(o, "  ");
+    if (r.letter != 0u8) { drop put_byte(o, r.letter); }
+    if (r.letter != 0u8 && r.name.len > 0i64) { drop put(o, ", "); }
+    if (r.name.len > 0i64) { drop put(o, "--"); drop put(o, r.name); }
+    if (r.takes == Takes.Value) { drop put(o, " "); drop put(o, r.value); }
+    if (r.takes == Takes.MaybeValue) { drop put(o, "[="); drop put(o, r.value); drop put(o, "]"); }
+    int64:left = 28i64 - (o.mem.used - from);
+    drop put(o, "  ");
+    while (left > 2i64) decreases left { drop put(o, " "); left = left - 1i64; }
+    drop put(o, r.help);
+    drop put(o, "\n");
+    pass NIL;
+};
+
+pub func:print_help = NIL(Out->:o) never fails {
+    drop put(o, "Usage: npkar [-]OPERATION[MODIFIERS] [PLACE] [NUMBER] ARCHIVE [NAME...]\n");
+    drop put(o, "       npkar -M < SCRIPT\n");
+    drop put(o, "       npkar-ranlib [OPTIONS] ARCHIVE...\n\n");
+    drop put(o, "Makes, changes and reads the archives that static libraries are.\n\nOperations:\n");
+    List<Option>:t = raw option_table();
+    for (int64:i in 0i64...t.count) {
+        if (i == OPERATIONS) { drop put(o, "\nModifiers and options:\n"); }
+        if (t[i].help.len > 0i64) { drop print_row(o, @t[i]); }
+    }
+    drop put(o, "\n@FILE stands for the words in FILE. A program with \"ranlib\" in its name makes indexes.\n");
+    pass NIL;
+};

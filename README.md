@@ -21,7 +21,7 @@ It's the fifth of a family: the C compiler [npkcee](https://github.com/shaglama/
 | | |
 | :--- | :--- |
 | [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and 36 packages of work with 8 checkpoints |
-| [The cases](docs/TESTING.md#the-cases) | 202 cases: small jobs with a known result, tried with GNU `ar` and `llvm-ar`. They found 42 places where npkar will differ from GNU `ar`, each [with its reason](roadmap/plan/02-COMMAND-LINE-AND-OPERATIONS-SPEC.md#9-where-npkar-differs-from-gnu-ar-246) |
+| [The cases](docs/TESTING.md#the-cases) | 211 cases: small jobs with a known result, tried with GNU `ar` and `llvm-ar`. They found 45 places where npkar will differ from GNU `ar`, each [with its reason](roadmap/plan/02-COMMAND-LINE-AND-OPERATIONS-SPEC.md#9-where-npkar-differs-from-gnu-ar-246) |
 | [The program](src/npkar.npk) | its first, small way through, in `src/` |
 | [Testing](docs/TESTING.md) | how to run all of it, and how to write a case |
 | [For agents](AGENTS.md) | the rules for whoever works on this, human or not |
@@ -31,7 +31,6 @@ It's the fifth of a family: the C compiler [npkcee](https://github.com/shaglama/
 You need Linux on x86-64 with the tools of Ubuntu 26.04: LLVM 20.1.8, binutils 2.46, GCC 15.2, Python 3 and git.
 
 ```bash
-export LLVM_BIN=/usr/lib/llvm-20/bin
 scripts/build.sh src/npkar.npk          # makes build/npkar
 build/npkar rc libwork.a one.o two.o
 build/npkar t libwork.a

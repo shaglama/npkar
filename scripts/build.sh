@@ -1,7 +1,7 @@
 #!/bin/sh
 # Compiles one program.
 #
-#   LLVM_BIN=/usr/lib/llvm-20/bin scripts/build.sh [-O0|-O2] SOURCE.npk [PROGRAM]
+#   scripts/build.sh [-O0|-O2] SOURCE.npk [PROGRAM]
 #
 # Without PROGRAM it's build/NAME, or build/NAME.O0 with -O0. LINKER can name another linker than
 # ld.lld. The compiler is built first if it isn't there yet.

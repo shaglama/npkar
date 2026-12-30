@@ -1,0 +1,104 @@
+// The words of the command line, with those of files in the place of @FILE (plan doc 02 §1, WP-05).
+//
+// In such a file, white space parts words. '...' holds a word together as it stands. In "..." a
+// backslash in front of a quote or a backslash is taken away, and else it stays. Outside of both it takes the
+// meaning from any character, and a newline goes with it. A quote that isn't closed ends with the file. All of this is
+// as GNU ar does it.
+
+mod:words_file;
+
+use "../contracts/handles.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/region.npk".*;
+use "./messages.npk".*;
+
+fixed int64:MOST_FILES = 2000i64;
+fixed int64:MOST_TEXT  = 17179869184i64;
+
+func:is_space = bool(uint8:c) never fails { pass c == 32u8 || (c >= 9u8 && c <= 13u8); };
+
+// Reads all of a file. False if that can't be done.
+func:read_file_of = bool(string:path, Region->:into) never fails {
+    Answer:a = raw open_to_read(path);
+    if (a.fault != 0i64) { pass false; }
+    int64:from = into.used;
+    int64:step = 65536i64;
+    bool:good = true;
+    while (true) unbounded { // until the file ends; it's not known before how long that is
+        int64:at = raw region_room(into, step);
+        uint8[]:all = raw region_view(<-into);
+        Answer:got = raw read_on(a.value, all[at...(at + step)]);
+        drop region_cut(into, at + (is (got.fault == 0i64) : got.value : 0i64));
+        if (got.fault != 0i64) { good = false; break; }
+        if (got.value == 0i64) { break; }
+    }
+    discard(raw close_file(a.value));
+    if (!good) { drop region_cut(into, from); }
+    pass good;
+};
+
+// Splits the text into words, which are put on `out`.
+func:split = NIL(Session->:s, uint8[]:text, List<NameId>->:out) never fails {
+    int64:until = raw zero_from(text, 0i64, text.len); // a 0 ends the file
+    int64:i = 0i64;
+    while (i < until) decreases until - i {
+        if (raw is_space(text[i])) { i = i + 1i64; continue; }
+        int64:begins = raw region_room(@s.name_bytes, 0i64);
+        uint8:quote = 0u8;
+        while (i < until) decreases until - i {
+            uint8:c = text[i];
+            if (quote == 0u8 && raw is_space(c)) { break; }
+            i = i + 1i64;
+            uint8:next = is (i < until) : text[i] : 0u8;
+            if (c == quote && quote != 0u8) { quote = 0u8; continue; }
+            if (quote == 0u8 && (c == 39u8 || c == 34u8)) { quote = c; continue; }
+            if (c == 92u8 && i < until && (quote == 0u8 || (quote == 34u8 && (next == 34u8 || next == 92u8)))) {
+                c = next;
+                i = i + 1i64;
+                if (c == 10u8 && quote == 0u8) { continue; }
+            }
+            int64:to = raw region_room(@s.name_bytes, 1i64);
+            uint8[]:names = raw region_view(s.name_bytes);
+            names[to] = c;
+        }
+        drop list_push(out, raw name_at(s, begins, s.name_bytes.used - begins));
+    }
+    pass NIL;
+};
+
+// All words behind the program's name. False after a message.
+pub func:all_words = bool(Session->:s, cstring[]:argv, List<NameId>->:out) never fails {
+    // What's still to be looked at, the next one last: a file's words take the place of its name.
+    List<NameId>:todo = raw list_init::<NameId>(16i64);
+    int64:k = argv.len;
+    while (k > 1i64) decreases k {
+        k = k - 1i64;
+        drop list_push(@todo, raw name_add(s, string_from_bytes(argv[k].ptr, argv[k].len)));
+    }
+    Region:text = Region{ base: 0i64, cap: 0i64, mapped: 0i64, used: 0i64 };
+    int64:files = 0i64;
+    while (todo.count > 0i64) unbounded { // every file counts, and MOST_FILES ends it
+        NameId:word = raw list_pop(@todo);
+        string:w = raw name_text(s, word);
+        if (w.len < 2i64 || w.ptr[0i64] != 64u8) { drop list_push(out, word); continue; }
+        NameId:path = raw name_part(s, word, 1i64, w.len - 1i64);
+        if (((raw facts_of(raw name_text(s, path))).mode & TYPE_BITS) == TYPE_DIRECTORY) {
+            drop say(s, CLI_WORDS_FILES, path, "it's a directory");
+            pass false;
+        }
+        if (text.cap == 0i64) { text = raw region_reserve(MOST_TEXT); }
+        drop region_cut(@text, 0i64);
+        if (!(raw read_file_of(raw name_text(s, path), @text))) { drop list_push(out, word); continue; }
+        files = files + 1i64;
+        if (files >= MOST_FILES) { drop say(s, CLI_WORDS_FILES, path, ""); pass false; }
+        List<NameId>:inside = raw list_init::<NameId>(64i64);
+        drop split(s, raw region_view(text), @inside);
+        int64:i = inside.count;
+        while (i > 0i64) decreases i { i = i - 1i64; drop list_push(@todo, inside[i]); }
+    }
+    pass true;
+};

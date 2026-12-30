@@ -87,6 +87,17 @@ def index_is_dropped_with_S(t):
 
 
 @case()
+def last_of_s_and_S_counts(t):
+    """If both are there, the last one counts."""
+    member = Member("o.o", objects.elf("foo"), ["foo"])
+    t.file("o.o", member.data)
+    t.good("rcSs", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([member]))
+    t.good("rcsS", "y.a", "o.o")
+    t.is_archive("y.a", model.gnu([member], index=False))
+
+
+@case()
 def index_follows_every_change(t):
     """Replacing, moving and deleting members make the index anew, without s."""
     one, two, new = (Member(n, objects.elf(s), [s]) for n, s in (("o.o", "foo"), ("p.o", "bar"), ("o.o", "newer_name")))

@@ -200,9 +200,21 @@ def deleting_one_of_equal_names(t):
 def number_must_be_positive(t):
     """N wants a number from 1."""
     made(t, "a")
-    for number in ("0", "x", "-1"):
-        t.refused("dN", number, "x.a", "a")
+    for number, code in (("0", "CLI-007"), ("x", "CLI-007"), ("-1", "CLI-003")):  # the last is an option
+        t.refused("dN", number, "x.a", "a", code=code)
     t.names("x.a", "a")
+
+
+@case(differs={"gnu": "takes both for 1, and deletes the member"})
+def number_that_is_only_partly_one(t):
+    """1x is no number, and 2 to the 32nd and one isn't 1."""
+    made(t, "a")
+    t.refused("dN", "1x", "x.a", "a", code="CLI-007")
+    t.names("x.a", "a")
+    t.ar("dN", "4294967297", "x.a", "a")
+    t.names("x.a", "a")
+    t.good("dN", "1", "x.a", "a")
+    t.names("x.a")
 
 
 @case()

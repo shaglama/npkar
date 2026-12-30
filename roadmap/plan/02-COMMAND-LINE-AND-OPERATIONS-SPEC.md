@@ -10,8 +10,8 @@ npkar -M [< SCRIPT]
 npkar-ranlib [OPTIONS] ARCHIVE...
 ```
 
-1. **`@FILE`** is replaced by the words in the file, before anything else is looked at. Spaces and newlines part them; `'…'`, `"…"` and `\` hold them together; an empty pair of quotes is an empty word. The words may name another file; 2,000 replacements are an error, so a file that names itself is found, and so is a directory in a file's place. If there's no such file, the word stands for itself (`case:words_from_a_file`, `case:file_of_words_that_names_another`, `case:file_of_words_that_isnt_there`).
-2. **Letters.** The first word that's no option, nor the value of one, is the operation and its modifiers in any order; if it's the first word of all, it may have a dash or not (`case:letters_with_or_without_a_dash`). So `--plugin NAME rcs x.a` and `--thin rc x.a` work (`case:options_before_the_operation`), which is how `gcc-ar` calls `ar`. If the operation came with a dash, as in `-v -t`, there's no such word. All words that begin with a dash are options, wherever they stand (`case:options_behind_the_archive`), up to a `--`. `-` alone is an error (`case:dash_alone`).
+1. **`@FILE`** is replaced by the words in the file, before anything else is looked at. White space parts them; `'…'` holds everything in it together as it stands, `"…"` all but a backslash in front of a quote or a backslash, and outside of both a backslash takes the meaning from what's behind it (`case:quotes_in_a_file_of_words`). An empty pair of quotes is an empty word. The words may name another file; 2,000 replacements are an error, so a file that names itself is found, and so is a directory in a file's place (`case:file_of_words_that_names_itself`). If there's no such file, the word stands for itself (`case:words_from_a_file`, `case:file_of_words_that_names_another`, `case:file_of_words_that_isnt_there`).
+2. **Letters.** The first word that's no option, nor the value of one, is the operation and its modifiers in any order; if it's the first word of all, it may have a dash or not (`case:letters_with_or_without_a_dash`). So `--plugin NAME rcs x.a` and `--thin rc x.a` work (`case:options_before_the_operation`), which is how `gcc-ar` calls `ar`. If the operation came with a dash, as in `-v -t`, there's no such word. All words that begin with a dash are options, wherever they stand (`case:options_behind_the_archive`), up to a `--` (`case:names_behind_two_dashes`). A long one may be cut to what still says which it is (`case:long_options_may_be_cut`, `case:long_option_that_could_be_two`). `-` alone is an error (`case:dash_alone`).
 3. **Then**, in this order: PLACE, if `a`, `b` or `i` is given; NUMBER, if `N` is; the archive; the names.
 4. **Which program.** If the last part of the name that it's called by has `ranlib` in it, it's `ranlib` (§8).
 
@@ -40,11 +40,11 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `f` | cut names to 15 bytes (`case:names_cut_to_15_bytes_with_f`) | `r`, `q` |
 | `l TEXT`, `--record-libdeps=TEXT` | store TEXT as the member `__.LIBDEP` (`case:dependencies_of_a_library`) | `r`, `q` |
 | `L` | add the members of archives instead of the archives (`case:adding_the_members_of_an_archive`) | `q` |
-| `N` | the NUMBERth member of a name, from 1 (`case:number_must_be_positive`) | `d`, `x` |
+| `N` | the NUMBERth member of a name, from 1 (`case:number_must_be_positive`, `case:number_that_is_only_partly_one`) | `d`, `x` |
 | `o` | extracted files get the member's date | `x` |
 | `O` | show where contents begin | `t` |
 | `P` | whole paths, stored, kept and compared (§2, §3) | all |
-| `s`, `S` | make an index, which is the default, or leave it out and drop one that's there (`case:index_is_dropped_with_S`) | all that write |
+| `s`, `S` | make an index, which is the default, or leave it out and drop one that's there (`case:index_is_dropped_with_S`). The last one counts (`case:last_of_s_and_S_counts`) | all that write |
 | `T`, `--thin` | a thin archive (doc 01 §5) | `r`, `q`, `m`, `d` |
 | `u` | replace only by newer files | `r` |
 | `v` | say what's done | all |
@@ -53,7 +53,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `--output DIR` | where to extract to. The directory has to be there | `x` |
 | `--format KIND` | `default`, `gnu`, `bsd`, `darwin` or `coff`, for a new archive (doc 01 §6) | `r`, `q` |
 | `--plugin NAME`, `--target NAME`, `-X32_64` | taken without effect: every known kind of object is read | all |
-| `--json-diag[=FILE]` | messages as JSON (§10) | all |
+| `--json-diag[=FILE]` | messages as JSON (§10, `case:messages_as_json`) | all |
 | `--json` | the list as JSON (§4.3) | `t` |
 | `--check` | look for faults in archives (§8.3) | an operation of its own |
 
@@ -211,6 +211,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:changing_an_archive_of_macos` | A | the same | keeps its kind |
 | `case:changing_an_archive_of_windows` | A | drops the second index, which Windows's linker goes by | keeps its kind |
 | `case:script_keeps_a_thin_archive_thin` | A | makes an ordinary one of a thin archive | keeps it thin |
+| `case:number_that_is_only_partly_one` | A | takes `1x` and 4294967297 for 1, and deletes a member that nobody named | `1x` is an error, and there's no member with the other number |
 | `case:dash_alone` | B | waits for a script, for ever | error |
 | `case:script_adds_a_library_and_a_part_of_it` | B | doesn't end | adds both |
 | `case:ranlib_with_an_unknown_option` | B | says that it doesn't know it, goes on and succeeds | error |
@@ -236,6 +237,8 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:script_makes_a_thin_archive` | D | doesn't know `CREATETHIN` | knows it |
 | `case:format_coff_has_a_name_once` | D | has no `--format` | has it |
 | `case:other_kinds_without_symbols` | D | the same | |
+| `case:option_of_aix` | D | refuses `-X32_64`, though its manual says that it's ignored | ignores it |
+| `case:messages_as_json` | D | has no `--json-diag` | has it |
 | `case:script_in_mixed_letters` | D | knows commands in large or in small letters | in any |
 | `case:format_gnu` | D | has no `--format` | has it |
 | `case:format_bsd` | D | the same | |

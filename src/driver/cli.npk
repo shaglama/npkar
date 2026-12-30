@@ -1,48 +1,217 @@
-// From the words of the command line to Options (plan doc 02 §1; first version, WP-03: rc, t and p).
+// From the words of the command line to Options (plan doc 02 §1, WP-05).
+//
+// Options may stand anywhere, up to a `--`. The first word that's no option is the operation with its
+// modifiers, unless one came with a dash before. Then come PLACE, NUMBER, the archive and the names.
 
 mod:cli;
 
 use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
 use "../contracts/diag_catalog.npk".*;
 use "../contracts/session.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "./messages.npk".*;
+use "./usage.npk".*;
+use "./words_file.npk".*;
 
-func:set_operation = NIL(Session->:s, Operation:op) never fails {
-    if (s.opts.operation != Operation.Nothing) { pass raw say(s, CLI_TWO, NO_NAME, ""); }
+#[derive(Copy)]
+pub enum:Asked = {
+    Work;                // do what s.opts says
+    ShowVersion;
+    ShowHelp;
+    Nothing;             // there was a message
+};
+
+struct:Parser = {
+    List<Option>:table;
+    List<NameId>:words;
+    int64:at;            // the next word
+    List<NameId>:rest;   // those that are neither options nor letters
+    bool:has_letters;    // an operation was given, with a dash or without
+    bool:index_too;      // s, which is an operation only if there's no other
+    bool:by_number;      // N
+    Asked:asked;
+};
+
+func:wrong = NIL(Session->:s, int64:code, string:detail) never fails { pass raw say(s, code, NO_NAME, detail); };
+
+func:operation = NIL(Session->:s, Parser->:p, Operation:op) never fails {
+    if (s.opts.operation != Operation.Nothing) { pass raw wrong(s, CLI_TWO, ""); }
     s.opts.operation = op;
+    p.has_letters = true;
     pass NIL;
 };
 
-func:read_letters = NIL(Session->:s, string:word) never fails {
-    for (int64:i in 0i64...word.len) {
-        uint8:c = word.ptr[i];
-        if (i == 0i64 && c == 45u8 && word.len > 1i64) { continue; } // -
-        if (c == 114u8)      { drop set_operation(s, Operation.Replace); } // r
-        else if (c == 116u8) { drop set_operation(s, Operation.List); }    // t
-        else if (c == 112u8) { drop set_operation(s, Operation.Print); }   // p
-        else if (c == 99u8)  { s.opts.quiet = true; }                      // c
-        else { drop say(s, CLI_UNKNOWN, NO_NAME, string_concat(raw text_part(word, i, 1i64), ", which npkar doesn't have yet")); }
+func:set_kind = NIL(Session->:s, string:kind) never fails {
+    s.opts.kind_given = !(raw same_text(kind, "default"));
+    if (raw same_text(kind, "gnu"))         { s.opts.kind = ArchiveKind.Gnu; }
+    else if (raw same_text(kind, "bsd"))    { s.opts.kind = ArchiveKind.Bsd; }
+    else if (raw same_text(kind, "darwin")) { s.opts.kind = ArchiveKind.Darwin; }
+    else if (raw same_text(kind, "coff"))   { s.opts.kind = ArchiveKind.Coff; }
+    else if (s.opts.kind_given) { drop wrong(s, CLI_KIND, kind); }
+    pass NIL;
+};
+
+func:do_option = NIL(Session->:s, Parser->:p, Does:does, NameId:value) never fails {
+    pick (does) {
+        (Does.OpReplace) { drop operation(s, p, Operation.Replace); },
+        (Does.OpAppend)  { drop operation(s, p, Operation.Append); },
+        (Does.OpDelete)  { drop operation(s, p, Operation.Delete); },
+        (Does.OpMove)    { drop operation(s, p, Operation.Move); },
+        (Does.OpList)    { drop operation(s, p, Operation.List); },
+        (Does.OpPrint)   { drop operation(s, p, Operation.Print); },
+        (Does.OpExtract) { drop operation(s, p, Operation.Extract); },
+        (Does.OpScript)  { drop operation(s, p, Operation.Script); },
+        (Does.OpCheck)   { drop operation(s, p, Operation.Check); },
+        (Does.OpIndex, Does.MakeIndex) { p.index_too = true; p.has_letters = true; s.opts.make_index = true; s.opts.no_index = false; },
+        (Does.NoIndex)     { s.opts.no_index = true; s.opts.make_index = false; },
+        (Does.PlaceBehind) { s.opts.position = Where.Behind; },
+        (Does.PlaceBefore) { s.opts.position = Where.Before; },
+        (Does.Quiet)       { s.opts.quiet = true; },
+        (Does.NoData)      { s.opts.real_data = false; },
+        (Does.RealData)    { s.opts.real_data = true; },
+        (Does.CutNames)    { s.opts.cut_names = true; },
+        (Does.LibDeps)     { s.opts.has_libdeps = true; s.opts.libdeps = value; },
+        (Does.OpenArchives) { s.opts.open_archives = true; },
+        (Does.ByNumber)    { p.by_number = true; },
+        (Does.KeepDates)   { s.opts.keep_dates = true; },
+        (Does.ShowPlaces)  { s.opts.show_places = true; },
+        (Does.WholePaths)  { s.opts.whole_paths = true; },
+        (Does.Thin)        { s.opts.thin = true; },
+        (Does.OnlyNewer)   { s.opts.only_newer = true; },
+        (Does.Verbose)     { s.opts.verbose = true; },
+        (Does.Version)     { if (p.asked == Asked.Work) { p.asked = Asked.ShowVersion; } },
+        (Does.Help)        { if (p.asked == Asked.Work) { p.asked = Asked.ShowHelp; } },
+        (Does.OutDir)      { s.opts.out_dir = value; },
+        (Does.Kind)        { drop set_kind(s, raw name_text(s, value)); },
+        (Does.JsonList)    { s.opts.json_list = true; },
+        (Does.JsonMessages) { s.opts.json_messages = true; s.opts.json_file = value; },
+        (Does.Ignored)     { }
     }
     pass NIL;
 };
 
-// Fills s.opts. If there's something wrong with the command line, s.exit_code says so.
-pub func:read_command = NIL(Session->:s, cstring[]:argv) never fails {
-    if (argv.len < 2i64) { pass raw say(s, CLI_NO_OPERATION, NO_NAME, ""); }
-    drop read_letters(s, string_from_bytes(argv[1i64].ptr, argv[1i64].len));
-    if (s.exit_code != EXIT_OK) { pass NIL; }
-    if (s.opts.operation == Operation.Nothing) { pass raw say(s, CLI_NO_OPERATION, NO_NAME, ""); }
-    for (int64:i in 2i64...argv.len) {
-        string:word = string_from_bytes(argv[i].ptr, argv[i].len);
-        if (word.len > 1i64 && word.ptr[0i64] == 45u8) {
-            drop say(s, CLI_UNKNOWN, NO_NAME, string_concat(word, ", which npkar doesn't have yet"));
-            continue;
-        }
-        NameId:id = raw name_add(s, word);
-        if (s.opts.archive.i == 0i64) { s.opts.archive = id; } else { drop list_push(@s.opts.words, id); }
+// The value of an option: the next word, whatever it is.
+func:next_word = NameId(Session->:s, Parser->:p, string:option) never fails {
+    if (p.at >= p.words.count) { drop wrong(s, CLI_WORD_MISSING, string_concat(option, " wants a value")); pass NO_NAME; }
+    p.at = p.at + 1i64;
+    pass p.words[p.at - 1i64];
+};
+
+// The operation and modifiers in a word, from its letter `from` on.
+func:read_letters = NIL(Session->:s, Parser->:p, NameId:word, int64:from) never fails {
+    string:w = raw name_text(s, word);
+    if (raw same_text(w, "-X32_64")) { pass NIL; } // AIX's, for all kinds of objects
+    for (int64:i in from...w.len) {
+        int64:row = 0i64;
+        while (row < p.table.count && p.table[row].letter != w.ptr[i]) decreases p.table.count - row { row = row + 1i64; }
+        if (row == p.table.count) { drop wrong(s, CLI_UNKNOWN, raw text_part(w, i, 1i64)); continue; }
+        NameId:value = NO_NAME;
+        if (p.table[row].takes == Takes.Value) { value = raw next_word(s, p, raw text_part(w, i, 1i64)); }
+        drop do_option(s, p, p.table[row].does, value);
     }
-    if (s.opts.archive.i == 0i64) { pass raw say(s, CLI_NO_ARCHIVE, NO_NAME, ""); }
     pass NIL;
+};
+
+// The row of a long option: the one with this name, or the only one that begins so. -1 if there's none, and
+// -2 if there are several.
+func:find_long = int64(Parser->:p, string:name) never fails {
+    int64:found = 0i64 - 1i64;
+    for (int64:i in 0i64...p.table.count) {
+        string->:known = @p.table[i].name;
+        if (known.len < name.len || known.len == 0i64 || !(raw same_text(raw text_part(<-known, 0i64, name.len), name))) { continue; }
+        if (known.len == name.len) { pass i; }
+        found = is (found == 0i64 - 1i64) : i : 0i64 - 2i64;
+    }
+    pass found;
+};
+
+func:read_long = NIL(Session->:s, Parser->:p, NameId:word) never fails {
+    string:w = raw name_text(s, word);
+    int64:equals = 2i64;
+    while (equals < w.len && w.ptr[equals] != 61u8) decreases w.len - equals { equals = equals + 1i64; }
+    int64:row = raw find_long(p, raw text_part(w, 2i64, equals - 2i64));
+    if (row < 0i64) { pass raw wrong(s, CLI_UNKNOWN, string_concat(w, is (row == 0i64 - 2i64) : ", which could be several" : "")); }
+    NameId:value = NO_NAME;
+    if (equals < w.len) {
+        if (p.table[row].takes == Takes.NoValue) { pass raw wrong(s, CLI_UNKNOWN, string_concat(w, ", which takes no value")); }
+        value = raw name_part(s, word, equals + 1i64, w.len - (equals + 1i64));
+    } else if (p.table[row].takes == Takes.Value) { value = raw next_word(s, p, w); }
+    pass raw do_option(s, p, p.table[row].does, value);
+};
+
+func:read_words = NIL(Session->:s, Parser->:p) never fails {
+    bool:options = true;
+    while (p.at < p.words.count) decreases p.words.count - p.at {
+        NameId:word = p.words[p.at];
+        p.at = p.at + 1i64;
+        string:w = raw name_text(s, word);
+        if (options && w.len > 1i64 && w.ptr[0i64] == 45u8) {
+            if (w.ptr[1i64] != 45u8) { drop read_letters(s, p, word, 1i64); }
+            else if (w.len == 2i64) { options = false; }
+            else { drop read_long(s, p, word); }
+        } else if (options && !p.has_letters) {
+            if (raw same_text(w, "-")) { drop wrong(s, CLI_NO_OPERATION, "a dash alone"); }
+            drop read_letters(s, p, word, is (raw same_text(w, "-")) : 1i64 : 0i64);
+            p.has_letters = true;
+        } else { drop list_push(@p.rest, word); }
+    }
+    pass NIL;
+};
+
+// A number from 1, or 0.
+func:positive = int64(string:t) never fails {
+    int64:n = 0i64;
+    for (int64:i in 0i64...t.len) {
+        if (t.ptr[i] < 48u8 || t.ptr[i] > 57u8 || n > COUNT_MAX) { pass 0i64; }
+        n = (n * 10i64) + ((t.ptr[i] - 48u8) => int64);
+    }
+    pass n;
+};
+
+// What stands behind the letters: PLACE, NUMBER, the archive and the names.
+func:share_out = NIL(Session->:s, Parser->:p) never fails {
+    int64:i = 0i64;
+    if (s.opts.position != Where.AtEnd) {
+        if (p.rest.count == 0i64) { pass raw wrong(s, CLI_WORD_MISSING, "a, b and i want PLACE, the name of a member"); }
+        s.opts.place = p.rest[0i64];
+        i = 1i64;
+    }
+    if (p.by_number) {
+        if (i >= p.rest.count) { pass raw wrong(s, CLI_WORD_MISSING, "N wants NUMBER"); }
+        s.opts.number = raw positive(raw name_text(s, p.rest[i]));
+        if (s.opts.number == 0i64) { pass raw wrong(s, CLI_BAD_NUMBER, raw name_text(s, p.rest[i])); }
+        i = i + 1i64;
+    }
+    if (i >= p.rest.count) { pass raw wrong(s, CLI_NO_ARCHIVE, ""); }
+    s.opts.archive = p.rest[i];
+    for (int64:k in (i + 1i64)...p.rest.count) { drop list_push(@s.opts.words, p.rest[k]); }
+    pass NIL;
+};
+
+// Modifiers that mean something else than was meant with this operation. Others have no effect.
+func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
+    if (p.by_number && s.opts.operation != Operation.Delete && s.opts.operation != Operation.Extract) {
+        drop wrong(s, CLI_DOESNT_FIT, "N goes with d and x");
+    }
+    if (s.opts.only_newer && s.opts.operation != Operation.Replace) { drop wrong(s, CLI_DOESNT_FIT, "u goes with r"); }
+    pass NIL;
+};
+
+// Fills s.opts, and says what's asked for.
+pub func:read_command = Asked(Session->:s, cstring[]:argv) never fails {
+    Parser:p = Parser{
+        table: raw option_table(), words: raw list_init::<NameId>(16i64), at: 0i64, rest: raw list_init::<NameId>(16i64),
+        has_letters: false, index_too: false, by_number: false, asked: Asked.Work
+    };
+    if (!(raw all_words(s, argv, @p.words))) { pass Asked.Nothing; }
+    drop read_words(s, @p);
+    if (s.exit_code != EXIT_OK) { pass Asked.Nothing; }
+    if (p.asked != Asked.Work) { pass p.asked; }
+    if (s.opts.operation == Operation.Nothing && p.index_too) { s.opts.operation = Operation.Index; }
+    if (s.opts.operation == Operation.Nothing) { drop wrong(s, CLI_NO_OPERATION, "--help shows what there is"); pass Asked.Nothing; }
+    drop check_modifiers(s, @p);
+    if (s.exit_code == EXIT_OK && s.opts.operation != Operation.Script) { drop share_out(s, @p); }
+    pass is (s.exit_code == EXIT_OK) : Asked.Work : Asked.Nothing;
 };

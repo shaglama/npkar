@@ -16,6 +16,9 @@ func:new_row = NameId(Session->:s, int64:at, int64:len) never fails {
     pass NameId{ i: s.names.count };
 };
 
+// A name whose bytes somebody has put at the end of Session.name_bytes.
+pub func:name_at = NameId(Session->:s, int64:at, int64:len) never fails { pass raw new_row(s, at, len); };
+
 pub func:name_add = NameId(Session->:s, string:text) never fails {
     int64:at = raw region_room(@s.name_bytes, text.len);
     drop bytes_put(raw region_view(s.name_bytes), at, text);

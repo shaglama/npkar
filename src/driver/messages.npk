@@ -1,13 +1,15 @@
-// What npkar says about a run beside its output (plan doc 02 §10; first version, WP-03).
+// What npkar says about a run beside its output (plan doc 02 §10, WP-05).
 //
 // Messages are kept until the end, so that they stand behind what's on standard output. The exit code
-// is that of the worst one.
+// is that of the worst one. They're written as text, or as one DiagnosticReportV1.
 
 mod:messages;
 
 use "../contracts/handles.npk".*;
 use "../contracts/diag_catalog.npk".*;
 use "../contracts/session.npk".*;
+use "../io/calls.npk".*;
+use "../io/json.npk".*;
 use "../io/names.npk".*;
 use "../io/text.npk".*;
 
@@ -17,18 +19,33 @@ func:record = NIL(Session->:s, Diag:d) never fails {
     pass NIL;
 };
 
+func:detail_of = NameId(Session->:s, string:detail) never fails {
+    pass is (detail.len == 0i64) : NO_NAME : raw name_add(s, detail);
+};
+
 // A message about a file, or about nothing in particular (NO_NAME). `detail` may be empty.
 pub func:say = NIL(Session->:s, int64:code, NameId:file, string:detail) never fails {
-    NameId:more = is (detail.len == 0i64) : NO_NAME : raw name_add(s, detail);
-    pass raw record(s, Diag{ code: code, file: file, member: NO_NAME, offset: 0i64 - 1i64, line: 0i64, detail: more });
+    pass raw record(s, Diag{ code: code, file: file, member: NO_NAME, offset: 0i64 - 1i64, line: 0i64, detail: raw detail_of(s, detail) });
 };
 
 // The same about a place in a file.
 pub func:say_at = NIL(Session->:s, int64:code, NameId:file, int64:offset, string:detail) never fails {
-    NameId:more = is (detail.len == 0i64) : NO_NAME : raw name_add(s, detail);
-    pass raw record(s, Diag{ code: code, file: file, member: NO_NAME, offset: offset, line: 0i64, detail: more });
+    pass raw record(s, Diag{ code: code, file: file, member: NO_NAME, offset: offset, line: 0i64, detail: raw detail_of(s, detail) });
 };
 
+// The same about a member of an archive.
+pub func:say_member = NIL(Session->:s, int64:code, NameId:file, NameId:member, string:detail) never fails {
+    pass raw record(s, Diag{ code: code, file: file, member: member, offset: 0i64 - 1i64, line: 0i64, detail: raw detail_of(s, detail) });
+};
+
+// The same about a line of a script.
+pub func:say_line = NIL(Session->:s, int64:code, int64:line, string:detail) never fails {
+    pass raw record(s, Diag{ code: code, file: NO_NAME, member: NO_NAME, offset: 0i64 - 1i64, line: line, detail: raw detail_of(s, detail) });
+};
+
+// --- as text -------------------------------------------------------------------------------------
+
+// `libx.a: member at 1234: damaged header: its size isn't a number`, without what's not there.
 func:put_message = NIL(Session->:s, Out->:o, Diag:d) never fails {
     drop put(o, "npkar: ");
     drop put(o, raw diag_code_text(d.code));
@@ -37,6 +54,8 @@ func:put_message = NIL(Session->:s, Out->:o, Diag:d) never fails {
     drop put(o, "] ");
     bool:behind = d.code == FILE_CREATING; // "creating libx.a", where the others say "libx.a: ..."
     if (!behind && d.file.i != 0i64) { drop put(o, raw name_text(s, d.file)); drop put(o, ": "); }
+    if (d.line > 0i64) { drop put(o, "line "); drop put_number(o, d.line, 0i64); drop put(o, ": "); }
+    if (d.member.i != 0i64) { drop put(o, raw name_text(s, d.member)); drop put(o, ": "); }
     if (d.offset >= 0i64) { drop put(o, "member at "); drop put_number(o, d.offset, 0i64); drop put(o, ": "); }
     drop put(o, raw diag_text(d.code));
     if (behind) { drop put(o, " "); drop put(o, raw name_text(s, d.file)); }
@@ -45,8 +64,77 @@ func:put_message = NIL(Session->:s, Out->:o, Diag:d) never fails {
     pass NIL;
 };
 
-pub func:print_messages = NIL(Session->:s, Out->:o) never fails {
-    for (int64:i in 0i64...s.diags.count) { drop put_message(s, o, s.diags[i]); }
+// --- as JSON ---------------------------------------------------------------------------------------
+
+func:operation_name = string(Operation:op) pure never fails {
+    pick (op) {
+        (Operation.Nothing) { pass ""; },
+        (Operation.Replace) { pass "Replace"; },
+        (Operation.Append)  { pass "Append"; },
+        (Operation.Delete)  { pass "Delete"; },
+        (Operation.Move)    { pass "Move"; },
+        (Operation.List)    { pass "List"; },
+        (Operation.Print)   { pass "Print"; },
+        (Operation.Extract) { pass "Extract"; },
+        (Operation.Index)   { pass "Index"; },
+        (Operation.Script)  { pass "Script"; },
+        (Operation.Check)   { pass "Check"; }
+    }
+};
+
+func:put_diag = NIL(Session->:s, Out->:o, Diag:d) never fails {
+    drop put(o, "{");
+    drop put_key(o, "code", true);
+    drop put_json(o, raw diag_code_text(d.code));
+    drop put_key(o, "severity", false);
+    drop put_json(o, raw severity_name(raw diag_severity(d.code)));
+    drop put_key(o, "message", false);
+    string:text = raw diag_text(d.code);
+    drop put_json(o, is (d.detail.i == 0i64) : string_concat(text, "") : string_concat(text, string_concat(": ", raw name_text(s, d.detail))));
+    if ((raw name_len(s, d.file)) > 0i64) { drop put_key(o, "file", false); drop put_json(o, raw name_text(s, d.file)); }
+    if (d.member.i != 0i64) { drop put_key(o, "member", false); drop put_json(o, raw name_text(s, d.member)); }
+    if (d.offset >= 0i64) { drop put_key(o, "offset", false); drop put_number(o, d.offset, 0i64); }
+    if (d.line > 0i64) { drop put_key(o, "line", false); drop put_number(o, d.line, 0i64); }
+    drop put(o, "}");
+    pass NIL;
+};
+
+func:put_report = NIL(Session->:s, Out->:o, string:version) never fails {
+    drop put(o, "{");
+    drop put_key(o, "archiverVersion", true);
+    drop put_json(o, version);
+    if ((raw name_len(s, s.opts.archive)) > 0i64) { drop put_key(o, "archive", false); drop put_json(o, raw name_text(s, s.opts.archive)); }
+    if (s.opts.operation != Operation.Nothing) { drop put_key(o, "operation", false); drop put_json(o, raw operation_name(s.opts.operation)); }
+    drop put_key(o, "exitCode", false);
+    drop put_number(o, s.exit_code => int64, 0i64);
+    drop put_key(o, "diagnostics", false);
+    drop put(o, "[");
+    for (int64:i in 0i64...s.diags.count) {
+        if (i > 0i64) { drop put(o, ", "); }
+        drop put_diag(s, o, s.diags[i]);
+    }
+    drop put(o, "]}\n");
+    pass NIL;
+};
+
+// Writes the report to the file that --json-diag names.
+func:report_to_file = NIL(Session->:s, string:version) never fails {
+    Answer:a = raw open_to_fill(raw name_text(s, s.opts.json_file), 438i64); // 666, less the umask
+    if (a.fault == 0i64) {
+        Out:o = raw out_new(a.value);
+        drop put_report(s, @o, version);
+        drop out_flush(@o);
+        Answer:closed = raw close_file(a.value);
+        a.fault = is (o.fault != 0i64) : o.fault : closed.fault;
+    }
+    if (a.fault != 0i64) { drop say(s, FILE_WRITE, s.opts.json_file, raw error_words(a.fault)); }
+    pass NIL;
+};
+
+pub func:print_messages = NIL(Session->:s, Out->:o, string:version) never fails {
+    if (s.opts.json_messages && s.opts.json_file.i != 0i64) { drop report_to_file(s, version); }
+    if (s.opts.json_messages && s.opts.json_file.i == 0i64) { drop put_report(s, o, version); }
+    else { for (int64:i in 0i64...s.diags.count) { drop put_message(s, o, s.diags[i]); } }
     drop out_flush(o);
     pass NIL;
 };

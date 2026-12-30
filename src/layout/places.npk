@@ -21,6 +21,7 @@ pub struct:Layout = {
 };
 
 func:count_symbols = NIL(Session->:s, Layout->:y) never fails {
+    if (s.opts.no_index) { pass NIL; }
     int64:names_len = 0i64;
     for (int64:i in 0i64...s.entries.count) {
         Entry:e = s.entries[i];
