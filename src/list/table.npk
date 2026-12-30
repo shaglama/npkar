@@ -1,16 +1,58 @@
-// The table of members: t (plan doc 02 §4.1; first version, WP-03: names).
+// The table of members: t (plan doc 02 §4.1, WP-07).
 
 mod:table;
 
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
 use "../io/names.npk".*;
 use "../io/text.npk".*;
+use "../driver/messages.npk".*;
+use "../edit/select.npk".*;
 use "../read/found.npk".*;
+use "./clock.npk".*;
+
+fixed int64:SPECIAL = 512i64; // the lowest of the three bits beyond the nine: sticky, setgid, setuid
+
+// `rwsr-xr-t`: what everybody may do, three letters each, and in the third the special bit too.
+func:put_mode = NIL(Out->:o, int64:mode) never fails {
+    for (int64:who in 0i64...3i64) {
+        int64:bits = mode >> (6i64 - (3i64 * who));
+        drop put(o, is ((bits & 4i64) != 0i64) : "r" : "-");
+        drop put(o, is ((bits & 2i64) != 0i64) : "w" : "-");
+        bool:runs = (bits & 1i64) != 0i64;
+        if ((mode & (SPECIAL << (2i64 - who))) == 0i64) { drop put(o, is (runs) : "x" : "-"); }
+        else if (who == 2i64) { drop put(o, is (runs) : "t" : "T"); }
+        else { drop put(o, is (runs) : "s" : "S"); }
+    }
+    pass NIL;
+};
+
+func:put_row = NIL(Session->:s, Found->:a, Out->:o, int64:i) never fails {
+    Member:m = s.members[i];
+    if (s.opts.verbose) {
+        drop put_mode(o, m.mode);
+        drop put(o, " ");
+        drop put_number(o, m.owner, 0i64);
+        drop put(o, "/");
+        drop put_number(o, m.group, 0i64);
+        drop put(o, " ");
+        drop put_number(o, m.len, 6i64);
+        drop put(o, " ");
+        drop put_date(o, m.date);
+        drop put(o, " ");
+        if (m.odd_fields) { drop say_at(s, ARC_ODD_FIELD, s.opts.archive, m.header, ""); }
+    }
+    drop put(o, raw name_text(s, a.called[i]));
+    if (s.opts.show_places && m.contents >= 0i64) {
+        drop put(o, " 0x");
+        drop put_hex(o, m.contents);
+    }
+    pass raw put_byte(o, 10u8);
+};
 
 pub func:list_members = NIL(Session->:s, Found->:a, Out->:o) never fails {
-    for (int64:i in 0i64...a.called.count) {
-        drop put(o, raw name_text(s, a.called[i]));
-        drop put_byte(o, 10u8);
-    }
+    List<int64>:wanted = raw wanted_members(s, a);
+    for (int64:k in 0i64...wanted.count) { drop put_row(s, a, o, wanted[k]); }
     pass NIL;
 };

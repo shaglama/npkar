@@ -72,6 +72,21 @@ FAULTS = [
     ("cases", "read/thin.npk", "a.device == b.device && a.inode == b.inode", "false"),
     ("cases", "read/archive.npk", "while (at < size && !(raw only_newlines(s, src, at, size)))", "while (at < size)"),
     ("cases", "io/calls.npk", "pass raw open_at(path, raw closing(O_RDONLY | O_NONBLOCK), 0i64);", "pass raw open_at(path, raw closing(O_RDONLY), 0i64);"),
+    # WP-07
+    ("cases", "edit/by_name.npk", "else { t.behind[t.groups[g].last] = thing; }", "else { }"),
+    ("cases", "edit/select.npk", "if (i >= 0i64) { p.taken[i] = true; }", ""),
+    ("cases", "edit/select.npk", "pass s.kind == ArchiveKind.GnuThin && !s.opts.whole_paths &&", "pass !s.opts.whole_paths &&"),
+    ("cases", "edit/select.npk", "is (last) : (raw short_form(s, a.called[i])) : a.called[i]", "is (last) : (raw last_part(s, a.called[i])) : a.called[i]"),
+    ("cases", "edit/select.npk", "is (s.opts.whole_paths) : word : raw short_form(s, word)", "raw short_form(s, word)"),
+    ("cases", "edit/select.npk", "else { drop say_member(s, ARC_NO_MEMBER, s.opts.archive, s.opts.words[k], \"\"); }", ""),
+    ("cases", "list/table.npk", "(SPECIAL << (2i64 - who))", "(SPECIAL << who)"),
+    ("cases", "list/table.npk", "drop put_number(o, m.len, 6i64);", "drop put_number(o, m.len, 7i64);"),
+    ("cases", "list/table.npk", "if (m.odd_fields) {", "if (false) {"),
+    ("cases", "list/table.npk", "if (s.opts.show_places && m.contents >= 0i64)", "if (s.opts.show_places)"),
+    ("cases", "list/contents.npk", "if (a.fault == EINVAL || a.fault == ENOSYS) { pass raw put_contents(s, o, c.source, c.at + done, c.len - done); }", ""),
+    ("cases", "read/thin.npk", "pass Span{ source: m.source, at: 0i64, len: src.size };", "pass Span{ source: m.source, at: 0i64, len: m.len };"),
+    ("cases", "list/clock.npk", "is ((a % b) < 0i64) : (a / b) - 1i64 : a / b", "a / b"),
+    ("cases", "list/clock.npk", "- (of_era / 1460i64)", ""),
 ]
 
 

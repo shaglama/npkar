@@ -154,6 +154,16 @@ def thin_member_whose_file_is_gone(t):
     t.names("x.a", "b")
 
 
+@case(differs={"gnu": "prints as much as the file had, or refuses it when that's more than it has now"})
+def thin_member_is_printed_as_it_is_now(t):
+    """p prints the whole file, whether it has grown or shrunk since it was added."""
+    t.file("x.a", model.gnu([Member("a", b"123456\n")], thin=True))
+    for now in ("123456 and more\n", "12\n", ""):
+        t.file("a", now)
+        t.says("p", "x.a", out=now)
+        t.says("tv", "x.a", out="rw-r--r-- 0/0      7 Jan  1 00:00 1970 a\n")
+
+
 @case(differs={"gnu": "can't even list the archive", "llvm": "doesn't know such members"})
 def thin_member_in_an_archive_that_has_changed(t):
     """If another archive that a member is in is gone, or has something else at that place, the rest can still be listed."""

@@ -48,6 +48,15 @@ def table_with_places(t):
     t.says("tOv", "x.a", "b", out="rw-r--r-- 0/0      1 Jan  1 00:00 1970 b 0x82\n")
 
 
+@case(differs={"llvm": "doesn't know members of other archives"})
+def table_with_places_of_a_thin_archive(t):
+    """A file has no place in a thin archive, and a member of another archive has the one that it has there."""
+    t.files("a")
+    t.file("in.a", model.gnu([Member("b", b"2")]))
+    t.file("x.a", model.gnu([Member("a", b"a\n"), Member("in.a", b"2", inside=8)], thin=True))
+    t.says("tO", "x.a", out="a\nb 0x44\n")
+
+
 @case(differs={"llvm": "keeps the order of the archive"})
 def table_of_some_members(t):
     """With names, only these are listed, in the order of the command, and of equal ones the first."""
@@ -55,6 +64,27 @@ def table_of_some_members(t):
     t.says("t", "x.a", "a", out="a\n")
     t.says("t", "x.a", "c", "b", out="c\nb\n")
     t.says("p", "x.a", "c", "b", out="42")
+
+
+@case(differs={"llvm": "takes the first for each"})
+def each_name_is_another_member(t):
+    """A name that's given twice is two members, as long as there are any."""
+    t.file("x.a", model.gnu([Member("a", b"1"), Member("b", b"2"), Member("a", b"3")]))
+    t.says("p", "x.a", "a", "b", "a", out="123")
+    ran = t.ar("p", "x.a", "a", "a", "a")
+    same((ran.code, ran.out, ran.err.count(b"\n")), (0, b"13", 1), "how it ends")
+
+
+@case(differs={"llvm": "has no f"})
+def names_are_cut_with_f(t):
+    """With f, the first 15 bytes of a name on the command line count, and in a thin archive those of the member too."""
+    long, short = "a_very_long_name.o", "a_very_long_nam"
+    t.file("x.a", model.gnu([Member(long, b"1"), Member(short, b"2")]))
+    t.says("pf", "x.a", long, out="2")
+    t.says("pfP", "x.a", long, out="1")
+    t.file(long, b"1")
+    t.file("y.a", model.gnu([Member(long, b"1")], thin=True))
+    t.says("pf", "y.a", "a_very_long_nam_and_others", out="1")
 
 
 @case(differs={"llvm": "calls it an error"})
@@ -86,6 +116,15 @@ def printing_with_v(t):
     """v puts the name in angle brackets in front."""
     t.file("x.a", model.gnu([Member("a", b"1\n"), Member("b", b"2\n")]))
     t.says("pv", "x.a", out="\n<a>\n\n1\n\n<b>\n\n2\n")
+
+
+@case()
+def printing_to_all_kinds_of_files(t):
+    """What p writes is the same in a new file, behind something in an old one, and in a pipe."""
+    t.file("x.a", model.gnu([Member("a", b"1" * 100_000), Member("b", b"2")]))
+    for to in ("> out", ">> out", "| cat >> out"):
+        t.command(["sh", "-c", f'"$@" {to}', "sh", *t.archiver, "p", "x.a"])
+    same(t.bytes("out"), (b"1" * 100_000 + b"2") * 3, "the file")
 
 
 @case()

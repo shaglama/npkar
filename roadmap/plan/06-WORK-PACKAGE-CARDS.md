@@ -17,7 +17,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** all gates of Stage 0 are green on GitHub, and each was red for a planted fault.
 
-**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 221 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
+**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 226 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
 
 ---
 
@@ -71,7 +71,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** `ld.lld` links a C program from the archive, and `npkar rc` for the two example archives gives GNU `ar`'s bytes.
 
-**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 221 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
+**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 226 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
 
 ### WP-04 — Proofs and planted faults
 
@@ -133,6 +133,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 3. `contents.npk`: `p` and `pv`, copied by the kernel where it can (a pipe takes `sendfile` or `splice`, a terminal `write`).
 
 **Done when** `cases_list.py` and what only reads in `cases_read.py` pass, but for `table_in_local_time` and what needs `x` or `r`, and `npkar p` of 2 GB takes less than 16 MiB.
+
+**As built.** `by_name.npk` is a table of its own, since `plan.npk` (`WP-19`) wants one too. 10,000 names among 10,000 members take 0.04 s, where GNU `ar` takes 7 s, and `p` of 2 GB has 0.4 MiB in memory. `sendfile` does all kinds of output but files that are appended to; those get reads and writes. 500 random archives and 4,000 commands gave the same as GNU `ar`. That found one rule nobody had written down: with `f`, a thin archive's names are cut as well as the words. `N` counts only members that no word has had yet.
 
 ### WP-08 — Local time
 

@@ -73,9 +73,9 @@ A member's name is always taken as it's stored. What's compared with it depends 
 | `d`, `m` in a thin archive | the last part of the word with the whole name, so a path is never found | the word with the path that `t` shows (`case:thin_members_have_their_whole_path_with_P`) |
 | PLACE | whole with whole (`case:place_is_compared_whole`) | the same |
 
-With `f`, the first 15 bytes count.
+With `f`, the first 15 bytes of a last part count, but not of a whole name (`case:names_are_cut_with_f`).
 
-**Each word takes the first member of that name that this command hasn't dealt with yet** (`case:each_name_takes_the_next_member`): `r 1/a 2/a` replaces the first `a` and then the second, and adds when there's none left. With `N` it takes the NUMBERth. The members are dealt with **in the order of the command** (`case:table_of_some_members`), and without names in the order of the archive.
+**Each word takes the first member of that name that this command hasn't dealt with yet** (`case:each_name_takes_the_next_member`, `case:each_name_is_another_member`): `r 1/a 2/a` replaces the first `a` and then the second, and adds when there's none left. With `N` it takes the NUMBERth of these. The members are dealt with **in the order of the command** (`case:table_of_some_members`), and without names in the order of the archive.
 
 If a word finds nothing, `t`, `p` and `x` say so with the warning `NPKAR-ARC-005`, and the exit code stays 0 (`case:table_of_what_isnt_there`, `case:extracting_what_isnt_there`). `d` says it with `v` only, on standard output (§3.3). For `m` it's an error (`case:moving_what_isnt_there`).
 
@@ -119,13 +119,13 @@ One name a line. With `v`:
 rwxr-xr-x 1000/100      2 Sep  9 01:46 2001 a
 ```
 
-mode without the type, a space, owner `/` group, a space, the size in at least 6 places (`case:table_with_large_sizes`), a space, month, day in 2 places, hours and minutes, year, the name (`case:table_with_v`). Setuid, setgid and sticky show as `s`, `S`, `t` and `T` (`case:table_shows_special_modes`). With `O`, a space, `0x` and the place of the contents follow, in small hexadecimal digits (`case:table_with_places`). In a thin archive there's no such place, and `O` shows nothing.
+mode without the type, a space, owner `/` group, a space, the size in at least 6 places (`case:table_with_large_sizes`), a space, month, day in 2 places, hours and minutes, year, the name (`case:table_with_v`). Setuid, setgid and sticky show as `s`, `S`, `t` and `T` (`case:table_shows_special_modes`). With `O`, a space, `0x` and the place of the contents follow, in small hexadecimal digits (`case:table_with_places`). A file that a thin archive names has no such place, and `O` shows nothing; a member of another archive has the one in that (`case:table_with_places_of_a_thin_archive`). A field that's no number stands as 0, with a warning (`case:fields_with_other_characters`).
 
 **Dates are local.** `TZ` counts: a rule such as `EST5EDT,M3.2.0,M11.1.0`, or the name of a file below `/usr/share/zoneinfo`; without it, `/etc/localtime`; if all of that says nothing, UTC (`case:table_in_local_time`). `../npkcee/src/source/clock.npk` has all of this. Months are English whatever the language.
 
 ### 4.2 `p`
 
-The contents, one behind the other. `v` puts an empty line, `<NAME>` and an empty line in front of each (`case:printing_with_v`). If standard output can't take it all, that's an error (`case:standard_output_that_is_full`), for `t` as well (`case:table_that_cant_be_written`). If nobody reads it any more, the program ends without a word (`case:reader_that_goes_away`).
+The contents, one behind the other. `v` puts an empty line, `<NAME>` and an empty line in front of each (`case:printing_with_v`). A file that a thin archive names is printed as it is now (`case:thin_member_is_printed_as_it_is_now`). If standard output can't take it all, that's an error (`case:standard_output_that_is_full`), for `t` as well (`case:table_that_cant_be_written`). If nobody reads it any more, the program ends without a word (`case:reader_that_goes_away`).
 
 ### 4.3 `t --json`
 
@@ -233,6 +233,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:empty_fields` | C | takes digits of the next field | 0 |
 | `case:damaged_index_leaves_the_members_readable` | C | refuses the archive | reads the members |
 | `case:thin_member_whose_file_is_gone` | C | can't even list the archive | lists it, and can delete the member |
+| `case:thin_member_is_printed_as_it_is_now` | C | prints as many bytes as it had when it was added, and refuses a file that has fewer now | prints the file |
 | `case:thin_member_in_an_archive_that_has_changed` | C | the same | lists it, and calls the member `ARCHIVE:PLACE` |
 | `case:index_of_an_import_library` | C | has names of sections in the index | has the names that a program can use |
 | `case:text_that_a_loader_reads_is_a_file` | C | makes an index for S-records and Intel hex, which no linker asks | takes them for files |

@@ -1,0 +1,81 @@
+// A table that finds things by their names: members of an archive, or entries of a new one (plan doc 02
+// §2, WP-07). 10,000 names among 10,000 members take milliseconds.
+//
+// Things of one name make a group, in the order in which they came.
+
+mod:by_name;
+
+use "../contracts/handles.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+
+#[derive(Copy)]
+pub struct:Group = {
+    NameId:name;
+    int64:first;         // the first thing, or -1 if there's none any more
+    int64:last;
+};
+
+pub struct:ByName = {
+    List<int64>:slots;   // the number of a group, from 1; 0 is free. Their count is a power of 2
+    List<Group>:groups;
+    List<int64>:behind;  // for each thing the next one of its name, or -1
+};
+
+func:free_slots = List<int64>(int64:count) never fails {
+    List<int64>:slots = raw list_init::<int64>(count);
+    for (int64:i in 0i64...count) { drop list_push(@slots, 0i64); }
+    pass slots;
+};
+
+pub func:by_name_new = ByName() never fails {
+    pass ByName{ slots: raw free_slots(64i64), groups: raw list_init::<Group>(32i64), behind: raw list_init::<int64>(32i64) };
+};
+
+// FNV-1a, but for the highest bit of where it begins, which no literal can have.
+func:hash_of = uint64(string:t) never fails {
+    uint64:h = 04BF29CE484222325hexu64;
+    for (int64:i in 0i64...t.len) { h = (h ^ (t.ptr[i] => uint64)) *% 0100000001B3hexu64; }
+    pass h ^ (h >> 32u64);
+};
+
+// The slot of a name, or the free one where it belongs.
+func:slot_of = int64(Session->:s, ByName->:t, string:name) never fails {
+    uint64:mask = (t.slots.count - 1i64) =>! uint64;
+    uint64:slot = (raw hash_of(name)) & mask;
+    while (true) unbounded { // at most half of the slots are taken
+        int64:g = t.slots[slot =>! int64];
+        if (g == 0i64 || raw same_text(raw name_text(s, t.groups[g - 1i64].name), name)) { pass slot =>! int64; }
+        slot = (slot + 1u64) & mask;
+    }
+    pass 0i64;
+};
+
+// The group of a name, or -1.
+pub func:group_of = int64(Session->:s, ByName->:t, string:name) never fails {
+    pass t.slots[raw slot_of(s, t, name)] - 1i64;
+};
+
+func:grow = NIL(Session->:s, ByName->:t) never fails {
+    t.slots = raw free_slots(t.slots.count * 4i64);
+    for (int64:g in 0i64...t.groups.count) { t.slots[raw slot_of(s, t, raw name_text(s, t.groups[g].name))] = g + 1i64; }
+    pass NIL;
+};
+
+// Adds the next thing. The first one is 0.
+pub func:by_name_add = NIL(Session->:s, ByName->:t, NameId:name) never fails {
+    int64:thing = t.behind.count;
+    drop list_push(@t.behind, 0i64 - 1i64);
+    int64:slot = raw slot_of(s, t, raw name_text(s, name));
+    int64:g = t.slots[slot] - 1i64;
+    if (g < 0i64) {
+        drop list_push(@t.groups, Group{ name: name, first: thing, last: thing });
+        t.slots[slot] = t.groups.count;
+        if (t.groups.count * 2i64 >= t.slots.count) { drop grow(s, t); }
+        pass NIL;
+    }
+    if (t.groups[g].first < 0i64) { t.groups[g].first = thing; } else { t.behind[t.groups[g].last] = thing; }
+    t.groups[g].last = thing;
+    pass NIL;
+};

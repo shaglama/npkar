@@ -1,0 +1,45 @@
+// Dates of members as `tv` shows them (plan doc 02 §4.1, WP-07: in UTC). date_of is npkcee's
+// (src/source/clock.npk, commit df6d073).
+
+mod:clock;
+
+use "../io/text.npk".*;
+
+fixed int64:DAY = 86400i64;
+
+fixed string[12]:MONTHS = [ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" ];
+
+// `a / b`, and down where it doesn't come out: there's a time before 1970 too.
+func:times_in = int64(int64:a, int64:b) never fails { pass is ((a % b) < 0i64) : (a / b) - 1i64 : a / b; };
+
+#[derive(Copy)]
+struct:Date = { int64:year; int64:month; int64:day; };   // both from 1
+
+// Years that begin in March, so that the odd day is the last. 400 of them have 146097 days.
+func:date_of = Date(int64:days) never fails {
+    int64:from = days + 719468i64;
+    int64:era = raw times_in(from, 146097i64);
+    int64:of_era = from - (era * 146097i64);
+    int64:year = (((of_era - (of_era / 1460i64)) + (of_era / 36524i64)) - (of_era / 146096i64)) / 365i64;
+    int64:of_year = of_era - (((365i64 * year) + (year / 4i64)) - (year / 100i64));
+    int64:month = ((5i64 * of_year) + 2i64) / 153i64;
+    int64:day = (of_year - (((153i64 * month) + 2i64) / 5i64)) + 1i64;
+    bool:next = month >= 10i64;                          // January and February are the next year's
+    pass Date{ year: (era * 400i64) + year + (is (next) : 1i64 : 0i64), month: is (next) : month - 9i64 : month + 3i64, day: day };
+};
+
+// `Sep  9 01:46 2001`
+pub func:put_date = NIL(Out->:o, int64:t) never fails {
+    int64:days = raw times_in(t, DAY);
+    int64:second = t - (days * DAY);
+    Date:d = raw date_of(days);
+    drop put(o, MONTHS[d.month - 1i64]);
+    drop put(o, " ");
+    drop put_number(o, d.day, 2i64);
+    drop put(o, " ");
+    drop put_two(o, second / 3600i64);
+    drop put(o, ":");
+    drop put_two(o, (second / 60i64) % 60i64);
+    drop put(o, " ");
+    pass raw put_number(o, d.year, 0i64);
+};

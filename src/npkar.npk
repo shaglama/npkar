@@ -56,12 +56,10 @@ func:missing_yet = string(Session->:s) never fails {
     }
     if (p.kind_given)  { pass "--format"; }
     if (p.has_libdeps) { pass "l"; }
-    if (p.cut_names)   { pass "f"; }
+    if (p.cut_names && p.operation == Operation.Replace) { pass "f"; }
     if (p.thin && p.operation == Operation.Replace) { pass "T"; }
     if (p.json_list)   { pass "--json"; }
-    if ((p.real_data || p.only_newer || p.whole_paths) && p.operation == Operation.Replace) { pass "U, u and P with r"; }
-    if ((p.verbose || p.show_places) && p.operation != Operation.Replace) { pass "v and O"; }
-    if (p.words.count > 0i64 && p.operation != Operation.Replace) { pass "names of members"; }
+    if ((p.real_data || p.only_newer || p.whole_paths || p.verbose) && p.operation == Operation.Replace) { pass "U, u, v and P with r"; }
     pass "";
 };
 
