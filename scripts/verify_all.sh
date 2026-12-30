@@ -23,6 +23,7 @@ LOGS=build/verify
 gates=(
     "proofs|python3 tests/proofs/run.py|AT-08: what the arithmetic promises holds for every number"
     "planted|python3 tests/planted.py --some|AT-09: the gates find mistakes in npkar, some of the list"
+    "diff|python3 tests/diff_ar.py|AT-16: random jobs come out the same as with GNU ar"
     "self-test|python3 tests/cases/self_test.py|AT-03: the cases find a wrong archiver"
     "cases-gnu|python3 tests/cases/run.py --tool gnu|AT-03: what the cases say of GNU ar is so"
     "cases-llvm|python3 tests/cases/run.py --tool llvm|AT-03: what they say of llvm-ar is so"
@@ -35,12 +36,13 @@ gates=(
     "thin|python3 tests/thin/run.py|AT-07: the shortest way through, up to a program that runs"
     "contracts|python3 tests/contracts/check.py --self-test|AT-05: the constants and messages are those of the plan"
     "units|python3 tests/units/run.py --self-test|AT-06: the parts that can be called alone"
+    "repeat|python3 tests/repeat.py|AT-17: the same command makes the same archive, wherever it runs"
     "audit|python3 tests/ar_audit.py --self-test|AT-11: a reader that shares nothing with npkar knows right archives from wrong ones"
     "seed|tests/at01_seed.sh|AT-01: the compiler makes a program that works"
     "nikos|python3 tests/at02_nikos.py --self-test|AT-02: no number stops the arithmetic of the formats"
     "plan|python3 tests/check_plan.py --self-test|AT-04: plan, cases, scripts and documents agree"
 )
-long=(proofs planted self-test malformed)
+long=(proofs planted diff self-test malformed)
 
 list=0 only=() skip=()
 while [ $# -gt 0 ]; do

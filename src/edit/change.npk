@@ -12,6 +12,7 @@ use "../io/names.npk".*;
 use "../io/source.npk".*;
 use "../driver/messages.npk".*;
 use "../emit/commit.npk".*;
+use "../layout/name_places.npk".*;
 use "../layout/places.npk".*;
 use "../objects/symbols_of.npk".*;
 use "../read/found.npk".*;
@@ -44,7 +45,7 @@ func:cut_old_names = NIL(Session->:s) never fails {
     if ((s.opts.whole_paths && !s.opts.cut_names) || s.kind == ArchiveKind.GnuThin) { pass NIL; }
     for (int64:i in 0i64...s.entries.count) {
         Entry:e = s.entries[i];
-        if (e.origin != Origin.Old || raw stands_in_header(raw name_len(s, e.name))) { continue; }
+        if (e.origin != Origin.Old || raw is_short(raw name_text(s, e.name))) { continue; }
         if (!s.opts.whole_paths) { e.name = raw last_part(s, e.name); }
         if (s.opts.cut_names) { e.name = raw cut_name(s, e.name, SHORT_NAME_MAX); }
         s.entries[i] = e;

@@ -85,6 +85,11 @@ def read_bsd_names(entries, say):
             say("Kind", entry.place, f"{zeros} zeros are behind the name {show(entry.name)}, not {right}")
 
 
+def is_taken_for_something(name):
+    """Whether a reader takes this name, with a slash behind it in a header, for something else (doc 01 §2)."""
+    return name.startswith((b"/", b"#1/", b"__.SYMDEF")) or name == b"ARFILENAMES"
+
+
 def read_other_names(archive, say):
     """Names of the usual kind, of thin archives and of Windows: they're in the header or in the table of long names."""
     thin, coff, table = archive.kind == "GnuThin", archive.rules == "Coff", archive.table
@@ -92,7 +97,7 @@ def read_other_names(archive, say):
     for entry in (entry for entry in archive.entries if entry.field not in SPECIAL):
         if not re.match(rb"/\d", entry.field):
             entry.name = entry.field.removesuffix(b"/")
-            if thin or entry.name == entry.field or entry.name in SPECIAL:
+            if thin or entry.name == entry.field or is_taken_for_something(entry.name):
                 say("Names", entry.place, f"{show(entry.field)} is no name that this kind has in a header")
             continue
         reference = re.fullmatch(rb"/(0|[1-9]\d*)(?::([1-9]\d*))?", entry.field)
@@ -106,7 +111,7 @@ def read_other_names(archive, say):
         # neighbours may share a row. In the kind of Windows all members of one name may: that's how llvm-ar writes them.
         if row != next_row and not (thin and row == last_row) and not (coff and row in rows):
             say("Names", entry.place, f"the name is in row {row} of the table, but the next one is {next_row}")
-        if entry.name[:1] != b"/" and os.path.normpath(entry.name) != entry.name if thin else len(entry.name) < 16:
+        if entry.name[:1] != b"/" and os.path.normpath(entry.name) != entry.name if thin else len(entry.name) < 16 and not is_taken_for_something(entry.name):
             say("Names", entry.place, f"{show(entry.name)} " + ("isn't the short way to the file" if thin else "has room in the header"))
         next_row, last_row = max(next_row, end + len(row_end)), row
         rows.add(row)
@@ -158,9 +163,11 @@ def read(path, say, nested=False):
         # What `llvm-ar --format=coff` writes with S or 64 bits is of the usual kind by doc 01 §7. Only the ends of the rows tell.
         archive.rules = "Coff" if archive.kind == "Gnu" and b"\0" in archive.table and b"/\n" not in archive.table else archive.kind
         read_other_names(archive, say)
-    archive.members = [entry for entry in entries if entry.name not in SPECIAL]
+    for entry in entries:  # a name in the table of long names is a member's, whatever it looks like
+        entry.special = (entry.name if archive.kind in ("Bsd", "Darwin") else entry.field) in SPECIAL
+    archive.members = [entry for entry in entries if not entry.special]
     archive.numbers = {member.place: number for number, member in enumerate(archive.members)}
-    archive.index = entries[0] if entries and entries[0].name in INDEXES else None
+    archive.index = entries[0] if entries and entries[0].special and entries[0].name in INDEXES else None
     if archive.kind == "GnuThin" and not nested:
         follow_thin(archive, say)
     return archive
@@ -271,15 +278,15 @@ def check_headers(archive, rules, say):
     slots = PLACES[rules]
     for entry in archive.entries:
         for what, (at, end, form) in FIELDS.items():
-            form = b"" if entry.field == b"//" else b"0" if entry.name in INDEXES and what != "date" else form
+            form = b"" if entry.field == b"//" else b"0" if entry.special and entry.name in INDEXES and what != "date" else form
             if not re.fullmatch(rb"(?:%b) *" % form, entry.raw[at:end]):
                 say("Headers", entry.place + at, f"the {what} of {show(entry.name)} is {show(entry.raw[at:end])}")
         if not entry.name or b"\0" in entry.name:
             say("Names", entry.place, f"the name is {show(entry.name)}")
-        slot = next((slot for slot, names in enumerate(slots) if entry.name in names), len(slots))
-        if entry.name in SPECIAL and slot == len(slots):
+        slot = next((slot for slot, names in enumerate(slots) if entry.special and entry.name in names), len(slots))
+        if entry.special and slot == len(slots):
             say("Names", entry.place, f"a special member {show(entry.name)} doesn't belong here")
-        slots = slots[slot + 1:] if entry.name in SPECIAL else []
+        slots = slots[slot + 1:] if entry.special else []
         if rules == "Darwin" and (entry.start + entry.length) % 8:
             say("Kind", entry.place, f"{show(entry.name)} doesn't end at a multiple of 8")
 

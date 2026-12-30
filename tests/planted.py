@@ -28,6 +28,8 @@ GATES = {
     "symbols": [sys.executable, "tests/symbols.py", "--random", "100"],
     "malformed": [sys.executable, "tests/malformed.py", "2000", "-j", "4"],
     "stopping": [sys.executable, "tests/stopping.py", "-j", "4"],
+    "diff": [sys.executable, "tests/diff_ar.py", "300", "-j", "4"],
+    "repeat": [sys.executable, "tests/repeat.py", "100", "-j", "4"],
 }
 
 # the gate that has to find it, the file below src/, what's there, what's put in its place
@@ -154,7 +156,7 @@ FAULTS = [
     ("cases", "edit/plan.npk", "is (s.opts.position == Where.Before) : p.place : p.items[p.place].next", "p.place"),
     ("cases", "edit/plan.npk", "&& raw same_name(s, called, s.opts.place)) { p.place = i; }", "&& false) { }"),
     ("cases", "edit/plan.npk", "if (i == p.place) { drop find_place(s, p); }\n    pass NIL;\n};\n\n// Puts", "pass NIL;\n};\n\n// Puts"),
-    ("cases", "edit/change.npk", " || raw stands_in_header(raw name_len(s, e.name))", ""),
+    ("cases", "edit/change.npk", " || raw is_short(raw name_text(s, e.name))", ""),
     ("cases", "edit/change.npk", "if (s.opts.cut_names) { e.name", "if (false) { e.name"),
     ("cases", "npkar.npk", "if (good && (p.changed || is_new))", "if (good)"),
     ("cases", "objects/gcc.npk", "if (defined) { g.defined[g.known.groups[group].first] = true; }", ""),
@@ -172,6 +174,14 @@ FAULTS = [
     ("cases", "edit/reindex.npk", "if (is_wrong && counts) { pass NIL; }", ""),
     ("cases", "driver/ranlib.npk", "raw last_part_at(path)", "0i64"),
     ("cases", "npkar.npk", "if (s.opts.make_index) { pass raw index_archive(s); }", ""),
+    # WP-23
+    ("cases", "layout/name_places.npk", "raw same_text(raw text_part(name, 0i64, 9i64), \"__.SYMDEF\")", "false"),
+    ("cases", "layout/name_places.npk", " || raw same_text(raw text_part(name, 0i64, 3i64), \"#1/\")", ""),
+    ("diff", "layout/name_places.npk", "pass raw stands_in_header(name.len) && raw is_plain(name);", "pass name.len < 15i64 && raw is_plain(name);"),
+    ("diff", "edit/add.npk", "pass is (s.opts.cut_names) : raw cut_name(s, name, SHORT_NAME_MAX) : name;", "pass name;"),
+    ("diff", "emit/writer.npk", "if (len > at) { drop put_byte(o, 10u8); }", "if (len > at) { drop put_byte(o, 0u8); }"),
+    ("repeat", "edit/add.npk", "    if (s.opts.real_data) {\n        e.date", "    if (true) {\n        e.date"),
+    ("repeat", "edit/change.npk", "is (s.opts.real_data) : raw seconds_now() : 0i64", "raw seconds_now()"),
     # WP-22
     ("stopping", "emit/commit.npk", "bool:replace = fault == 0i64 && raw can_replace(d, was, s.sources[there.i - 1i64].file);", "bool:replace = false;"),
     ("stopping", "emit/commit.npk", "    if (d.name.len > 0i64) { discard(raw remove_file(d.name)); }\n    pass fault;", "    pass fault;"),

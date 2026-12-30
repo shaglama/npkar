@@ -43,6 +43,11 @@ def names_of(members):
     return [(name, i) for i, m in enumerate(members) for name in m.symbols or []]
 
 
+def in_header(name):
+    """Whether a name stands in the header, and not in the table of long names: it's short, and nobody takes it for something else."""
+    return 0 < len(name) < 16 and not name.startswith((b"/", b"#1/", b"__.SYMDEF")) and name != b"ARFILENAMES"
+
+
 def has_index(members):
     return any(m.symbols is not None for m in members)
 
@@ -52,7 +57,7 @@ def gnu(members, index=True, thin=False, date=0, wide=False):
     table, fields, last = b"", [], None
     for m in members:
         name = m.raw_name()
-        if not thin and len(name) < 16:
+        if not thin and in_header(name):
             fields.append(name + b"/")
             continue
         if not thin or name != last:  # GNU ar lets neighbours share a row in thin archives only
@@ -120,10 +125,10 @@ def coff(members, index=True, date=0, wide=False):
     table, fields, rows = b"", [], {}
     for m in members:
         name = m.raw_name()
-        if len(name) >= 16 and name not in rows:
+        if not in_header(name) and name not in rows:
             rows[name] = len(table)
             table += name + row_end
-        fields.append(name + b"/" if len(name) < 16 else b"/%d" % rows[name])
+        fields.append(name + b"/" if in_header(name) else b"/%d" % rows[name])
     long = header("//", len(padded(table)), None, None, None, None) + padded(table) if table else b""
     first_of = {}
     for name, i in names_of(members):

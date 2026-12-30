@@ -5,9 +5,9 @@
 
 Takes COUNT numbered inputs, 10,000 if it isn't said: good archives of every kind, files of words, and objects of every format,
 damaged by changed, missing, doubled and swapped bytes, by fields at their limits, and by lengths and names that somebody chose with care.
-npkar lists, prints and extracts each archive. It has to end by itself, soon and with little memory; if it fails, it has to say
-why with a code; and nothing outside the directory that it extracts to may change. Objects are put into an archive, eight at
-a time, and tests/ar_audit.py has to find nothing wrong with that.
+npkar lists, prints, extracts and changes each archive. It has to end by itself, soon and with little memory; if it fails, it has to say
+why with a code; and nothing outside the directory that it extracts to may change. What it makes of an archive has to be one in which
+tests/ar_audit.py finds nothing wrong, or stay what it was. Objects are put into an archive, eight at a time, with the same condition.
 
 An input's number makes it the same every time: `malformed.py 1 --from 4711` tries that one again, and says where its
 files are if it goes wrong.
@@ -227,6 +227,27 @@ def objects_of(folder, number, real):
     return [f"input {number}: rc: the new archive isn't right: {faults[:2]}"] if faults else []
 
 
+CHANGES = [["r", "c.a", "one"], ["rb", "a", "c.a", "sub/three"], ["q", "c.a", "one", "two"], ["d", "c.a", "a"], ["dN", "1", "c.a", "b.o"], ["m", "c.a"], ["ma", "a", "c.a", "b.o"],
+           ["s", "c.a"], ["rf", "c.a", "a_name_with_more_than_15_bytes.o"], ["rUP", "c.a", "one", "sub/three"], ["rcS", "c.a", "one"]]
+
+
+def changed(folder, number, data, dice):
+    """What's wrong when it changes the archive."""
+    copy, words = folder / "c.a", dice.choice(CHANGES)
+    copy.write_bytes(data)
+    before = state(folder)
+    said, status = npkar(folder, words)
+    after = state(folder)
+    if not said and status and after != before:
+        said = "it fails, and what's there has changed"
+    if not said and not status and copy.read_bytes() != data:
+        # A name without a letter stays as it is, and with S nobody looks whether a thin archive's member is where it's said to be
+        faults = [f for f in ar_audit.audit(copy, symbols=False) if not (f[0] == "Names" and ("''" in f[2] or "no member of" in f[2] and "S" in words[0]))]
+        said = f"the archive that it makes isn't right: {faults[:2]}" if faults else ""
+    copy.unlink()
+    return [f"input {number}: {' '.join(words)}: {said}"] if said else []
+
+
 def one(folder, number, real):
     """What's wrong with one input: a list of lines."""
     if number % 3 == 2:
@@ -249,6 +270,7 @@ def one(folder, number, real):
     # An archive is refused as a whole or not at all. Only the files of a thin one may be missing.
     if codes["t"] != codes["tvO"] or bool(codes["t"]) > bool(codes["p"]) or (codes["p"] and not codes["t"] and data.startswith(model.MAGIC)):
         wrong.append(f"input {number}: t ends with {codes['t']}, tvO with {codes['tvO']}, p with {codes['p']}")
+    wrong += changed(folder, number, data, dice)
     out = folder / "out"
     for path, folders, _ in os.walk(out):
         for name in folders:
@@ -267,7 +289,7 @@ def some(first, count, real):
     folder = pathlib.Path(tempfile.mkdtemp(prefix="npkar-malformed-"))
     for name in ("sub", "objects"):
         (folder / name).mkdir()
-    for name in ("one", "two", "sub/three"):
+    for name in ("one", "two", "sub/three", "a_name_with_more_than_15_bytes.o"):
         (folder / name).write_text(name)
     (folder / "in.a").write_bytes(model.gnu([Member("m", b"1\n"), Member("a_name_with_more_than_15_bytes", b"2\n")]))
     make_out(folder)

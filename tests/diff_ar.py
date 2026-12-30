@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Gate `diff` (AT-16, plan doc 04 §4): random jobs come out the same as with GNU ar.
+
+    diff_ar.py [COUNT] [--from N] [-j N] [-v]
+
+A job is one to twelve commands on one directory, 3,000 of them if it isn't said. GNU ar does them in one copy of the directory and npkar
+in another. After each command both must have the same archive, byte for byte, the same standard output and the same files, and both
+must have succeeded or both failed.
+
+A job's number makes it the same every time: `diff_ar.py 1 --from 4711 -v` shows its commands. What doc 02 §9 lists as a difference isn't
+generated.
+"""
+import argparse
+import concurrent.futures
+import os
+import pathlib
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "tests/units")]
+import objects  # noqa: E402
+import run as units  # noqa: E402
+
+NPKAR = os.path.abspath(os.environ.get("NPKAR", ROOT / "build/npkar"))
+AT_ONCE = 25  # jobs for one task of a worker
+NAMES = ["a", "b", "c", "d.o", "e.o", "exactly15bytes_", "exactly16bytes__", "a_name_with_more_than_15_bytes.o", "a_name_with_more_than_15_too", "x" * 200, "ü", "-dash"]
+FOLDERS = ["", "", "", "dir/", "other_folder/"]
+DATES = [1_000_000_000, 1_000_000_000, 1_100_000_000, 1, 1_700_000_000]
+
+
+def contents(dice):
+    kind = dice.random()
+    if kind < 0.5:
+        # Two random bytes can be the start of an object of some processor for LLVM's plugin, which GNU ar asks
+        length = dice.choice([0, 1, 2, 3, 59, 60, 61, dice.randrange(300)])
+        return (b"text" + dice.randbytes(length))[:length]
+    if kind < 0.9:
+        return dice.choice([lambda: units.random_elf(dice, 4, types=(0, 1, 2, 5, 6))[0], lambda: objects.elf("foo"), lambda: objects.elf(("only_local", 0)), lambda: units.random_gcc(dice, packed=False)[0]])()
+    return objects.coff("win", ("weak", 105, 0), ("common", 2, 0, 8))
+
+
+class Job:
+    """What's random about a job: files, and commands on x.a."""
+
+    def __init__(self, number):
+        self.dice = random.Random(number)
+        self.names = self.dice.sample(NAMES, 5)
+        self.commands = [self.command() for _ in range(self.dice.randrange(1, 13))]
+
+    def make(self, folder):
+        dice = random.Random(self.dice.random())
+        for name in self.names:
+            for sub in ("", "dir/", "other_folder/"):
+                path = folder / (sub + name)
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(contents(dice))
+                path.chmod(dice.choice([0o644, 0o755, 0o600, 0o4755]))
+                date = dice.choice(DATES)
+                os.utime(path, (date, date))
+        (folder / "out").mkdir()
+
+    def word(self, missing=0.03):
+        dice = self.dice
+        if dice.random() < missing:
+            return dice.choice(["missing", "dir/missing", "dir"])
+        return dice.choice(FOLDERS) + dice.choice(self.names)
+
+    def command(self):
+        """A list of words, and the variables of the environment."""
+        dice = self.dice
+        operation = dice.choice("rrrrrrqqddmmtpxs")
+        letters, before, env = [], [], {}
+        some = lambda text, chance=0.25: letters.extend(c for c in text if dice.random() < chance)
+        if operation in "rq":
+            some("cvfsS")
+            some("DU", 0.2)
+            if operation == "r":
+                some("u", 0.15)
+            if dice.random() < 0.1:
+                env["SOURCE_DATE_EPOCH"] = dice.choice(["1234567890", "0", "", "x"])
+        elif operation in "dmx":
+            some("vfsS" if operation != "x" else "vof", 0.2)
+        elif operation in "tp":
+            some("vOf" if operation == "t" else "vf", 0.3)
+        if operation in "rqm" and dice.random() < 0.3:
+            letters.append(dice.choice("abi"))
+            before.append(self.word(0.1).rsplit("/", 1)[-1])
+        if operation in "dx" and dice.random() < 0.15:
+            letters.append("N")
+            before.append(dice.choice(["1", "2", "3", "0", "x"]))
+        if operation == "s":
+            some("vDU", 0.2)
+        words = [] if operation == "s" else [self.word() for _ in range(dice.choice([0, 1, 1, 2, 3, 5]))]
+        words = [f"./{word}" if word.startswith("-") else word for word in words]
+        # With P a short path is read again as far as its first slash only (doc 02 §9)
+        if dice.random() < 0.15 and all("/" not in word or len(word) > 15 and "f" not in letters for word in words):
+            letters.append("P")
+        dice.shuffle(letters)
+        if operation == "s" and dice.random() < 0.5:
+            return ["ranlib", *(["-D"] if "D" in letters else []), "x.a"], env
+        first = "".join([operation, *letters])
+        return ["ar", *(["-" + first] if dice.random() < 0.2 else [first]), *before, "x.a", *(["--output=out"] if operation == "x" else []), *words], env
+
+
+def seen(folder):
+    """All files, without the date that an index has of now."""
+    found = {}
+    for path in sorted(folder.rglob("*")):
+        if path.is_file():
+            stat = path.stat()
+            path.chmod(0o600)
+            data = path.read_bytes()
+            path.chmod(stat.st_mode)
+            if path.name == "x.a" and data[8:24].rstrip() in (b"/", b"/SYM64/") and data[24:36].strip() != b"0":
+                data = data[:24] + b"(now)       " + data[36:]
+            found[str(path.relative_to(folder))] = (stat.st_mode, int(stat.st_mtime) if path.parent.name != "out" and path.name != "x.a" else None, data)
+    return found
+
+
+def loses_a_file(words, archive):
+    """Whether GNU ar loses the new file, or puts it elsewhere, when it replaces a member (doc 02 §9): if that's PLACE itself, or stands right
+    behind it with a, or if one of the same name has just been replaced by a file without a path."""
+    letters = words[1].lstrip("-")
+    if words[0] != "ar" or "r" not in letters and ("q" not in letters or not set("sS") & set(letters)):
+        return False
+    short = lambda name: name.rsplit("/", 1)[-1][:15]
+    files = [short(word) for word in words[words.index("x.a") + 1:]]
+    if len(set(files)) < len(files):
+        return True
+    if not set("abi") & set(letters):
+        return False
+    place = short(words[2])
+    called = [short(name) for name in members(archive)]
+    return place in files and place in called or any(before == place and name in files for before, name in zip(called, called[1:]))
+
+
+def members(archive):
+    """The names in a GNU archive."""
+    try:
+        data = archive.read_bytes()
+    except FileNotFoundError:
+        return []
+    names, table, at = [], b"", 8
+    while at < len(data):
+        name, size = data[at:at + 16].rstrip(), int(data[at + 48:at + 58])
+        if name == b"//":
+            table = data[at + 60:at + 60 + size]
+        elif name[:1] == b"/" and name[1:].isdigit():
+            names.append(table[int(name[1:]):].split(b"/\n")[0].decode())
+        elif name != b"/":
+            names.append(name.decode()[:-1])
+        at += 60 + size + size % 2
+    return names
+
+
+def in_words(one, other):
+    """What two sets of files differ in."""
+    for name in sorted(one.keys() | other.keys()):
+        a, b = one.get(name), other.get(name)
+        if a != b:
+            if a is None or b is None:
+                return f"{name} is there only with {'npkar' if a is None else 'GNU ar'}"
+            if a[2] == b[2]:
+                return f"{name} has mode {a[0]:o} with GNU ar and {b[0]:o} with npkar"
+            at = next((i for i, (x, y) in enumerate(zip(a[2], b[2])) if x != y), min(len(a[2]), len(b[2])))
+            return f"{name} differs from byte {at} on: {a[2][at:at + 40]} with GNU ar, {b[2][at:at + 40]} with npkar"
+    return ""
+
+
+def one(number, verbose=False, commands=None):
+    """What's wrong with a job, or nothing. Of a job these `commands` only, if there are any."""
+    with tempfile.TemporaryDirectory(prefix="npkar-diff-") as name:
+        folders = {tool: pathlib.Path(name) / tool for tool in ("gnu", "npkar")}
+        job = Job(number)
+        state = job.dice.getstate()
+        for folder in folders.values():
+            folder.mkdir()
+            job.dice.setstate(state)
+            job.make(folder)
+        (pathlib.Path(name) / "npkar-ranlib").symlink_to(NPKAR)
+        done = []
+        for words, env in job.commands if commands is None else commands:
+            if loses_a_file(words, folders["gnu"] / "x.a"):
+                continue
+            done.append(" ".join([*(f"{k}={v}" for k, v in env.items()), *words]))
+            ran = {}
+            for tool, folder in folders.items():
+                program = words[0] if tool == "gnu" else NPKAR if words[0] == "ar" else f"{name}/npkar-ranlib"
+                ran[tool] = subprocess.run([program, *words[1:]], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, timeout=60,
+                                           env={"PATH": os.environ["PATH"], "LC_ALL": "C", "TZ": "UTC", **env})
+            gnu, ours = ran["gnu"], ran["npkar"]
+            gnu.stdout = b"".join(line for line in gnu.stdout.splitlines(True) if not line.startswith(b"bfd plugin: ")) # LLVM's plugin about a file of any kind
+            if verbose:
+                print(done[-1], f"  GNU ar: {gnu.returncode} {gnu.stdout[-300:]} {gnu.stderr[-200:]}", f"  npkar:  {ours.returncode} {ours.stdout[-300:]} {ours.stderr[-200:]}", sep="\n")
+            wrong = ""
+            if ours.returncode not in (0, 1, 2) or (gnu.returncode == 0) != (ours.returncode == 0):
+                wrong = f"GNU ar ends with {gnu.returncode}, npkar with {ours.returncode}: {(gnu.stderr or ours.stderr)[:160]}"
+            elif gnu.stdout != ours.stdout:
+                wrong = f"GNU ar prints {gnu.stdout[:160]}, npkar {ours.stdout[:160]}"
+            else:
+                wrong = in_words(seen(folders["gnu"]), seen(folders["npkar"]))
+            if wrong:
+                return f"job {number}, after {'; '.join(done)}: {wrong}"
+            for folder in folders.values():
+                shutil.rmtree(folder / "out")
+                (folder / "out").mkdir()
+    return ""
+
+
+def shorter(number):
+    """What's wrong with a job, shown with as few commands and words as it takes."""
+    commands, found = Job(number).commands, one(number)
+    if not found:
+        return ""
+    smaller = True
+    while smaller:
+        smaller = False
+        tries = [commands[:i] + commands[i + 1:] for i in reversed(range(len(commands)))]
+        for i, (words, env) in enumerate(commands):
+            tries += [[*commands[:i], ([*words[:k], *words[k + 1:]], env), *commands[i + 1:]] for k in range(2, len(words)) if words[k] != "x.a"]
+            tries += [[*commands[:i], ([words[0], words[1].replace(c, ""), *words[2:]], env), *commands[i + 1:]] for c in words[1] if c in "vfsSuUDcPoO"]
+        for fewer in tries:
+            still = fewer and one(number, commands=fewer)
+            if still:
+                commands, found, smaller = fewer, still, True
+                break
+    return found
+
+
+def some(first, count):
+    return [line for line in (shorter(number) for number in range(first, first + count)) if line]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("count", nargs="?", type=int, default=3000)
+    parser.add_argument("--from", dest="first", type=int, default=0)
+    parser.add_argument("-j", type=int, default=max(2, min(8, os.cpu_count() or 2)))
+    parser.add_argument("-v", action="store_true", help="show the commands and what comes of them")
+    a = parser.parse_args()
+    if a.v:
+        for number in range(a.first, a.first + a.count):
+            print(one(number, True) or "the same")
+        return 0
+    firsts = range(a.first, a.first + a.count, AT_ONCE)
+    with concurrent.futures.ProcessPoolExecutor(a.j) as pool:
+        wrong = [line for lines in pool.map(some, firsts, [min(AT_ONCE, a.first + a.count - f) for f in firsts]) for line in lines]
+    print("\n".join(line[:1200] for line in wrong[:20]))
+    print(f"{a.count} random jobs: {len(wrong)} come out otherwise than with GNU ar")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

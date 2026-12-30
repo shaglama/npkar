@@ -217,6 +217,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:number_that_is_only_partly_one` | A | takes `1x` and 4294967297 for 1, and deletes a member that nobody named | `1x` is an error, and there's no member with the other number |
 | `case:replacing_the_place_itself` | A | drops the new file, and says that it replaced the old one, if that's PLACE itself or stands right behind it with `a` | replaces it |
 | `case:replacing_two_of_one_name` | A | the same with the second of two files of one name, if the first was given without a directory | replaces both |
+| `case:names_that_look_like_something_else` | A | stores `__.SYMDEF`, `#1/5` and the like in the header, and can't read the archive any more, or loses the name and a part of the contents | stores them in the table of long names |
 | `case:new_archive_in_itself` | B | takes the archive that it has just begun for the file that isn't there, and succeeds | error |
 | `case:dash_alone` | B | waits for a script, for ever | error |
 | `case:script_adds_a_library_and_a_part_of_it` | B | doesn't end | adds both |

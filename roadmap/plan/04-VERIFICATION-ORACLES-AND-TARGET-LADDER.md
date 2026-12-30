@@ -37,7 +37,7 @@ It looks at every archive that a case, a random test or a rung makes. It's teste
 
 Numbered sequences of 1 to 12 commands on one directory: files of random sizes (0, 1, odd, even), dates and names (1, 15, 16, 200 bytes, equal ones), objects of all formats, any operation with any modifiers that go together, scripts, thin and ordinary archives. After each command, `npkar` and GNU `ar` must have the same archive, the same standard output, the same files, and both succeed or both fail. For the other kinds `llvm-ar` takes GNU `ar`'s place.
 
-What doc 02 §9 lists isn't generated, but for one job in ten, where `npkar`'s way must hold. In CI 3,000 jobs run, in a full run 50,000. GNU `ar` needs about 3 ms for each command.
+What doc 02 §9 lists isn't generated: the cases have it. In CI 3,000 jobs run, and before a checkpoint 50,000. A job that comes out otherwise is made shorter, by leaving out commands, names and letters as long as it still does, before it's shown.
 
 ## 5. Damaged input (`tests/malformed.py`, `AT-12`)
 
@@ -67,7 +67,7 @@ What doc 02 §9 lists isn't generated, but for one job in ten, where `npkar`'s w
 
 **Symbols** (`tests/symbols.py`, `AT-14`). For some 390 objects of GCC, Clang and NASM in all formats, and 4,000 random ones of `tests/objects.py`, npkar finds the names that GNU `ar`, or `llvm-ar` where that can't read them, has in its index.
 
-**The same bytes** (`tests/repeat.py`, `AT-17`). The same command in another directory, with another environment, umask, user and time gives the same archive. `-O0` and `-O2` give the same too.
+**The same bytes** (`tests/repeat.py`, `AT-17`). The same command in another directory, with another environment, umask and user, and with files of other dates and modes, gives the same archive. `-O0` and `-O2` give the same too.
 
 **Speed and memory** (`tests/speed.py`, `AT-20`). 10,000 objects of 1 KB: `rc` in at most twice the time of `llvm-ar`, `t` in 50 ms, `r` of one in 0.2 s. At most 48 MiB for these, and at most 16 MiB for one member of 2 GB. 100,000 members take at most 12 times as long as 10,000.
 

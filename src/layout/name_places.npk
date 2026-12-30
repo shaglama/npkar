@@ -6,6 +6,7 @@ mod:name_places;
 use "../contracts/ar_spec.npk".*;
 use "../contracts/session.npk".*;
 use "../edit/by_name.npk".*;
+use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "./traits.npk".*;
 
@@ -13,6 +14,16 @@ pub struct:NamePlaces = {
     List<int64>:row;     // for each entry, where its name begins in the table, or -1 if it isn't there
     int64:table_len;     // without its padding; 0 if there's no table
 };
+
+// Whether a name in a header with a slash behind it is read as that name. Others are taken for a reference to a long name, for one in
+// front of the contents, or for a table: GNU ar writes these all the same, and can't read some of its own archives then.
+func:is_plain = bool(string:name) never fails {
+    if (name.ptr[0i64] == 47u8 || raw same_text(raw text_part(name, 0i64, 3i64), "#1/")) { pass false; }
+    pass !(raw same_text(raw text_part(name, 0i64, 9i64), "__.SYMDEF")) && !(raw same_text(name, "ARFILENAMES"));
+};
+
+// Whether a name stands in the header, and not in the table of long names.
+pub func:is_short = bool(string:name) never fails { pass raw stands_in_header(name.len) && raw is_plain(name); };
 
 // Neighbours in a thin archive that were named alike share a row, and in an archive of Windows all members of one name.
 pub func:place_names = NamePlaces(Session->:s, Traits:t) never fails {
@@ -22,7 +33,7 @@ pub func:place_names = NamePlaces(Session->:s, Traits:t) never fails {
     List<int64>:row_of = raw list_init::<int64>(1i64);
     for (int64:i in 0i64...count) {
         int64:len = raw name_len(s, s.entries[i].name);
-        if (t.names_in_front || (!t.names_in_table && raw stands_in_header(len))) { drop list_push(@p.row, 0i64 - 1i64); continue; }
+        if (t.names_in_front || (!t.names_in_table && raw is_short(raw name_text(s, s.entries[i].name)))) { drop list_push(@p.row, 0i64 - 1i64); continue; }
         if (t.names_in_table && i > 0i64 && raw same_name(s, s.entries[i - 1i64].name, s.entries[i].name)) {
             drop list_push(@p.row, p.row[i - 1i64]);
             continue;

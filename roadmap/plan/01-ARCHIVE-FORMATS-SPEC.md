@@ -28,7 +28,7 @@ An archive is 8 bytes of magic, then members. Before each stands a header of 60 
 
 Magic `!<arch>\n`. The order is: index, long names, members (`case:order_of_the_special_members`).
 
-**Names.** A name of 1 to 15 bytes stands in the header with `/` behind it. A longer one is a row in the table of long names, and the header has `/` and the row's place, in decimal (`case:names_up_to_15_bytes_stand_in_the_header`). Names may have any byte but 0 (`case:names_may_have_any_bytes`).
+**Names.** A name of 1 to 15 bytes stands in the header with `/` behind it. A longer one is a row in the table of long names, and the header has `/` and the row's place, in decimal (`case:names_up_to_15_bytes_stand_in_the_header`). Names may have any byte but 0 (`case:names_may_have_any_bytes`). A short name that a reader would take for something else stands in the table too: one that begins with `/`, `#1/` or `__.SYMDEF`, and `ARFILENAMES`, which old archives have for `//` (`case:names_that_look_like_something_else`). All readers find it there.
 
 **Table of long names.** A member with the name `//`. Its date, owner, group and mode are empty, not 0. Each row is the name, `/` and a newline. If the table's length is odd, a newline follows, and here the size **does** count it. Each long name has a row of its own, also if it's there twice (`case:each_long_name_has_a_row_of_its_own`).
 

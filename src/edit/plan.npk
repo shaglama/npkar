@@ -117,7 +117,6 @@ pub func:plan_replace = NIL(Session->:s, Plan->:p, int64:i, Entry:e, NameId:call
         pass raw plan_remove(s, p, i);
     }
     p.items[i].entry = e;
-    p.items[i].called = called;
     p.changed = true;
     pass NIL;
 };
