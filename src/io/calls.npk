@@ -91,6 +91,7 @@ fixed int64:NR_CLOCK_GETTIME = 228i64;
 fixed int64:NR_LINKAT     = 265i64;
 fixed int64:NR_FACCESSAT  = 269i64;
 fixed int64:NR_UTIMENSAT  = 280i64;
+fixed int64:NR_RENAMEAT2  = 316i64;
 fixed int64:NR_COPY_RANGE = 326i64;
 fixed int64:NR_STATX      = 332i64;
 fixed int64:NR_FACCESSAT2 = 439i64;
@@ -100,6 +101,7 @@ fixed int64:AT_EACCESS          = 512i64;
 fixed int64:AT_SYMLINK_FOLLOW   = 1024i64;
 fixed int64:AT_EMPTY_PATH       = 4096i64;
 fixed int64:W_OK                = 2i64;
+fixed int64:RENAME_NOREPLACE    = 1i64;
 fixed int64:O_TMPFILE           = 4259840i64;      // with the bit of O_DIRECTORY, as fcntl.h has it
 fixed int64:LARGE               = 1073741824i64;   // the most that one call is asked for
 
@@ -350,6 +352,15 @@ func:two_names = Answer(int64:call, string:a, string:b) never fails {
 };
 
 pub func:rename_file = Answer(string:from, string:to) never fails { pass raw two_names(NR_RENAME, from, to); };
+
+// Gives a file another name, unless something has that already. Some file systems can't (EINVAL), nor can Linux before 3.15 (ENOSYS).
+pub func:rename_to_new = Answer(string:from, string:to) never fails {
+    Result<cstring>:first = to_cstring(from);
+    if (first.is_error) { pass raw refused(ENOENT); }
+    Result<cstring>:second = to_cstring(to);
+    if (second.is_error) { pass raw refused(ENOENT); }
+    pass raw answer(sys(NR_RENAMEAT2, raw AT_FDCWD(), first.value.ptr, raw AT_FDCWD(), second.value.ptr, RENAME_NOREPLACE));
+};
 
 // Gives a file a second name, unless something has that already.
 pub func:second_name = Answer(string:from, string:to) never fails { pass raw two_names(NR_LINK, from, to); };

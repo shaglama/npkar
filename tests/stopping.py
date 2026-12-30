@@ -47,7 +47,7 @@ PTRACE_TRACEME, PTRACE_GETREGS, PTRACE_SETREGS, PTRACE_SYSCALL, PTRACE_SETOPTION
 OPTIONS = 1 | 0x100000  # a stop at a call can be told from others; if this dies, so does npkar
 CALLS = {0: "read", 1: "write", 3: "close", 9: "mmap", 10: "mprotect", 11: "munmap", 13: "rt_sigaction", 17: "pread64", 18: "pwrite64", 28: "madvise", 35: "nanosleep", 39: "getpid", 40: "sendfile",
          59: "execve", 72: "fcntl", 77: "ftruncate", 79: "getcwd", 82: "rename", 86: "link", 87: "unlink", 89: "readlink", 91: "fchmod", 93: "fchown", 97: "getrlimit",
-         131: "sigaltstack", 158: "arch_prctl", 190: "fsetxattr", 193: "fgetxattr", 196: "flistxattr", 199: "fremovexattr", 228: "clock_gettime", 231: "exit_group", 257: "openat", 265: "linkat", 280: "utimensat", 318: "getrandom", 326: "copy_file_range",
+         131: "sigaltstack", 158: "arch_prctl", 190: "fsetxattr", 193: "fgetxattr", 196: "flistxattr", 199: "fremovexattr", 228: "clock_gettime", 231: "exit_group", 257: "openat", 265: "linkat", 280: "utimensat", 316: "renameat2", 318: "getrandom", 326: "copy_file_range",
          332: "statx", 439: "faccessat2"}
 NUMBERS = {name: number for number, name in CALLS.items()}
 LENGTH_IN = {"read": "rdx", "write": "rdx", "pread64": "rdx", "copy_file_range": "r8", "sendfile": "r10"}
@@ -159,6 +159,16 @@ def no_nameless(name, regs):
     return ("fail", errno.EOPNOTSUPP) if name == "openat" and regs.rdx & O_TMPFILE else None
 
 
+def only_links(name, regs):
+    """The same, and it can't give a file a name that isn't taken in one step."""
+    return ("fail", errno.EINVAL) if name == "renameat2" else no_nameless(name, regs)
+
+
+def no_links(name, regs):
+    """And it knows no second names."""
+    return ("fail", errno.EPERM) if name == "link" else only_links(name, regs)
+
+
 def no_attribute(name, regs):
     return ("fail", errno.EPERM) if name == "fsetxattr" else None
 
@@ -179,6 +189,8 @@ SCENES = {
     "print": Scene(small_archive, ["p", "x.a"]),
     "named": Scene(small_archive, ["r", "x.a", "b.o"], no_nameless, named=True),
     "named-new": Scene(just_the_file, ["rc", "x.a", "b.o", "big"], no_nameless, named=True),
+    "linked-new": Scene(just_the_file, ["rc", "x.a", "b.o", "big"], only_links, named=True),
+    "renamed-new": Scene(just_the_file, ["rc", "x.a", "b.o", "big"], no_links, named=True),
     "two-names": Scene(two_names, ["r", "x.a", "b.o"], fills=True),
     "attribute": Scene(with_attribute, ["r", "x.a", "b.o"]),
     "attribute-refused": Scene(with_attribute, ["r", "x.a", "b.o"], no_attribute, fills=True),
@@ -667,7 +679,7 @@ def jobs_of(scene):
     chosen = calls if scene == "replace" else calls[first:]
     yield from (("kill", scene, call) for call in chosen)
     yield from (("fail", scene, call, way) for call in chosen for way in ways_to_fail(call[0]))
-    if scene in ("replace", "new", "index", "two-names", "named-new"):
+    if scene in ("replace", "new", "index", "two-names", "named-new", "linked-new"):
         yield from (("beside", scene, call, wait) for call in chosen if call[0] not in MEMORY and call != ("exit_group", 0) for wait in (False, True))
     if scene in ("replace", "delete", "extract", "print", "named"):
         files_too = [call for call in calls[first:] if call[0] not in MEMORY]

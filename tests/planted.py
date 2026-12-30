@@ -308,6 +308,8 @@ FAULTS = [
     ("stopping", "driver/script.npk", "        if (!d.turn.is_there) { drop say(s, FILE_NO_ARCHIVE, archive, \"\"); pass false; }\n", ""),
     ("stopping", "driver/script.npk", "    if (d.is_new) { d.turn = raw take_turn(s); }\n", "    if (d.is_new) { d.turn.is_there = (raw facts_of(raw name_text(s, s.opts.archive))).fault != ENOENT; }\n"),
     ("stopping", "emit/commit.npk", "    if (good && unwritten == 0i64) { unwritten = (raw has_arrived(d.file)).fault; }\n", ""),
+    ("stopping", "emit/commit.npk", "Answer:a = raw rename_to_new(d.name, to);", "Answer:a = raw rename_file(d.name, to);"),
+    ("stopping", "emit/commit.npk", "a = raw second_name(d.name, to);", "a = raw rename_file(d.name, to);"),
     ("cases", "npkar.npk", "s.opts.operation = Operation.Index; ", ""),
     ("cases", "read/kind.npk", "at != MAGIC_LEN && ", "false && "),
     ("cases", "layout/places.npk", "last >= n.value", "last > n.value"),

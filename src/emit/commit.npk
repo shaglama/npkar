@@ -92,8 +92,11 @@ func:drop_draft = int64(Draft->:d) never fails {
 // Puts the new archive where there's none. If one has appeared there meanwhile, it stays.
 func:put_new = int64(Draft->:d, string:to) never fails {
     if (d.name.len == 0i64) { pass (raw name_file(d.file, to)).fault; }
-    Answer:a = raw second_name(d.name, to);
-    // Some file systems know no second names
+    Answer:a = raw rename_to_new(d.name, to);
+    if (a.fault == 0i64) { d.name = ""; }
+    if (a.fault != EINVAL && a.fault != ENOSYS && a.fault != EPERM) { pass a.fault; }
+    a = raw second_name(d.name, to);
+    // Some file systems know no second names either
     if (a.fault == EPERM || a.fault == EOPNOTSUPP) { if ((raw facts_of_link(to)).fault == ENOENT) { a = raw rename_file(d.name, to); } }
     pass a.fault;
 };
