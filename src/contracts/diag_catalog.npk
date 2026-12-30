@@ -69,6 +69,7 @@ pub fixed int64:SCR_WORD_MISSING = SCR + 2i64;
 pub fixed int64:SCR_NOT_OPEN     = SCR + 3i64;
 pub fixed int64:SCR_NO_MEMBER    = SCR + 4i64;
 pub fixed int64:SCR_ADDED        = SCR + 5i64;
+pub fixed int64:SCR_TOO_MUCH     = SCR + 6i64;
 
 // The text of a code, or nothing if there's no such code.
 pub func:diag_text = string(int64:code) pure never fails {
@@ -119,6 +120,7 @@ pub func:diag_text = string(int64:code) pure never fails {
     if (code == SCR_NOT_OPEN)     { pass "no archive is open"; }
     if (code == SCR_NO_MEMBER)    { pass "no member of this name"; }
     if (code == SCR_ADDED)        { pass "not a member yet, and added"; }
+    if (code == SCR_TOO_MUCH)     { pass "a name too many, or a bracket"; }
     pass "";
 };
 

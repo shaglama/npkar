@@ -42,8 +42,9 @@ fixed string:JSON_OPTION = "--json-diag";
 func:wrong = NIL(Session->:s, int64:code, string:detail) never fails { pass raw say(s, code, NO_NAME, detail); };
 
 func:operation = NIL(Session->:s, Parser->:p, Operation:op) never fails {
-    if (s.opts.operation != Operation.Nothing) { pass raw wrong(s, CLI_TWO, ""); }
-    s.opts.operation = op;
+    // A script says itself what's to be done, so what else the command line says of that doesn't count
+    if (s.opts.operation != Operation.Nothing && op != Operation.Script && s.opts.operation != Operation.Script) { pass raw wrong(s, CLI_TWO, ""); }
+    if (s.opts.operation != Operation.Script) { s.opts.operation = op; }
     p.has_letters = true;
     pass NIL;
 };
@@ -230,6 +231,7 @@ func:share_out = NIL(Session->:s, Parser->:p) never fails {
 
 // Modifiers that mean something else than was meant with this operation. Others have no effect.
 func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
+    if (s.opts.operation == Operation.Script) { pass NIL; }
     if (s.opts.open_archives && s.opts.operation != Operation.Append) { drop wrong(s, CLI_DOESNT_FIT, "L goes with q"); }
     bool:is_r = (s.opts.make_index || s.opts.no_index) && !s.opts.open_archives; // qs and qS are r
     if (s.opts.operation == Operation.Append && is_r) { s.opts.operation = Operation.Replace; }

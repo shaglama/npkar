@@ -28,19 +28,24 @@ func:put_mode = NIL(Out->:o, int64:mode) never fails {
     pass NIL;
 };
 
-func:put_row = NIL(Session->:s, Found->:a, Out->:o, Zone->:zone, int64:i) never fails {
+// What v puts in front of a name.
+pub func:put_facts = NIL(Out->:o, Zone->:zone, int64:mode, int64:owner, int64:group, int64:len, int64:date) never fails {
+    drop put_mode(o, mode);
+    drop put(o, " ");
+    drop put_number(o, owner, 0i64);
+    drop put(o, "/");
+    drop put_number(o, group, 0i64);
+    drop put(o, " ");
+    drop put_number(o, len, 6i64);
+    drop put(o, " ");
+    drop put_date(o, raw local_time(zone, date));
+    pass raw put(o, " ");
+};
+
+pub func:put_row = NIL(Session->:s, Found->:a, Out->:o, Zone->:zone, int64:i) never fails {
     Member:m = s.members[i];
     if (s.opts.verbose) {
-        drop put_mode(o, m.mode);
-        drop put(o, " ");
-        drop put_number(o, m.owner, 0i64);
-        drop put(o, "/");
-        drop put_number(o, m.group, 0i64);
-        drop put(o, " ");
-        drop put_number(o, m.len, 6i64);
-        drop put(o, " ");
-        drop put_date(o, raw local_time(zone, m.date));
-        drop put(o, " ");
+        drop put_facts(o, zone, m.mode, m.owner, m.group, m.len, m.date);
         if (m.odd_fields) { drop say_at(s, ARC_ODD_FIELD, s.opts.archive, m.header, ""); }
     }
     drop put(o, raw name_text(s, a.called[i]));

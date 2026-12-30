@@ -54,18 +54,38 @@ func:read_contents = bool(Session->:s, Found->:a, int64:i, ArchiveKind:into, Ent
     pass fault == 0i64;
 };
 
-// An archive is always read as s.opts.archive, with its members in s.members. So that's what it is meanwhile. Into a thin archive, its members
+// An archive is always read as s.opts.archive, with its members in s.members. While another one is read, this has what belongs to the
+// first one.
+pub struct:Aside = {
+    NameId:archive;
+    ArchiveKind:kind;
+    List<Member>:members;
+};
+
+pub func:put_aside = Aside(Session->:s, NameId:other) never fails {
+    Aside:x = Aside{ archive: s.opts.archive, kind: s.kind, members: raw list_init::<Member>(is (s.members.count > 0i64) : s.members.count : 1i64) };
+    for (int64:i in 0i64...s.members.count) { drop list_push(@x.members, s.members[i]); }
+    s.members = raw list_init::<Member>(16i64);
+    s.opts.archive = other;
+    pass x;
+};
+
+pub func:take_back = NIL(Session->:s, Aside->:x) never fails {
+    s.opts.archive = x.archive;
+    s.kind = x.kind;
+    s.members = raw list_init::<Member>(is (x.members.count > 0i64) : x.members.count : 1i64);
+    for (int64:i in 0i64...x.members.count) { drop list_push(@s.members, x.members[i]); }
+    pass NIL;
+};
+
+// The members of another archive, as entries of the one at hand. Into a thin archive, its members
 // get by their names from there, with all that's said of them. Into an ordinary one, they get with their contents, by the names that they
-// have, and like files without U.
+// have, and like files without U, but for scripts.
 pub func:open_members = Opened(Session->:s, Ways->:w, NameId:path) never fails {
-    NameId:own = s.opts.archive;
     ArchiveKind:into = s.kind;
     bool:for_thin = into == ArchiveKind.GnuThin;
-    bool:plain = !for_thin && !s.opts.real_data;
-    List<Member>:members = raw list_init::<Member>(is (s.members.count > 0i64) : s.members.count : 1i64);
-    for (int64:i in 0i64...s.members.count) { drop list_push(@members, s.members[i]); }
-    s.members = raw list_init::<Member>(16i64);
-    s.opts.archive = path;
+    bool:plain = !for_thin && !s.opts.real_data && s.opts.operation != Operation.Script;
+    Aside:first = raw put_aside(s, path);
     Opened:o = Opened{ good: false, entries: raw list_init::<Entry>(16i64), called: raw list_init::<NameId>(16i64) };
     Found:a = raw open_archive(s);
     if (a.source.i != 0i64) {
@@ -88,8 +108,6 @@ pub func:open_members = Opened(Session->:s, Ways->:w, NameId:path) never fails {
         }
         drop src_close(s, a.source);
     }
-    s.members = move(members);
-    s.opts.archive = own;
-    s.kind = into;
+    drop take_back(s, @first);
     pass o;
 };

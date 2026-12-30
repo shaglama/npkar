@@ -1,0 +1,392 @@
+// Scripts in the language of the MRI librarian, from standard input: -M (plan doc 02 §7, WP-28).
+//
+// CREATE or OPEN begin with an archive, the other commands change the plan for it, and SAVE writes it. Until then nothing is touched. The first
+// mistake ends the script.
+
+mod:script;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../edit/add.npk".*;
+use "../edit/change.npk".*;
+use "../edit/kinds.npk".*;
+use "../edit/libraries.npk".*;
+use "../edit/plan.npk".*;
+use "../io/bytes.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
+use "../io/source.npk".*;
+use "../io/text.npk".*;
+use "../layout/thin_names.npk".*;
+use "../list/clock.npk".*;
+use "../list/extract.npk".*;
+use "../list/table.npk".*;
+use "../read/archive.npk".*;
+use "../read/found.npk".*;
+use "../read/thin.npk".*;
+use "./messages.npk".*;
+use "./script_words.npk".*;
+
+fixed int64:NEW_MODE = 438i64; // 666 in octal, from which the umask takes
+
+// What a script is about to do with the archive that it has open.
+struct:Desk = {
+    bool:is_open;
+    bool:is_new;         // by CREATE, whatever is there
+    Found:a;             // what OPEN has read
+    Plan:p;
+    Ways:w;
+    Dates:dates;
+    int64:line;          // of the command at hand
+};
+
+func:mistake = bool(Session->:s, Desk->:d, int64:code, string:detail) never fails {
+    drop say_line(s, code, d.line, detail);
+    pass false;
+};
+
+// Whether a command is this one. Large and small letters are the same.
+func:is_command = bool(string:word, string:name) never fails {
+    if (word.len != name.len) { pass false; }
+    for (int64:i in 0i64...name.len) {
+        if ((word.ptr[i] | 32u8) != name.ptr[i]) { pass false; }
+    }
+    pass true;
+};
+
+func:close_desk = NIL(Session->:s, Desk->:d) never fails {
+    if (d.a.source.i != 0i64) { drop src_close(s, d.a.source); }
+    d.a = raw nothing_found();
+    d.is_open = false;
+    pass NIL;
+};
+
+// CREATE, CREATETHIN and OPEN.
+func:begin = bool(Session->:s, Desk->:d, NameId:archive, bool:is_new, bool:thin) never fails {
+    drop close_desk(s, d);
+    s.opts.archive = archive;
+    s.opts.thin = thin;
+    s.kind = ArchiveKind.Gnu;
+    s.members = raw list_init::<Member>(16i64);
+    if (is_new) { s.kind = raw kind_for_new(s); }
+    else {
+        d.a = raw open_archive(s);
+        if (d.a.source.i == 0i64) { pass false; }
+        s.opts.thin = s.kind == ArchiveKind.GnuThin;
+        if (!(raw check_kind(s))) { pass false; }
+    }
+    d.is_new = is_new;
+    d.is_open = true;
+    d.p = raw plan_for(s, @d.a);
+    d.w = raw ways_from(is (s.opts.thin) : (raw name_text(s, archive)) : "/");
+    if (d.w.fault != 0i64) { drop say(s, FILE_WRITE, archive, raw error_words(d.w.fault)); }
+    pass d.w.fault == 0i64;
+};
+
+// The files of ADDMOD get in front of all others, in their order.
+func:add_modules = bool(Session->:s, Desk->:d, List<NameId>->:words) never fails {
+    List<Entry>:entries = raw list_init::<Entry>(16i64);
+    List<NameId>:called = raw list_init::<NameId>(16i64);
+    for (int64:k in 1i64...words.count) {
+        NameId:path = (<-words)[k];
+        if (s.opts.thin && raw is_archive(s, path)) {
+            Opened:inner = raw open_members(s, @d.w, path);
+            if (!inner.good) { pass false; }
+            for (int64:i in 0i64...inner.entries.count) { drop list_push(@entries, inner.entries[i]); drop list_push(@called, inner.called[i]); }
+            continue;
+        }
+        Entry:e = raw entry_of_file(s, @d.w, path, d.dates);
+        if (e.source.i == 0i64) { pass false; }
+        drop list_push(@entries, e);
+        drop list_push(@called, path);
+    }
+    int64:i = entries.count;
+    while (i > 0i64) decreases i { i = i - 1i64; drop plan_add_front(s, @d.p, entries[i], called[i], true); }
+    pass true;
+};
+
+// The members of a library get in front, each one before those that came earlier; or those with the names in brackets, in the order of these.
+func:add_library = bool(Session->:s, Desk->:d, List<NameId>->:words) never fails {
+    int64:count = words.count;
+    bool:listed = count > 2i64;
+    if (count < 2i64) { pass raw mistake(s, d, SCR_WORD_MISSING, ""); }
+    if (listed && !(raw has_brackets(s, words, 2i64, count))) { pass raw mistake(s, d, SCR_WORD_MISSING, ""); }
+    NameId:library = (<-words)[1i64];
+    Opened:inner = raw open_members(s, @d.w, library);
+    if (!inner.good) { pass false; }
+    if (!listed || count == 4i64) { // `()` says nothing
+        for (int64:i in 0i64...inner.entries.count) { drop put_front(s, d, @inner, i); }
+        pass true;
+    }
+    List<bool>:taken = raw list_init::<bool>(is (inner.entries.count > 0i64) : inner.entries.count : 1i64);
+    for (int64:i in 0i64...inner.entries.count) { drop list_push(@taken, false); }
+    List<int64>:chosen = raw list_init::<int64>(count);
+    for (int64:k in 3i64...(count - 1i64)) {
+        int64:i = 0i64;
+        while (i < inner.called.count && (taken[i] || !(raw same_name(s, inner.called[i], (<-words)[k])))) decreases inner.called.count - i { i = i + 1i64; }
+        if (i == inner.called.count) { drop say_member(s, ARC_NO_MEMBER, library, (<-words)[k], ""); continue; }
+        taken[i] = true;
+        drop list_push(@chosen, i);
+    }
+    int64:left = chosen.count;
+    while (left > 0i64) decreases left { left = left - 1i64; drop put_front(s, d, @inner, chosen[left]); }
+    pass true;
+};
+
+func:put_front = NIL(Session->:s, Desk->:d, Opened->:inner, int64:i) never fails {
+    Entry:e = inner.entries[i];
+    if (!s.opts.thin) { e.name = raw name_to_store(s, @d.w, e.name); }
+    pass raw plan_add_front(s, @d.p, e, inner.called[i], false);
+};
+
+// Whether the words from `from` to `until` are names in brackets.
+func:has_brackets = bool(Session->:s, List<NameId>->:words, int64:from, int64:until) never fails {
+    if (until - from < 2i64 || !(raw is_word(s, (<-words)[from], "(")) || !(raw is_word(s, (<-words)[until - 1i64], ")"))) { pass false; }
+    for (int64:k in (from + 1i64)...(until - 1i64)) {
+        if (raw is_word(s, (<-words)[k], "(") || raw is_word(s, (<-words)[k], ")")) { pass false; }
+    }
+    pass true;
+};
+
+func:is_word = bool(Session->:s, NameId:word, string:text) never fails { pass raw same_text(raw name_text(s, word), text); };
+
+func:delete_all = bool(Session->:s, Desk->:d, List<NameId>->:words) never fails {
+    for (int64:k in 1i64...words.count) {
+        int64:i = raw plan_called(s, @d.p, (<-words)[k]);
+        if (i == NOWHERE) { pass raw mistake(s, d, SCR_NO_MEMBER, raw name_text(s, (<-words)[k])); }
+        while (i != NOWHERE) unbounded { // each trip goes on to a later item
+            int64:next = raw plan_same(@d.p, i);
+            drop plan_remove(s, @d.p, i);
+            i = next;
+        }
+    }
+    pass true;
+};
+
+// GNU ar takes these names from the last to the first, which shows where several are added.
+func:replace_all = bool(Session->:s, Desk->:d, List<NameId>->:words) never fails {
+    int64:k = words.count;
+    while (k > 1i64) decreases k {
+        k = k - 1i64;
+        NameId:path = (<-words)[k];
+        Entry:e = raw entry_of_file(s, @d.w, path, d.dates);
+        if (e.source.i == 0i64) { pass false; }
+        int64:i = raw plan_called(s, @d.p, path);
+        if (i == NOWHERE) {
+            drop say_line(s, SCR_ADDED, d.line, raw name_text(s, path));
+            drop plan_add(s, @d.p, e, path, false);
+        }
+        while (i != NOWHERE) unbounded { // each trip goes on to a later item
+            drop plan_replace(s, @d.p, i, e, path);
+            i = raw plan_same(@d.p, i);
+        }
+    }
+    pass true;
+};
+
+func:clear_all = NIL(Session->:s, Desk->:d) never fails {
+    int64:i = d.p.first;
+    while (i != NOWHERE) unbounded { // each trip takes one away
+        int64:next = d.p.items[i].next;
+        drop plan_remove(s, @d.p, i);
+        i = next;
+    }
+    pass NIL;
+};
+
+// The first item of this name in the list as it is now, or NOWHERE.
+func:first_called = int64(Session->:s, Desk->:d, NameId:name) never fails {
+    int64:i = raw plan_called(s, @d.p, name);
+    if (i == NOWHERE || (raw plan_same(@d.p, i)) == NOWHERE) { pass i; }
+    int64:k = d.p.first;
+    while (k != NOWHERE && !(raw same_name(s, d.p.items[k].called, name))) unbounded { k = d.p.items[k].next; } // the links lead through the list once
+    pass k;
+};
+
+func:extract_all = bool(Session->:s, Desk->:d, Out->:o, List<NameId>->:words) never fails {
+    int64:k = words.count;
+    while (k > 1i64) decreases k {
+        k = k - 1i64;
+        int64:i = raw first_called(s, d, (<-words)[k]);
+        if (i == NOWHERE) { drop say_member(s, ARC_NO_MEMBER, s.opts.archive, (<-words)[k], ""); continue; }
+        if (s.opts.thin) { drop say(s, ARC_THIN_EXTRACT, s.opts.archive, ""); pass false; }
+        Entry:e = d.p.items[i].entry;
+        bool:is_old = e.origin == Origin.Old;
+        Member:m = Member{
+            name: e.name, header: 0i64, contents: e.contents, len: e.len, date: e.date, owner: e.owner, group: e.group, mode: e.mode, source: e.source,
+            inside: 0i64, odd_fields: false, ends_in_slash: false
+        };
+        SourceId:from = is (is_old) : d.a.source : e.source;
+        int64:fault = raw src_open(s, from);
+        if (fault != 0i64) { drop say(s, FILE_READ, s.sources[from.i - 1i64].path, raw why(fault)); pass false; }
+        bool:good = raw extract_member(s, @d.a, o, m, from);
+        if (!is_old) { drop src_close(s, from); }
+        if (!good) { pass false; }
+    }
+    pass true;
+};
+
+// What's open, as with tv; of what's a file yet, only its path. From then on, tables are as with v.
+func:list_open = NIL(Session->:s, Desk->:d, Out->:o) never fails {
+    drop put(o, "Current open archive is ");
+    drop put(o, raw name_text(s, s.opts.archive));
+    drop put_byte(o, 10u8);
+    s.opts.verbose = true;
+    Zone:zone = raw find_zone();
+    int64:i = d.p.first;
+    while (i != NOWHERE) unbounded { // the links lead through the list once
+        Entry:e = d.p.items[i].entry;
+        if (!d.p.items[i].is_file) { drop put_facts(o, @zone, e.mode, e.owner, e.group, e.len, e.date); }
+        drop put(o, raw name_text(s, d.p.items[i].called));
+        drop put_byte(o, 10u8);
+        i = d.p.items[i].next;
+    }
+    pass NIL;
+};
+
+// The table of another archive, or of the members with the names in brackets, from the last name to the first.
+func:put_directory = bool(Session->:s, Out->:o, NameId:archive, List<NameId>->:words, int64:from, int64:until, NameId:output) never fails {
+    Aside:mine = raw put_aside(s, archive);
+    Found:a = raw open_archive(s);
+    bool:good = a.source.i != 0i64;
+    if (good && output.i != 0i64) { // the file is only made when there's something to write into it
+        Answer:made = raw open_to_fill(raw name_text(s, output), NEW_MODE);
+        good = made.fault == 0i64;
+        if (good) { o.file = made.value; }
+        else { drop say(s, FILE_WRITE, output, raw error_words(made.fault)); drop src_close(s, a.source); }
+    }
+    if (good) {
+        Zone:zone = raw find_zone();
+        if (until <= from) { for (int64:i in 0i64...s.members.count) { drop put_row(s, @a, o, @zone, i); } }
+        int64:k = until;
+        while (k > from) decreases k {
+            k = k - 1i64;
+            bool:there = false;
+            for (int64:i in 0i64...s.members.count) {
+                if (raw same_name(s, a.called[i], (<-words)[k])) { drop put_row(s, @a, o, @zone, i); there = true; }
+            }
+            if (!there) { drop say_member(s, ARC_NO_MEMBER, archive, (<-words)[k], ""); }
+        }
+        drop src_close(s, a.source);
+    }
+    drop take_back(s, @mine);
+    pass good;
+};
+
+// DIRECTORY FILE [(NAME...)] [OUTPUT]
+func:show_directory = bool(Session->:s, Desk->:d, Out->:o, List<NameId>->:words) never fails {
+    int64:count = words.count;
+    if (count < 2i64 || raw is_word(s, (<-words)[1i64], "(")) { pass raw mistake(s, d, SCR_WORD_MISSING, ""); }
+    int64:from = 2i64;
+    int64:until = 2i64;
+    int64:next = 2i64;
+    if (count > 2i64 && raw is_word(s, (<-words)[2i64], "(")) {
+        while (next < count && !(raw is_word(s, (<-words)[next], ")"))) decreases count - next { next = next + 1i64; }
+        if (next == count) { pass raw mistake(s, d, SCR_WORD_MISSING, ""); }
+        from = 3i64;
+        until = next;
+        next = next + 1i64;
+    }
+    if (count - next > 1i64) { pass raw mistake(s, d, SCR_TOO_MUCH, raw name_text(s, (<-words)[next + 1i64])); }
+    NameId:archive = (<-words)[1i64];
+    if (next == count) { pass raw put_directory(s, o, archive, words, from, until, NO_NAME); }
+    NameId:output = (<-words)[next];
+    Out:file = raw out_new(0i64 - 1i64);
+    bool:good = raw put_directory(s, @file, archive, words, from, until, output);
+    if (file.file < 0i64) { pass false; }
+    drop out_flush(@file);
+    int64:closed = (raw close_file(file.file)).fault;
+    int64:fault = is (file.fault != 0i64) : file.fault : closed;
+    if (fault != 0i64) { drop say(s, FILE_WRITE, output, raw error_words(fault)); }
+    pass good && fault == 0i64;
+};
+
+func:save = bool(Session->:s, Desk->:d) never fails {
+    s.entries = raw list_init::<Entry>(16i64);
+    if (d.is_new && !s.opts.thin && !(raw is_empty(@d.p))) { s.kind = raw kind_by_first(s, d.p.items[d.p.first].entry); }
+    if (d.is_new && (raw facts_of(raw name_text(s, s.opts.archive))).fault != ENOENT) { // whatever is there, this takes its place
+        SourceId:there = raw src_add(s, s.opts.archive);
+        int64:fault = raw src_open(s, there);
+        if (fault != 0i64) { drop say(s, FILE_WRITE, s.opts.archive, raw why(fault)); pass false; }
+        d.a.source = there;
+    }
+    bool:good = raw make_archive(s, @d.a, @d.p);
+    drop close_desk(s, d);
+    pass good;
+};
+
+// Does one command. False after a message that ends the script.
+func:do_command = bool(Session->:s, Desk->:d, Out->:o, List<NameId>->:words) never fails {
+    string:c = raw name_text(s, (<-words)[0i64]);
+    int64:names = words.count - 1i64;
+    bool:creates = raw is_command(c, "create");
+    bool:thin = raw is_command(c, "createthin");
+    if (creates || thin || raw is_command(c, "open")) {
+        if (names == 0i64) { pass raw mistake(s, d, SCR_WORD_MISSING, ""); }
+        if (names > 1i64) { pass raw mistake(s, d, SCR_TOO_MUCH, raw name_text(s, (<-words)[2i64])); }
+        pass raw begin(s, d, (<-words)[1i64], creates || thin, thin);
+    }
+    if (raw is_command(c, "directory")) { pass raw show_directory(s, d, o, words); }
+    bool:lists = raw is_command(c, "list");
+    bool:saves = raw is_command(c, "save");
+    bool:clears = raw is_command(c, "clear");
+    bool:tells = raw is_command(c, "verbose");
+    if ((lists || saves || clears || tells) && names > 0i64) { pass raw mistake(s, d, SCR_TOO_MUCH, raw name_text(s, (<-words)[1i64])); }
+    if (tells) { s.opts.verbose = !s.opts.verbose; pass true; }
+    if (clears) { if (d.is_open) { drop clear_all(s, d); } pass true; }
+
+    bool:adds = raw is_command(c, "addmod");
+    bool:opens = raw is_command(c, "addlib");
+    bool:deletes = raw is_command(c, "delete");
+    bool:replaces = raw is_command(c, "replace");
+    bool:extracts = raw is_command(c, "extract");
+    if (!(lists || saves || adds || opens || deletes || replaces || extracts)) { pass raw mistake(s, d, SCR_COMMAND, c); }
+    if (!d.is_open) { pass raw mistake(s, d, SCR_NOT_OPEN, ""); }
+    if (lists) { drop list_open(s, d, o); pass true; }
+    if (saves) { pass raw save(s, d); }
+    if (opens) { pass raw add_library(s, d, words); }
+    for (int64:k in 1i64...words.count) {
+        if (raw is_word(s, (<-words)[k], "(") || raw is_word(s, (<-words)[k], ")")) { pass raw mistake(s, d, SCR_TOO_MUCH, raw name_text(s, (<-words)[k])); }
+    }
+    if (adds) { pass raw add_modules(s, d, words); }
+    if (deletes) { pass raw delete_all(s, d, words); }
+    if (replaces) { pass raw replace_all(s, d, words); }
+    pass raw extract_all(s, d, o, words);
+};
+
+// Of the letters beside M, only o, U and v mean something, and --output and --format.
+func:drop_letters = NIL(Session->:s) never fails {
+    s.opts.whole_paths = false;
+    s.opts.cut_names = false;
+    s.opts.no_index = false;
+    s.opts.show_places = false;
+    s.opts.position = Where.AtEnd;
+    pass NIL;
+};
+
+pub func:run_script = NIL(Session->:s, Out->:o) never fails {
+    drop drop_letters(s);
+    Text:t = raw text_of_input();
+    if (t.fault != 0i64) { pass raw say(s, FILE_READ, raw name_add(s, "standard input"), raw error_words(t.fault)); }
+    Found:nothing = raw nothing_found();
+    Desk:d = Desk{
+        is_open: false, is_new: false, a: raw nothing_found(), p: raw plan_for(s, @nothing), w: raw ways_from("/"), dates: raw dates_by_environment(), line: 0i64
+    };
+    List<NameId>:words = raw list_init::<NameId>(16i64);
+    while (!(raw is_at_end(@t))) unbounded { // each command takes a part of the text
+        d.line = raw next_command(s, @t, @words);
+        if (words.count == 0i64) { continue; }
+        if (raw is_command(raw name_text(s, words[0i64]), "end")) {
+            if (words.count > 1i64) { discard(raw mistake(s, @d, SCR_TOO_MUCH, raw name_text(s, words[1i64]))); }
+            break;
+        }
+        int64:before = s.diags.count;
+        bool:good = raw do_command(s, @d, o, @words);
+        for (int64:i in before...s.diags.count) { s.diags[i].line = d.line; }
+        if (!good) { break; }
+    }
+    pass raw close_desk(s, @d);
+};

@@ -5,7 +5,6 @@
   What's `done` has all of its files. Checkpoints cover all packages, and one that's `done` has only such.
 - Every gate has a package that adds it. scripts/verify_all.sh has those of all packages that are done, and
   no others, and docs/TESTING.md and the workflow name them.
-- No case is pending any more that belongs to a package that's done.
 - Doc 02 §9 lists just the cases that GNU ar does otherwise. A case that a document names is there.
 - The codes in doc 02 §10 are numbered without a gap, and each that the documents name is one of them.
 - Links and paths in all documents lead somewhere, or a package is going to make them.
@@ -94,7 +93,7 @@ for name, p in packages.items():
     for path in p["files"]:
         for other, owner in owners.items():
             nested = (other.endswith("/") and path.startswith(other)) or (path.endswith("/") and other.startswith(path))
-            if path == other or (nested and "tests/cases/pending.txt" not in (path, other)):
+            if path == other or nested:
                 fault(name, f"{path} belongs to {owner} already")
         owners[path] = name
         if p["done"] and not (ROOT / path).exists():
@@ -191,15 +190,6 @@ for name in re.findall(r"--skip (\S+)", workflow):
         fault(".github/workflows/ci.yml", f"it leaves out {name}, which there isn't")
     if not re.search(rf"^#\s+{re.escape(name)}\b", workflow, re.M):
         fault(".github/workflows/ci.yml", f"its head doesn't say why {name} is left out")
-
-pending = ROOT / "tests/cases/pending.txt"
-if pending.exists():
-    package = None
-    for line in pending.read_text().splitlines():
-        if m := re.match(r"# (WP-\d\d) — ", line):
-            package = m[1]
-        elif line and not line.startswith("#") and packages.get(package, {}).get("done", True):
-            fault("tests/cases/pending.txt", f"{line} is below {package}, which is done")
 
 # --- cases and codes ------------------------------------------------------------------------
 
@@ -324,7 +314,6 @@ PLANTED = [
     ("README.md", f"{number} cases: small jobs", f"{number - 1} cases: small jobs", f"it says {number - 1} cases"),
     (D2, "The letters are the reasons of doc 00 §2.", "The letters are the reasons of doc 00 §22.", "doc 00 has no §22"),
     ("AGENTS.md", "`scripts/build.sh` is", "`scripts/make.sh` is", "there's no scripts/make.sh"),
-    ("tests/cases/pending.txt", "# WP-28 — ", "# WP-01 — ", "below WP-01, which is done"),
     ("tests/tools.toml", 'version = "2.46"', 'version = "2.47"', "its versions"),
 ]
 

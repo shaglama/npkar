@@ -59,15 +59,15 @@ func:cant_write = bool(Session->:s, NameId:path, string:why_not) never fails {
     pass false;
 };
 
-func:is_the_archive = bool(Session->:s, Found->:a, string:path) never fails {
+func:is_it = bool(Session->:s, SourceId:source, string:path) never fails {
+    if (source.i == 0i64) { pass false; }
     Facts:f = raw facts_of(path);
-    Stamp:own = s.sources[a.source.i - 1i64].stamp;
+    Stamp:own = s.sources[source.i - 1i64].stamp;
     pass f.fault == 0i64 && f.device == own.device && f.inode == own.inode;
 };
 
-// Writes one member. False after a message.
-func:extract_member = bool(Session->:s, Found->:a, Out->:o, int64:i) never fails {
-    Member:m = s.members[i];
+// Writes one member, whose contents are at `m.contents` of an open source. False after a message.
+pub func:extract_member = bool(Session->:s, Found->:a, Out->:o, Member:m, SourceId:from) never fails {
     NameId:path = raw path_for(s, m.name);
     if (path.i == 0i64) { pass false; }
     string:text = raw name_text(s, path);
@@ -76,11 +76,12 @@ func:extract_member = bool(Session->:s, Found->:a, Out->:o, int64:i) never fails
         drop put(o, text);
         drop put_byte(o, 10u8);
     }
-    if (raw is_the_archive(s, a, text)) { pass raw cant_write(s, path, "it's the archive itself"); }
+    if (raw is_it(s, a.source, text)) { pass raw cant_write(s, path, "it's the archive itself"); }
+    if (raw is_it(s, from, text)) { pass raw cant_write(s, path, "that's where the member comes from"); }
     Answer:made = raw open_to_fill(text, OWN_MODE);
     if (made.fault != 0i64) { pass raw cant_write(s, path, raw error_words(made.fault)); }
     int64:file = made.value;
-    Copied:c = raw copy_contents(s, a.source, m.contents, m.len, file);
+    Copied:c = raw copy_contents(s, from, m.contents, m.len, file);
     int64:fault = c.write_fault;
     if (fault == 0i64 && c.read_fault == 0i64) {
         if (m.odd_fields) { drop say_at(s, ARC_ODD_FIELD, s.opts.archive, m.header, ""); }
@@ -103,7 +104,7 @@ pub func:extract_members = NIL(Session->:s, Found->:a, Out->:o) never fails {
     if (s.kind == ArchiveKind.GnuThin) { pass raw say(s, ARC_THIN_EXTRACT, s.opts.archive, ""); }
     List<int64>:wanted = raw wanted_members(s, a);
     for (int64:k in 0i64...wanted.count) {
-        if (!(raw extract_member(s, a, o, wanted[k]))) { pass NIL; }
+        if (!(raw extract_member(s, a, o, s.members[wanted[k]], a.source))) { pass NIL; }
     }
     int64:fault = raw src_unchanged(s, a.source);
     if (fault != 0i64) { drop say(s, is (fault == SRC_CHANGED) : FILE_CHANGED : FILE_READ, s.opts.archive, is (fault == SRC_CHANGED) : "" : raw why(fault)); }

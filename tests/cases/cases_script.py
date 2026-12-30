@@ -3,7 +3,7 @@ import os
 
 import model
 import objects
-from harness import case, same, true
+from harness import OLD, case, same, true
 from model import Member
 
 
@@ -158,7 +158,9 @@ def script_without_an_archive(t):
     script(t, "addmod a", "end", code=1)
     script(t, "save", "end", code=1)
     script(t, "open missing.a", "end", code=1)
-    script(t, "create x.a", "addmod missing", "save", "end", code=1)
+    ran = script(t, "create x.a", "addmod missing", "save", "end", code=1)
+    if t.which == "npkar" and "NPKAR_HAS_NO_CODES" not in os.environ:
+        true(b"missing: line 2: " in ran.err, f"the message should have the line:\n{ran}")
 
 
 @case(differs={"gnu": "leaves its temporary file behind"})
@@ -212,3 +214,193 @@ def script_keeps_a_thin_archive_thin(t):
     t.good("rcT", "x.a", "a")
     script(t, "open x.a", "addmod b", "save", "end")
     true(t.bytes("x.a").startswith(model.THIN), "it should be thin")
+
+
+LLVM_KNOWS_LESS = {"llvm": "knows CREATE, CREATETHIN, ADDLIB, ADDMOD, SAVE and END only"}
+
+
+@case(differs=LLVM_KNOWS_LESS)
+def script_takes_all_of_one_name(t):
+    """DELETE takes all members of a name out, and REPLACE replaces each of them. EXTRACT writes the first one."""
+    t.file("x.a", model.gnu([Member(name, data) for name, data in (("a", b"1"), ("b", b"2"), ("a", b"3"))]))
+    script(t, "open x.a", "extract a", "end")
+    same(t.bytes("a"), b"1", "the file")
+    t.file("a", "new")
+    script(t, "open x.a", "replace a", "save", "end")
+    t.says("p", "x.a", out="new2new")
+    script(t, "open x.a", "delete a", "save", "end")
+    t.names("x.a", "b")
+    script(t, "open x.a", "delete b b", "save", "end", code=1)
+    t.names("x.a", "b")
+    t.file("other.a", model.gnu([Member("b", b"other")]))
+    script(t, "open x.a", "addlib other.a", "extract b", "end")
+    same(t.bytes("b"), b"other", "the file that stands first now")
+
+
+@case(differs={"gnu": "drops all but the first", "llvm": "doesn't know REPLACE"})
+def script_replaces_neighbours(t):
+    """If members of one name stand side by side, REPLACE replaces each of them too."""
+    t.file("x.a", model.gnu([Member(name, data) for name, data in (("a", b"1"), ("a", b"2"), ("b", b"3"))]))
+    t.file("a", "new")
+    script(t, "open x.a", "replace a", "save", "end")
+    t.says("p", "x.a", out="newnew3")
+
+
+@case(differs={"gnu": "can't find a file that's new", "llvm": "doesn't know EXTRACT"})
+def script_extracts_a_new_file(t):
+    """EXTRACT writes a file that isn't in the archive yet as well, but not over itself."""
+    t.file("some/a", "x")
+    script(t, "create x.a", "addmod some/a", "extract some/a", "end")
+    same(t.bytes("a"), b"x", "the file")
+    script(t, "create x.a", "addmod a", "extract a", "end", code=1)
+    same(t.bytes("a"), b"x", "the file that's new")
+    t.file("x.a", model.gnu([Member("b", b"1")]))
+    t.file("some/x.a", "y")
+    script(t, "open x.a", "addmod some/x.a", "extract some/x.a", "end", code=1)
+    t.names("x.a", "b")
+
+
+@case(differs=LLVM_KNOWS_LESS)
+def script_takes_names_from_the_last(t):
+    """REPLACE adds what isn't there from the last name to the first, and EXTRACT and DIRECTORY go the same way."""
+    t.files("abc")
+    script(t, "create x.a", "replace a b c", "save", "end")
+    t.names("x.a", "c", "b", "a")
+    ran = script(t, "verbose", "open x.a", "extract a, b", "verbose", "directory x.a (a, c)", "end")
+    same(ran.out, b"x - b\nx - a\nc\na\n", "what it prints")
+
+
+@case(differs=LLVM_KNOWS_LESS)
+def script_shows_tables_with_v(t):
+    """VERBOSE turns tables with dates on and off, and LIST turns them on. DIRECTORY shows all members of a name."""
+    t.file("x.a", model.gnu([Member("a", b"1"), Member("b", b"2"), Member("a", b"3")]))
+    row = "rw-r--r-- 0/0      1 Jan  1 00:00 1970 "
+    ran = script(t, "directory x.a (a)", "verbose", "directory x.a (a)", "verbose", "directory x.a (b)", "end")
+    same(ran.out.decode(), f"a\na\n{row}a\n{row}a\nb\n", "what it prints")
+    ran = script(t, "open x.a", "list", "directory x.a (b)", "end")
+    same(ran.out.decode().split("\n", 1)[1], f"{row}a\n{row}b\n{row}a\n{row}b\n", "what it prints behind the first line")
+
+
+@case(differs={"llvm": "adds all, at the end"})
+def script_adds_nothing_twice_by_accident(t):
+    """Brackets without a name say nothing, so ADDLIB adds all members then."""
+    t.file("one.a", model.gnu([Member("a", b"1"), Member("b", b"2")]))
+    script(t, "create x.a", "addlib one.a ()", "save", "end")
+    t.names("x.a", "b", "a")
+
+
+@case(differs={"gnu": "never ends", "llvm": "doesn't know the list behind ADDLIB"})
+def script_adds_members_of_one_name(t):
+    """In the list of ADDLIB, each name takes the next member that has it, and a message says when there's none left."""
+    t.file("one.a", model.gnu([Member("a", b"1"), Member("b", b"2"), Member("a", b"3")]))
+    ran = script(t, "create x.a", "addlib one.a (a, b, a, a)", "save", "end")
+    true(b"a" in ran.err, f"a message should name a:\n{ran}")
+    t.says("p", "x.a", out="123")
+
+
+@case(differs={"llvm": "sets them to 0"})
+def script_keeps_the_fields_of_a_library(t):
+    """Members that ADDLIB adds keep date, owner and mode. Files get theirs with U only."""
+    kept = Member("a", b"1", date=OLD, uid=12, gid=34, mode=0o100755)
+    t.file("one.a", model.gnu([kept]))
+    t.files("b")
+    script(t, "create x.a", "addmod b", "addlib one.a", "save", "end")
+    t.is_archive("x.a", model.gnu([kept, Member("b", b"b\n")]))
+
+
+@case(differs=LLVM_KNOWS_LESS)
+def script_clears_an_archive(t):
+    """CLEAR throws all members away, also those that were there before."""
+    t.file("x.a", model.gnu([Member("a", b"1")]))
+    t.files("b")
+    script(t, "clear", "open x.a", "clear", "addmod b", "save", "end")
+    t.names("x.a", "b")
+    script(t, "open x.a", "clear", "save", "end")
+    t.is_archive("x.a", b"!<arch>\n")
+
+
+@case(differs={"llvm": "puts another file in its place"})
+def script_writes_over_what_is_there(t):
+    """CREATE doesn't care what is there. The new archive has its mode, and a second name of it sees the change."""
+    t.file("x.a", "no archive", mode=0o640)
+    os.link(t.path / "x.a", t.path / "other")
+    t.files("a")
+    script(t, "create x.a", "end")
+    same(t.bytes("x.a"), b"no archive", "the file before SAVE")
+    script(t, "create x.a", "addmod a", "save", "end")
+    t.is_archive("other", model.gnu([Member("a", b"a\n")]))
+    same(t.stat("x.a").st_mode & 0o777, 0o640, "the mode")
+
+
+@case(differs={"gnu": "succeeds", "llvm": "puts another file in its place"})
+def script_that_cant_save(t):
+    """If the archive can't be written, that's an error, and nothing else of the script is done."""
+    t.files("ab")
+    t.good("rc", "x.a", "a")
+    before = t.bytes("x.a")
+    os.chmod(t.path / "x.a", 0o444)
+    script(t, "create x.a", "addmod b", "save", "end", code=1)
+    t.is_archive("x.a", before)
+
+
+@case(differs={"gnu": "prints the table on standard output, and succeeds"})
+def script_with_a_directory_that_cant_be_written(t):
+    """If the file for the table can't be made, that's an error."""
+    t.file("x.a", model.gnu([Member("a", b"1")]))
+    ran = script(t, "directory x.a missing/list.txt", "end", code=1)
+    same(ran.out, b"", "what it prints")
+    script(t, "directory missing.a list.txt", "end", code=1)
+    same(t.there("list.txt"), False, "whether there's a table of nothing")
+
+
+@case(differs={"gnu": "prints tabs and some other characters, and takes them for spaces", "llvm": "takes a line for the name"})
+def script_with_other_characters(t):
+    """Tabs part words like spaces, and names may have all characters but those that mean something."""
+    names = ["a=b", "it's", "ü", "c@d#e", "[1]{2}"]
+    for name in names:
+        t.file(name, "x")
+    ran = script(t, "\tcreate\tx.a", "addmod " + "\t".join(names), "save", "end")
+    same(ran.out, b"", "what it prints")
+    t.names("x.a", *names)
+
+
+@case(differs={"gnu": "takes the name for a command", "llvm": "adds them at the end"})
+def script_with_files_called_like_commands(t):
+    """The name of a command is one at the beginning of a line only."""
+    for name in ("save", "end", "a"):
+        t.file(name, "x")
+    script(t, "create list", "addmod a", "addmod save, end", "save", "end")
+    t.names("list", "save", "end", "a")
+
+
+@case(differs={"gnu": "says that there's a mistake, and does it all the same"})
+def script_without_a_last_newline(t):
+    """The last line needs no newline, and END isn't needed either."""
+    t.files("a")
+    ran = t.ar("-M", given=b"create x.a\naddmod a\nsave")
+    same((ran.code, ran.out, ran.err), (0, b"", b""), "how it ends")
+    t.names("x.a", "a")
+
+
+@case(differs={"llvm": "wants no other word"})
+def script_beside_other_letters(t):
+    """What the command line says beside -M doesn't count, but for U, o, v and --output."""
+    t.file("some/a", "x")
+    t.files("b")
+    for words in (["-M", "y.a", "b"], ["rcSPM", "y.a"], ["-MfT"], ["-Mu"]):
+        ran = t.ar(*words, given=b"create x.a\naddmod some/a\nsave\nend\n")
+        same(ran.code, 0, f"the exit code of {words}")
+        t.is_archive("x.a", model.gnu([Member("a", b"x")]))
+    same(t.there("y.a"), False, "whether there's another archive")
+    t.ar("-MU", given=b"create x.a\naddmod b\nsave\nend\n")
+    same(t.bytes("x.a")[24:36], str(OLD).encode().ljust(12), "the date")
+
+
+@case(differs={"gnu": "goes on, writes the archive and succeeds", "llvm": "takes more names, and brackets as names"})
+def script_with_a_name_too_many(t):
+    """A command with a name too many or too few, or with one bracket, is a mistake."""
+    t.files("ab")
+    t.good("rc", "one.a", "a")
+    for line in ("save now", "create y.a z.a", "addlib one.a (a", "addlib one.a one.a", "addmod (a)", "list all", "create", "directory"):
+        script(t, "create x.a", "addmod a", line, "save", "end", code=1)
+        true(not t.there("x.a"), f"there should be no archive after {line!r}")

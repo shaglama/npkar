@@ -4,7 +4,7 @@
 
 An archiver for static libraries, `ar` and `ranlib` in one program, written in [Nitpick](https://github.com/alternative-intelligence-cp/nitpick).
 
-> **Not ready for use.** npkar does the work of `ar` and `ranlib` on the usual archives: it makes them, adds, replaces, deletes and moves members, lists, prints and extracts, all as GNU `ar` does and with the same bytes. It makes thin ones as well, which only name their members, and with `--format` those of the BSDs, macOS and Windows. It knows no scripts yet. [The plan](roadmap/plan/05-MASTER-PARALLEL-EXECUTION-PLAN.md#2-checkpoints) says how far it is, and [the list of pending cases](tests/cases/pending.txt) what's missing.
+> **Not ready for use.** npkar does the work of `ar` and `ranlib` on the usual archives: it makes them, adds, replaces, deletes and moves members, lists, prints and extracts, all as GNU `ar` does and with the same bytes. It makes thin ones as well, which only name their members, and with `--format` those of the BSDs, macOS and Windows, and it does the scripts of `ar -M`. [The plan](roadmap/plan/05-MASTER-PARALLEL-EXECUTION-PLAN.md#2-checkpoints) says what's missing: above all, tests in large builds.
 
 ## What it's going to be
 
@@ -21,7 +21,7 @@ It's the fifth of a family: the C compiler [npkcee](https://github.com/shaglama/
 | | |
 | :--- | :--- |
 | [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and 36 packages of work with 8 checkpoints |
-| [The cases](docs/TESTING.md#the-cases) | 286 cases: small jobs with a known result, tried with GNU `ar` and `llvm-ar`. They found 76 places where npkar will differ from GNU `ar`, each [with its reason](roadmap/plan/02-COMMAND-LINE-AND-OPERATIONS-SPEC.md#9-where-npkar-differs-from-gnu-ar-246) |
+| [The cases](docs/TESTING.md#the-cases) | 303 cases: small jobs with a known result, tried with GNU `ar` and `llvm-ar`. They found 85 places where npkar will differ from GNU `ar`, each [with its reason](roadmap/plan/02-COMMAND-LINE-AND-OPERATIONS-SPEC.md#9-where-npkar-differs-from-gnu-ar-246) |
 | [The program](src/npkar.npk) | the command line, readers for all kinds of archives and objects, listing, extracting, and changing archives, in `src/` |
 | [Testing](docs/TESTING.md) | how to run all of it, and how to write a case |
 | [For agents](AGENTS.md) | the rules for whoever works on this, human or not |

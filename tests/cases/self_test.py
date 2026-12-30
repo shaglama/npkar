@@ -4,9 +4,6 @@
 GNU ar takes npkar's place: once as it is, when just the cases must fail that name it in `differs`, and
 then behind a script that spoils one thing each time, when the cases that are named here must fail.
 Without this, a harness that lets everything pass would look like a good archiver.
-
-A list of pending cases is tried too: with just the cases that GNU ar fails, all is well, and one more on it
-is a failure.
 """
 import concurrent.futures
 import os
@@ -61,13 +58,6 @@ def main():
             jobs = [(program, *FAULTS.get(what, ("", []))[1]) for what, program in programs.items()]
             found = dict(zip(programs, pool.map(lambda job: failures(*job), jobs)))
         known = {name for name, (_, differs) in harness.CASES.items() if "gnu" in differs}
-        pending = pathlib.Path(folder) / "pending.txt"
-        some = ["table", "field"]  # words in names: enough cases of both sorts
-        for more, want in ([], set()), (["table_of_members"], {"table_of_members"}):
-            pending.write_text("# what GNU ar does otherwise\n" + "\n".join(sorted(known) + more) + "\n")
-            got, r = failures(programs["nothing is wrong"], "--pending", str(pending), *some)
-            if got != want or (r.returncode != 0) != bool(want):
-                wrong.append(f"with a list of pending cases{' that has one too many' if more else ''}, these fail: {sorted(got)}, exit {r.returncode}")
     plain, r = found.pop("nothing is wrong")
     if plain != known:
         wrong.append(f"with GNU ar as it is, these fail or pass against their marks: {sorted(plain ^ known)}\n{r.stdout[-1500:]}{r.stderr[-1500:]}")

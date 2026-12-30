@@ -20,6 +20,7 @@ use "./io/text.npk".*;
 use "./driver/cli.npk".*;
 use "./driver/messages.npk".*;
 use "./driver/ranlib.npk".*;
+use "./driver/script.npk".*;
 use "./driver/usage.npk".*;
 use "./edit/add.npk".*;
 use "./edit/change.npk".*;
@@ -69,7 +70,7 @@ func:missing_yet = string(Session->:s) never fails {
     pick (p.operation) {
         (Operation.Replace, Operation.Append, Operation.Delete, Operation.Move, Operation.List, Operation.Print, Operation.Extract,
          Operation.Index, Operation.Nothing) { },
-        (Operation.Script)  { pass "-M"; },
+        (Operation.Script)  { },
         (Operation.Check)   { pass "--check"; }
     }
     if (p.json_list)   { pass "--json"; }
@@ -83,6 +84,7 @@ func:run = NIL(Session->:s, Out->:o) never fails {
     pick (s.opts.operation) {
         (Operation.Replace, Operation.Append, Operation.Delete, Operation.Move) { pass raw change_archive(s, o); },
         (Operation.Index) { pass raw index_archive(s); },
+        (Operation.Script) { pass raw run_script(s, o); },
         (Operation.List)  { if (s.opts.make_index) { pass raw index_archive(s); } }, // ts makes the index and lists nothing
         (*)               { }
     }

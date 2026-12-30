@@ -163,33 +163,39 @@ A named pipe or a device as the archive is an error.
 
 ## 7. Scripts (`-M`)
 
-The language of the MRI librarian, from standard input. One command a line; commands in large, small or mixed letters (`case:script_in_mixed_letters`); names parted by commas or spaces; `*` or `;` begins a comment (`case:script_with_comments`); a `+` at the end of a line continues it (`case:script_with_long_lines`).
+The language of the MRI librarian, from standard input, which is read to its end before the first command is done.
+
+- One command a line, in large, small or mixed letters (`case:script_in_mixed_letters`). Its name is one at the beginning of a line only, so a file may be called `save` (`case:script_with_files_called_like_commands`).
+- Spaces, tabs and commas part names, and `(` and `)` are words of their own. A name may have all other characters (`case:script_with_other_characters`).
+- `*` or `;` begins a comment, also in the middle of a word (`case:script_with_comments`).
+- A `+` that stands alone at the end of a line takes the next one in (`case:script_with_long_lines`).
+- A carriage return at the end of a line is no part of it (`case:script_with_line_ends_of_windows`), and the last line needs no newline (`case:script_without_a_last_newline`).
 
 | Command | What it does |
 | :--- | :--- |
-| `CREATE FILE` | begin a new archive, which replaces whatever is there when it's saved |
+| `CREATE FILE` | begin a new archive, which replaces whatever is there when it's saved (`case:script_writes_over_what_is_there`) |
 | `CREATETHIN FILE` | the same, thin (`case:script_makes_a_thin_archive`) |
 | `OPEN FILE` | begin with an archive that's there. A thin one stays thin (`case:script_keeps_a_thin_archive_thin`) |
 | `ADDMOD FILE, …` | add files **at the front**, in their order (`case:script_makes_an_archive`) |
-| `ADDLIB FILE` | add all members of an archive, **each at the front**, so in the opposite order (`case:script_adds_a_library`) |
-| `ADDLIB FILE (NAME, …)` | add these members at the front, in the order of the list (`case:script_adds_a_part_of_a_library`) |
-| `DELETE NAME, …` | delete members. If one isn't there, that's an error (`case:script_with_names_that_arent_there`) |
-| `REPLACE FILE, …` | replace members, which keep their places; one that isn't there is added at the end, with a warning |
-| `EXTRACT NAME, …` | write members to the current directory (`case:script_extracts`) |
-| `LIST` | `Current open archive is NAME`, then the members: as with `tv` those that come from an archive, by name only those that are files yet (`case:script_lists`) |
-| `DIRECTORY FILE [(NAME, …)] [OUTPUT]` | the table of an archive, in its order, on standard output or in a file (`case:script_writes_a_directory`) |
-| `VERBOSE` | tables of `DIRECTORY` from here on as with `v` |
-| `CLEAR` | forget what was done since `CREATE` or `OPEN` (`case:script_starts_over`) |
+| `ADDLIB FILE` | add all members of an archive, **each at the front**, so in the opposite order (`case:script_adds_a_library`), and with the fields that they have there (`case:script_keeps_the_fields_of_a_library`). `()` behind it says nothing (`case:script_adds_nothing_twice_by_accident`) |
+| `ADDLIB FILE (NAME, …)` | add these members at the front, in the order of the list (`case:script_adds_a_part_of_a_library`). Each name takes the next member that has it (`case:script_adds_members_of_one_name`) |
+| `DELETE NAME, …` | delete all members of these names (`case:script_takes_all_of_one_name`). If there's none, that's an error (`case:script_with_names_that_arent_there`) |
+| `REPLACE FILE, …` | replace all members of these names, each in its place (`case:script_replaces_neighbours`). One that isn't there is added at the end, with a warning, from the last name to the first (`case:script_takes_names_from_the_last`) |
+| `EXTRACT NAME, …` | write the first member of each name to the current directory (`case:script_extracts`), from the last name to the first. A file that's new can be one (`case:script_extracts_a_new_file`) |
+| `LIST` | `Current open archive is NAME`, then the members: as with `tv` those that come from an archive, by the path in the script those that are files yet (`case:script_lists`) |
+| `DIRECTORY FILE [(NAME, …)] [OUTPUT]` | the table of an archive, or of all members of these names, from the last name to the first, on standard output or in a file (`case:script_writes_a_directory`) |
+| `VERBOSE` | tables of `DIRECTORY` as with `v` from here on, and `x - NAME` for `EXTRACT`; or, if that's so already, as without. `LIST` turns it on too (`case:script_shows_tables_with_v`) |
+| `CLEAR` | throw away all members, also those that were there when the archive was opened (`case:script_starts_over`, `case:script_clears_an_archive`) |
 | `SAVE` | write the archive (`case:script_changes_an_archive`), and close it (`case:script_after_save`) |
 | `END` | the end. What isn't saved is lost |
 
 - An archive that a script makes has an index (`case:script_archive_has_an_index`).
-- Names of members are compared whole, and stored without their directories.
-- A carriage return at the end of a line is no part of it (`case:script_with_line_ends_of_windows`).
+- Names of members are compared whole, those of new files by the path in the script. They're stored without their directories.
 - If `ADDLIB`, `DIRECTORY` or `EXTRACT` names a member that isn't there, a warning says so (`NPKAR-ARC-005`), and the script goes on (`case:script_goes_on_without_a_member`).
-- The first mistake ends the script with an error and the number of its line. What was saved before stays, and nothing else is written or left behind (`case:script_with_a_mistake`, `case:script_without_an_archive`, `case:script_leaves_nothing_behind`).
+- The first mistake ends the script with an error and the number of its line. What was saved before stays, and nothing else is written or left behind (`case:script_with_a_mistake`, `case:script_with_a_name_too_many`, `case:script_without_an_archive`, `case:script_leaves_nothing_behind`). So does an archive or a table that can't be written (`case:script_that_cant_save`, `case:script_with_a_directory_that_cant_be_written`).
 - One library may be added twice (`case:script_adds_a_library_and_a_part_of_it`).
 - `LIST` names the archive as `CREATE` or `OPEN` did. GNU `ar` names its temporary file there.
+- What else the command line says doesn't count, but for `U`, `o`, `v`, `--output` and `--format` (`case:script_beside_other_letters`).
 
 ## 8. `ranlib`
 
@@ -235,6 +241,11 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:ranlib_with_an_unknown_option` | B | says that it doesn't know it, goes on and succeeds | error |
 | `case:table_that_cant_be_written` | B | succeeds | error |
 | `case:script_with_a_mistake` | B | goes on, writes the archive and succeeds | stops with an error |
+| `case:script_replaces_neighbours` | A | drops all but the first of several members of one name that stand side by side, when they're replaced | replaces each |
+| `case:script_with_a_name_too_many` | B | the same | the same |
+| `case:script_that_cant_save` | B | says that it can't write the archive, and succeeds | error |
+| `case:script_with_a_directory_that_cant_be_written` | B | prints the table on standard output instead, and succeeds | error |
+| `case:script_adds_members_of_one_name` | B | doesn't end if a name in the list comes again | takes the next member of that name |
 | `case:script_leaves_nothing_behind` | B | leaves temporary files | leaves none |
 | `case:extracting_into_a_pipe` | B | waits for somebody to read it, for ever | error |
 | `case:half_a_file_behind_a_link` | A | removes the link and leaves half of the member in the file that it led to | empties the file and leaves the link |
@@ -270,6 +281,10 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:other_kinds_without_symbols` | D | the same | |
 | `case:option_of_aix` | D | refuses `-X32_64`, though its manual says that it's ignored | ignores it |
 | `case:messages_as_json` | D | has no `--json-diag` | has it |
+| `case:script_with_other_characters` | C | prints tabs, quotes and all that isn't ASCII, and takes them for spaces | takes tabs for spaces and all others for a part of the name |
+| `case:script_without_a_last_newline` | C | says that the last line is a mistake, and does it | does it |
+| `case:script_extracts_a_new_file` | D | can't extract what a script has just added | extracts it |
+| `case:script_with_files_called_like_commands` | D | takes such a name for a command, wherever it stands | takes it for a name |
 | `case:script_in_mixed_letters` | D | knows commands in large or in small letters | in any |
 | `case:format_gnu` | D | has no `--format` | has it |
 | `case:format_bsd` | D | the same | |
@@ -290,7 +305,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:members_of_a_thin_archive_with_L` | D | the same | |
 | `case:adding_the_members_with_their_own_fields` | D | the same | |
 
-Four more that no case can show: an archive is replaced in one step (A, §6; `AT-15`). An owner above 999,999 is stored as 0, and not as the first six of its digits (A, doc 01 §1; a unit test of `WP-18`). Messages have other words. And 10,000 members don't take long (`AT-20`).
+Four more that no case can show: an archive is replaced in one step (A, §6; `AT-15`). An owner above 999,999 is stored as 0, and not as the first six of its digits (A, doc 01 §1; a unit test of `WP-18`). Messages have other words, and a script gets no prompt on a terminal. And 10,000 members don't take long (`AT-20`).
 
 ## 10. Messages
 
@@ -344,6 +359,7 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-SCR-003` | Error | no archive is open |
 | `NPKAR-SCR-004` | Error | no member of this name |
 | `NPKAR-SCR-005` | Warning | not a member yet, and added |
+| `NPKAR-SCR-006` | Error | a name too many, or a bracket |
 | `NPKAR-GEN-001` | Fatal | a defect of `npkar`, or no memory |
 
 The severity gives the exit code: Error 1, Fatal 2, `NPKAR-GEN-001` 3; the highest reported code but for 1, which counts before 2.

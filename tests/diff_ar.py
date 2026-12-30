@@ -15,6 +15,7 @@ import concurrent.futures
 import os
 import pathlib
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -66,7 +67,8 @@ class Job:
         # What a thin archive opens. GNU ar can't read one that has another archive's member twice (doc 02 §9), so each comes once
         self.opened = self.dice.choice([["in.a"], ["./in.a"], ["dir/thin.a"], ["x.a", "x.a"], []])
         self.stored = []  # in a job with a kind: the names that are in the archive
-        self.commands = [self.kind_command() if self.kind else self.command() for _ in range(self.dice.randrange(1, 13))]
+        self.scripts = not self.kind and not self.thin and self.dice.random() < 0.2
+        self.commands = [self.kind_command() if self.kind else self.script() if self.scripts and self.dice.random() < 0.6 else self.command() for _ in range(self.dice.randrange(1, 13))]
 
     def make(self, folder):
         dice = random.Random(self.dice.random())
@@ -78,7 +80,7 @@ class Job:
                 path.chmod(dice.choice([0o644, 0o755, 0o600, 0o4755]))
                 date = dice.choice(DATES)
                 os.utime(path, (date, date))
-        if self.kind:  # and archives, for L
+        if self.kind or self.scripts:  # and an archive, for L and ADDLIB
             subprocess.run(["ar", "rc", "in.a", *(f"./{n}" for n in self.names[:3])], cwd=folder, check=True)
             os.utime(folder / "in.a", (1_300_000_000, 1_300_000_000))
         if self.thin:  # archives, whose members get into a thin one instead of them
@@ -115,6 +117,34 @@ class Job:
                 self.stored.remove(words[0])
         dice.shuffle(letters)
         return ["ar", "".join(letters), f"--format={self.kind}", "x.a", *(f"./{word}" if word.startswith("-") else word for word in words)], {}
+
+    def script(self):
+        """The same as a script for -M, which env has as "script". GNU ar can't extract a new file, nor add a library twice, and prints names with
+        letters beyond ASCII (doc 02 §9)."""
+        dice, lines = self.dice, []
+        names = [name for name in self.names if name.isascii()]
+        some = lambda most=3: dice.sample(names, dice.randrange(1, min(most, len(names)) + 1))
+        lines.append(dice.choice(["open x.a", "open x.a", "create x.a", "OPEN in.a" if dice.random() < 0.1 else "create x.a"]))
+        library, new_files = True, False
+        for _ in range(dice.randrange(1, 8)):
+            what = dice.choice(["addmod", "addmod", "replace", "delete", "addlib", "list", "directory", "verbose", "extract", "clear" if dice.random() < 0.3 else "list"])
+            words = some()
+            if what in ("addmod", "replace"):
+                new_files = True
+                lines.append(f"{what} {dice.choice([', ', ' ']).join(dice.choice(['', '', 'dir/']) + name for name in words)}")
+            elif what == "addlib" and library:
+                library = False
+                members = [name for name in words if name in self.names[:3]]
+                lines.append("addlib in.a" + (f" ({', '.join(members)})" if members else ""))
+            elif what == "directory":
+                lines.append(f"directory {dice.choice(['x.a', 'in.a'])}" + (f" ({','.join(words)})" if dice.random() < 0.6 else "") + (" out/table" if dice.random() < 0.3 else ""))
+            elif what in ("delete", "extract") and (what == "delete" or not new_files):
+                lines.append(f"{what} {' '.join(words[:1] if what == 'delete' else words)}")
+            elif what in ("list", "verbose", "clear"):
+                lines.append(what)
+            if dice.random() < 0.15:
+                lines.append(dice.choice(["", "* a comment", "save", "; save"]))
+        return ["ar", dice.choice(["-M", "-M", "-MU", "cM"]), "--output=out"], {"script": "\n".join([*lines, *dice.choice([["save", "end"], ["save"], ["end"]])]) + "\n"}
 
     def command(self):
         """A list of words, and the variables of the environment."""
@@ -166,7 +196,7 @@ def seen(folder):
     """All files, without the date that an index has of now."""
     found = {}
     for path in sorted(folder.rglob("*")):
-        if path.is_file():
+        if path.is_file() and not re.fullmatch(r"st\w{6}", path.name):  # which a script of GNU ar leaves behind
             stat = path.stat()
             path.chmod(0o600)
             data = path.read_bytes()
@@ -203,6 +233,14 @@ def goes_wrong(words, archive):
     return place in files and place in there or any(before == place and name in files for before, name in zip(there, there[1:]))
 
 
+def has_equal_names(folder, script):
+    """Whether two members may have one name when a script replaces some. If they're neighbours, GNU ar drops the second one (doc 02 §9)."""
+    archives = [name for name in ("x.a", "in.a") if name in script and (folder / name).exists()]
+    names = [name for archive in archives for name in subprocess.run([NPKAR, "t", archive], cwd=folder, capture_output=True, text=True).stdout.splitlines()]
+    added = [word for line in script.splitlines() if line.startswith(("addmod", "replace")) for word in line.replace(",", " ").split()[1:]]
+    return len(set(names + added)) < len(names + added)
+
+
 def in_words(one, other):
     """What two sets of files differ in."""
     for name in sorted(one.keys() | other.keys()):
@@ -230,16 +268,29 @@ def one(number, verbose=False, commands=None):
         (pathlib.Path(name) / "npkar-ranlib").symlink_to(NPKAR)
         done, other = [], "llvm-ar" if job.kind else "GNU ar"
         for words, env in job.commands if commands is None else commands:
-            if not job.kind and goes_wrong(words, folders["gnu"] / "x.a"):
+            env = dict(env)
+            script = env.pop("script", None)
+            if script and "replace" in script and has_equal_names(folders["gnu"], script):
                 continue
-            done.append(" ".join([*(f"{k}={v}" for k, v in env.items()), *words]))
-            ran = {}
+            if not job.kind and script is None and goes_wrong(words, folders["gnu"] / "x.a"):
+                continue
+            done.append(" ".join([*(f"{k}={v}" for k, v in env.items()), *words, *([f"<<< {script!r}"] if script else [])]))
+            ran, never_ends = {}, False
             for tool, folder in folders.items():
                 program = (LLVM_AR if job.kind else words[0]) if tool == "gnu" else NPKAR if words[0] == "ar" else f"{name}/npkar-ranlib"
-                ran[tool] = subprocess.run([program, *words[1:]], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, timeout=60,
-                                           env={"PATH": os.environ["PATH"], "LC_ALL": "C", "TZ": "UTC", **env})
+                try:
+                    ran[tool] = subprocess.run([program, *words[1:]], cwd=folder, capture_output=True, input=(script or "").encode(), timeout=10 if script and tool == "gnu" else 60,
+                                               env={"PATH": os.environ["PATH"], "LC_ALL": "C", "TZ": "UTC", **env})
+                except subprocess.TimeoutExpired:
+                    if tool != "gnu" or not script:
+                        raise
+                    never_ends = True
+                    break
+            if never_ends:
+                return ""  # some scripts that add a library do this to GNU ar (doc 02 §9), and nothing can be compared then
             gnu, ours = ran["gnu"], ran["npkar"]
-            gnu.stdout = b"".join(line for line in gnu.stdout.splitlines(True) if not line.startswith(b"bfd plugin: ")) # LLVM's plugin about a file of any kind
+            gnu.stdout = b"".join(line for line in gnu.stdout.splitlines(True) if not line.startswith(b"bfd plugin: "))  # LLVM's plugin about a file of any kind
+            gnu.stdout, ours.stdout = (re.sub(rb"(?m)^Current open archive is .*$", b"Current open archive is (its name)", text) for text in (gnu.stdout, ours.stdout))
             if verbose:
                 print(done[-1], f"  GNU ar: {gnu.returncode} {gnu.stdout[-300:]} {gnu.stderr[-200:]}", f"  npkar:  {ours.returncode} {ours.stdout[-300:]} {ours.stderr[-200:]}", sep="\n")
             wrong = ""
@@ -267,6 +318,8 @@ def shorter(number):
         smaller = False
         tries = [commands[:i] + commands[i + 1:] for i in reversed(range(len(commands)))]
         for i, (words, env) in enumerate(commands):
+            lines = env.get("script", "").splitlines(True)
+            tries += [[*commands[:i], (words, {**env, "script": "".join(lines[:k] + lines[k + 1:])}), *commands[i + 1:]] for k in range(len(lines))]
             tries += [[*commands[:i], ([*words[:k], *words[k + 1:]], env), *commands[i + 1:]] for k in range(2, len(words)) if words[k] != "x.a" and not words[k].startswith("--format")]
             tries += [[*commands[:i], ([words[0], words[1].replace(c, ""), *words[2:]], env), *commands[i + 1:]] for c in words[1] if c in "vfsSuUDcPoO"]
         for fewer in tries:

@@ -17,8 +17,6 @@ Small jobs, each for one question, with an answer that's known. They run with fo
 
 `tests/model.py` makes the expected archives and `tests/objects.py` the objects. Neither uses a compiler or an archiver. `tests/cases/self_test.py` puts faulty archivers in `npkar`'s place, and the cases have to notice each.
 
-While `npkar` grows, `tests/cases/pending.txt` lists the cases that it can't pass yet. A case on the list that passes is a failure too: take it off. The list is empty at checkpoint 5.
-
 ## 3. The separate reader (`tests/ar_audit.py`, `AT-11`)
 
 A Python program that reads any kind of archive by doc 01 and writes an `ArchiveListingV1`. It shares nothing with `tests/model.py` but the document.
