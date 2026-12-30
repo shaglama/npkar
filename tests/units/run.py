@@ -489,7 +489,21 @@ def random_macho(dice, most=8):
     return data, [name for name, kind, _, value in rows if kind & 1 and not kind & 0xE0 and (kind & 0x0E or value)]
 
 
-RANDOM_OBJECTS = {"Mach-O": random_macho, "ELF": random_elf, "COFF": random_coff, "import": random_import}
+def random_gcc(dice, most=8):
+    """An ELF object with GCC's own code: its lists count, and the table of the object doesn't."""
+    rows = [[(dice.choice(["foo", "bar", "_Z1fv", "ü"]) + str(i), dice.randrange(5), dice.choice(["", "group"])) for i in range(dice.randrange(most))]
+            for _ in range(dice.choice([1, 1, 2, 3]))]
+    others = [(".text.gnu", 1, 6, b"x"), (".gnu.lto_.ext_symtab.1", 1, 0, b"\1\2"), (".gnu.lto_.symtab.packed", 1, 0x800, b"packed")]
+    lists = [objects.gcc_list(*names, part=f"{i:x}") for i, names in enumerate(rows)]
+    data = objects.elf("slim", ("local", 0), bits=dice.choice([32, 64]), order=dice.choice("<>"), more=[*others, *lists], extended=dice.random() < 0.2,
+                       table=dice.random() < 0.8)
+    return data, [name for names in rows for name, kind, _ in names if kind in (0, 1, 4)]
+
+
+RANDOM_OBJECTS = {"GCC": random_gcc, "Mach-O": random_macho, "ELF": random_elf, "COFF": random_coff, "import": random_import}
+
+
+KIND_NAMES = {"GCC": "ELF"}  # what the driver calls it, if that's something else
 
 
 @functools.cache  # they take longer to make than npkar takes to read them
@@ -499,12 +513,16 @@ def random_objects():
     for kind, make in RANDOM_OBJECTS.items():
         for i in range(200):
             data, symbols = make(dice)
-            made[f"{kind}{i}"] = (data, kind, symbols)
+            made[f"{kind}{i}"] = (data, KIND_NAMES.get(kind, kind), symbols)
         data, symbols = make(dice, 70_000)
-        made[f"{kind}-large"] = (data, kind, symbols)
+        made[f"{kind}-large"] = (data, KIND_NAMES.get(kind, kind), symbols)
     many = objects.elf("foo")
     many = many[:60] + b"\xff\0" + many[62:]  # so many sections that their headers would go on behind the end
-    for i, data in enumerate([many, b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
+    lists = [objects.gcc_list("one", "two")]
+    for wrong in (lists[0][3][:-1], lists[0][3] + b"x", lists[0][3].replace(b"two", b"\0wo"), lists[0][3].replace(b"two\0\0\0", b"two\0\0\5"), b"no list"):
+        lists.append((*lists[0][:3], wrong))
+    broken = [objects.elf("foo", more=[lists[0], wrong]) for wrong in lists[1:]]
+    for i, data in enumerate([*broken, many, b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
         made[f"file{i}"] = (data, "file", [])
     return made
 
@@ -593,12 +611,19 @@ PLANTED = [
     ("src/read/thin.npk", "if (raw same_name(s, a.inner[k].path, path)) { pass k; }", "if (true) { pass k; }"),
     ("src/read/archive.npk", "h.role != Role.Table && a.index == 0i64", "h.role != Role.Table"),
     ("src/read/archive.npk", "if (size - at >= HEADER_LEN) { pass false; }", ""),
-    ("src/objects/elf.npk", "raw fits(texts.at, texts.len, 1i64, e.len)", "raw fits(texts.at, texts.len, 1i64, 1000000000i64)"),
-    ("src/objects/elf.npk", "raw fits(t.at, t.len, 1i64, e.len)", "raw fits(t.at, t.len, 1i64, 1000000000i64)"),
+    ("src/objects/elf.npk", "texts.type != SHT_STRTAB || !(raw is_inside(e, texts))", "texts.type != SHT_STRTAB"),
+    ("src/objects/elf.npk", "t.row != row || !(raw is_inside(e, t))", "t.row != row"),
     ("src/objects/elf.npk", "pass raw fits(e.sections, e.count, row, len);", "pass true;"),
     ("src/objects/elf.npk", "int64:section = is (e.wide) : 6i64 : 14i64;", "int64:section = is (e.wide) : 6i64 : 12i64;"),
-    ("src/objects/elf.npk", "x.link = raw u32_at(b, l.at + 8i64 + (4i64 * size), e.big);", "x.link = raw u32_at(b, l.at + 40i64, e.big);"),
+    ("src/objects/elf.npk", "link: raw u32_at(b, at + 8i64 + (4i64 * size), e.big)", "link: raw u32_at(b, at + 40i64, e.big)"),
     ("src/objects/elf.npk", "is (count == 0i64) : zero.len : count", "count"),
+    ("src/objects/gcc.npk", "kind != GCC_UNDEFINED && kind != GCC_WEAK_UNDEFINED", "kind != GCC_UNDEFINED"),
+    ("src/objects/gcc.npk", "if (kind > GCC_COMMON) { pass false; }", ""),
+    ("src/objects/gcc.npk", "if (group == until || until - group <= BEHIND_NAMES) { pass false; }", "if (group == until) { pass false; }"),
+    ("src/objects/gcc.npk", "if (to == at || to == until) { pass false; }", "if (to == until) { pass false; }"),
+    ("src/objects/elf.npk", "x.type == SHT_PROGBITS && (x.flags & SHF_COMPRESSED) == 0i64", "x.type == SHT_PROGBITS"),
+    ("src/objects/elf.npk", "if (f.gcc.count > 0i64 || f.table.type == 0i64) { pass true; }", "if (f.table.type == 0i64) { pass true; }"),
+    ("src/objects/symbols_of.npk", "while (s.symbols.count > before)", "while (false)"),
     ("src/objects/macho.npk", "(type & N_TYPE) != 0i64 || value != 0i64", "(type & N_TYPE) != 0i64"),
     ("src/objects/macho.npk", "(type & N_STAB) != 0i64", "false"),
     ("src/objects/macho.npk", "bool:big = magic == MH_CIGAM || magic == MH_CIGAM_64;", "bool:big = magic == MH_CIGAM_64;"),

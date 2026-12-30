@@ -2,10 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-14 — GCC's own code
-index_of_gccs_code_beside_machine_code
-index_of_gccs_own_code
-
 # WP-15 — LLVM's bitcode
 index_of_assembly_in_llvms_code
 index_of_llvms_own_code

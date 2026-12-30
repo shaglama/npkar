@@ -225,6 +225,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** both cases for GCC's code pass in the driver, and objects of `gcc` and `g++` with `-flto`, `-fcommon`, `-ffat-lto-objects` and `-O0` to `-O3` give GNU `ar`'s index.
 
+**As built.** 49 objects do, 32-bit ones, packed ones and one of `ld -r` among them. `elf.npk` goes over the headers of all sections once and looks at the names of those that could be a list, so an object with 10,000 sections costs two reads.
+
 ### WP-15 — LLVM's bitcode
 
 **Read.** Doc 03 §5. *LLVM Bitcode File Format* at llvm.org/docs/BitCodeFormat.html: "Bitstream Format", "MODULE_BLOCK Contents", "STRTAB_BLOCK Contents". `../npkld/src/io/inflate.npk` for reading bits.
