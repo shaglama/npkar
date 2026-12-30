@@ -185,9 +185,10 @@ FUNCTION, VARIABLE, ALIAS, IFUNC = 8, 7, 14, 18
 INTERNAL_LINKAGE, PRIVATE_LINKAGE, AVAILABLE_ELSEWHERE = 3, 9, 12
 
 
-def bitcode(*modules, wrapper=False, forms=False, version=2, short=0):
+def bitcode(*modules, wrapper=False, forms=False, version=2, short=0, away=0):
     """LLVM's own code. A module: (symbols, layout of data, assembly). A symbol: (name, record=FUNCTION, linkage=0, defined=True).
-    With `forms` records have forms of their own instead of the plain one. The table of names is `short` of so many bytes."""
+    With `forms` records have forms of their own instead of the plain one. The table of names is `short` of so many bytes, or the
+    names are said to stand so many bytes further on (`away`)."""
     bits, table = Bits(), bytearray()
     bits.words += b"BC\xc0\xde"
     bits.block(13, lambda: bits.record(1, list(b"LLVM20.1.8"), width=5), width=5)
@@ -213,7 +214,7 @@ def bitcode(*modules, wrapper=False, forms=False, version=2, short=0):
         if assembly:
             bits.record(4, list(assembly.encode()))
         for name, record, linkage, defined in symbols:
-            at, size = len(table), len(name.encode())
+            at, size = len(table) + away, len(name.encode())
             table.extend(name.encode())
             if record == FUNCTION and forms:
                 bits.fixed(5, 4)

@@ -561,7 +561,7 @@ def random_objects():
     lists.append(objects.gcc_list("one", ("", 0, "group")))
     broken = [objects.elf("foo", more=[lists[0], wrong]) for wrong in lists[1:]]
     code = objects.bitcode((["foo", "bar"], "e-m:e", ""))
-    broken += [objects.bitcode((["foo"], "e-m:e", ""), version=1), objects.bitcode((["foo"], "e-m:e", ""), short=1), objects.bitcode((["a", "fo\0o"], "e-m:e", "")), code[:-8], code[:4], code + b"x", code + b"text" * 9, objects.bitcode(), code[:60] + b"\xff" * 8 + code[68:]]
+    broken += [objects.bitcode((["foo"], "e-m:e", ""), version=1), objects.bitcode((["foo"], "e-m:e", ""), short=1), objects.bitcode((["foo"], "e-m:e", ""), away=2 ** 40), objects.bitcode((["a", "fo\0o"], "e-m:e", "")), code[:-8], code[:4], code + b"x", code + b"text" * 9, objects.bitcode(), code[:60] + b"\xff" * 8 + code[68:]]
     broken.append(objects.elf("foo", more=[(".llvm.lto", 1, 0, code[:-8])]))
     other = objects.Bits()
     other.block(99, lambda: other.record(1, [2] * 20))
