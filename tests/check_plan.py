@@ -5,6 +5,7 @@
   What's `done` has all of its files. Checkpoints cover all packages, and one that's `done` has only such.
 - Every gate has a package that adds it. scripts/verify_all.sh has those of all packages that are done, and
   no others, and docs/TESTING.md and the workflow name them.
+- No case is pending any more that belongs to a package that's done.
 - Doc 02 §9 lists just the cases that GNU ar does otherwise. A case that a document names is there.
 - The codes in doc 02 §10 are numbered without a gap, and each that the documents name is one of them.
 - Links and paths in all documents lead somewhere, or a package is going to make them.
@@ -191,6 +192,15 @@ for name in re.findall(r"--skip (\S+)", workflow):
     if not re.search(rf"^#\s+{re.escape(name)}\b", workflow, re.M):
         fault(".github/workflows/ci.yml", f"its head doesn't say why {name} is left out")
 
+pending = ROOT / "tests/cases/pending.txt"
+if pending.exists():
+    package = None
+    for line in pending.read_text().splitlines():
+        if m := re.match(r"# (WP-\d\d) — ", line):
+            package = m[1]
+        elif line and not line.startswith("#") and packages.get(package, {}).get("done", True):
+            fault("tests/cases/pending.txt", f"{line} is below {package}, which is done")
+
 # --- cases and codes ------------------------------------------------------------------------
 
 table = {}
@@ -308,6 +318,7 @@ PLANTED = [
     ("README.md", "(docs/TESTING.md)", "(docs/TESTS.md)", "leads nowhere"),
     ("README.md", f"{number} cases: small jobs", f"{number - 1} cases: small jobs", f"it says {number - 1} cases"),
     ("AGENTS.md", "`scripts/build.sh` is", "`scripts/make.sh` is", "there's no scripts/make.sh"),
+    ("tests/cases/pending.txt", "# WP-28 — ", "# WP-01 — ", "below WP-01, which is done"),
     ("tests/tools.toml", 'version = "2.46"', 'version = "2.47"', "its versions"),
 ]
 

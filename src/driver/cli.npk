@@ -1,0 +1,48 @@
+// From the words of the command line to Options (plan doc 02 §1; first version, WP-03: rc, t and p).
+
+mod:cli;
+
+use "../contracts/handles.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "./messages.npk".*;
+
+func:set_operation = NIL(Session->:s, Operation:op) never fails {
+    if (s.opts.operation != Operation.Nothing) { pass raw say(s, CLI_TWO, NO_NAME, ""); }
+    s.opts.operation = op;
+    pass NIL;
+};
+
+func:read_letters = NIL(Session->:s, string:word) never fails {
+    for (int64:i in 0i64...word.len) {
+        uint8:c = word.ptr[i];
+        if (i == 0i64 && c == 45u8 && word.len > 1i64) { continue; } // -
+        if (c == 114u8)      { drop set_operation(s, Operation.Replace); } // r
+        else if (c == 116u8) { drop set_operation(s, Operation.List); }    // t
+        else if (c == 112u8) { drop set_operation(s, Operation.Print); }   // p
+        else if (c == 99u8)  { s.opts.quiet = true; }                      // c
+        else { drop say(s, CLI_UNKNOWN, NO_NAME, string_concat(raw text_part(word, i, 1i64), ", which npkar doesn't have yet")); }
+    }
+    pass NIL;
+};
+
+// Fills s.opts. If there's something wrong with the command line, s.exit_code says so.
+pub func:read_command = NIL(Session->:s, cstring[]:argv) never fails {
+    if (argv.len < 2i64) { pass raw say(s, CLI_NO_OPERATION, NO_NAME, ""); }
+    drop read_letters(s, string_from_bytes(argv[1i64].ptr, argv[1i64].len));
+    if (s.exit_code != EXIT_OK) { pass NIL; }
+    if (s.opts.operation == Operation.Nothing) { pass raw say(s, CLI_NO_OPERATION, NO_NAME, ""); }
+    for (int64:i in 2i64...argv.len) {
+        string:word = string_from_bytes(argv[i].ptr, argv[i].len);
+        if (word.len > 1i64 && word.ptr[0i64] == 45u8) {
+            drop say(s, CLI_UNKNOWN, NO_NAME, string_concat(word, ", which npkar doesn't have yet"));
+            continue;
+        }
+        NameId:id = raw name_add(s, word);
+        if (s.opts.archive.i == 0i64) { s.opts.archive = id; } else { drop list_push(@s.opts.words, id); }
+    }
+    if (s.opts.archive.i == 0i64) { pass raw say(s, CLI_NO_ARCHIVE, NO_NAME, ""); }
+    pass NIL;
+};

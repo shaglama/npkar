@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the gates of the plan (doc 05 §4), several at a time.
+# Builds npkar at -O0 and at -O2 and runs the gates of the plan (doc 05 §4), several at a time.
 #
 #   scripts/verify_all.sh [--quick] [--skip GATE]... [GATE...]
 #
@@ -24,6 +24,9 @@ gates=(
     "self-test|python3 tests/cases/self_test.py|AT-03: the cases find a wrong archiver"
     "cases-gnu|python3 tests/cases/run.py --tool gnu|AT-03: what the cases say of GNU ar is so"
     "cases-llvm|python3 tests/cases/run.py --tool llvm|AT-03: what they say of llvm-ar is so"
+    "cases-O0|env NPKAR=build/npkar-O0 python3 tests/cases/run.py --pending tests/cases/pending.txt|AT-10: the same with npkar built at -O0"
+    "cases|python3 tests/cases/run.py --pending tests/cases/pending.txt|AT-10: npkar does what the cases say, but for those that are pending"
+    "thin|python3 tests/thin/run.py|AT-07: the shortest way through, up to a program that runs"
     "contracts|python3 tests/contracts/check.py --self-test|AT-05: the constants and messages are those of the plan"
     "units|python3 tests/units/run.py --self-test|AT-06: the parts that can be called alone"
     "seed|tests/at01_seed.sh|AT-01: the compiler makes a program that works"
@@ -66,6 +69,12 @@ rm -rf "$LOGS"
 mkdir -p "$LOGS"
 # The compiler first, once: several gates want it, and they'd all build it.
 scripts/toolchain.sh >"$LOGS/toolchain.log" 2>&1 || { tail -n 5 "$LOGS/toolchain.log"; echo "there's no compiler" >&2; exit 1; }
+
+echo "building npkar at -O0 and -O2"
+scripts/build.sh -O0 src/npkar.npk build/npkar-O0 >"$LOGS/build-O0.log" 2>&1 & o0=$!
+scripts/build.sh -O2 src/npkar.npk build/npkar >"$LOGS/build-O2.log" 2>&1 & o2=$!
+wait $o0 || { cut -c1-300 "$LOGS/build-O0.log"; echo "npkar can't be built at -O0" >&2; exit 1; }
+wait $o2 || { cut -c1-300 "$LOGS/build-O2.log"; echo "npkar can't be built at -O2" >&2; exit 1; }
 
 run_gate() { # run_gate NAME COMMAND...
     local name=$1 began=$EPOCHREALTIME status

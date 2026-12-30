@@ -63,13 +63,15 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Do.**
 1. `src/npkar.npk`: `main`, `failsafe` with every arm, exit codes of doc 00 §3.
-2. The shortest way through for `rc`, `t` and `p`, all in this file or in small first versions of the files that later packages own: names up to 15 bytes, ELF of 64 bits, an index of 32. Everything else is refused by name with `NPKAR-CLI-003`.
+2. The shortest way through for `rc`, `t` and `p`, all in this file or in small first versions of the files that later packages own: names of any length, ELF of 64 bits, an index of 32, and only new archives. Everything else is refused by name with `NPKAR-CLI-003`.
 3. Write to a file beside the archive and rename it. The rest of doc 02 §6 comes with `WP-18`.
 4. `scripts/verify_all.sh`: build `build/npkar` and `build/npkar-O0` first, side by side, as `../npkld/scripts/verify_all.sh` does.
 5. `tests/thin/`: gate `thin`.
 6. `run.py --pending FILE`: cases in the file have to fail, all others to pass. Write `tests/cases/pending.txt` with all that fail now, one name a line, under a comment (`#`) with the package that will make them pass. Let `self_test.py` check that a passing case on the list is a failure. Gates `cases` and `cases-O0`.
 
 **Done when** `ld.lld` links a C program from the archive, and `npkar rc` for the two example archives gives GNU `ar`'s bytes.
+
+**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 202 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
 
 ### WP-04 — Proofs and planted faults
 

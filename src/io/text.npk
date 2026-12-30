@@ -35,6 +35,14 @@ pub func:put = NIL(Out->:o, string:text) never fails {
     pass NIL;
 };
 
+// `n` bytes of `b`, from `at` on.
+pub func:put_bytes = NIL(Out->:o, uint8[]:b, int64:at, int64:n) never fails {
+    int64:to = raw region_room(@o.mem, n);
+    drop bytes_copy(raw region_view(o.mem), to, b, at, n);
+    if (o.mem.used >= PIECE) { drop out_flush(o); }
+    pass NIL;
+};
+
 pub func:put_byte = NIL(Out->:o, uint8:c) never fails {
     int64:at = raw region_room(@o.mem, 1i64);
     uint8[]:b = raw region_view(o.mem);

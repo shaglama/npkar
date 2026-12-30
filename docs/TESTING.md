@@ -1,6 +1,6 @@
 # Testing npkar
 
-There's no npkar yet. What there is: the tests that it has to pass, and proof that they're right about the two archivers that npkar is measured by. What they'll grow into is in [doc 04 of the plan](../roadmap/plan/04-VERIFICATION-ORACLES-AND-TARGET-LADDER.md).
+npkar is young and can't do much yet. Its tests came first: they say what it has to do, and are proved right about the two archivers that it's measured by. What they'll grow into is in [doc 04 of the plan](../roadmap/plan/04-VERIFICATION-ORACLES-AND-TARGET-LADDER.md).
 
 - [Running the tests](#running-the-tests)
 - [What the tests need](#what-the-tests-need)
@@ -17,7 +17,7 @@ scripts/verify_all.sh --quick     # before each push
 scripts/verify_all.sh             # everything
 ```
 
-The first run gets the Nitpick compiler into `.nitpick/` and builds it, which takes a minute and a half. Then the *gates* run side by side, and a table says which of them passed. What a gate printed is in `build/verify/GATE.log`.
+The first run gets the Nitpick compiler into `.nitpick/` and builds it, which takes a minute and a half. Then npkar is built twice, as `build/npkar` and without optimization as `build/npkar-O0`, and the *gates* run side by side, and a table says which of them passed. What a gate printed is in `build/verify/GATE.log`.
 
 | Command | What it does |
 | :--- | :--- |
@@ -54,14 +54,18 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `cases-llvm` | AT-03 | The same for `llvm-ar`. |
 | `self-test` | AT-03 | The cases find six archivers that do something wrong. |
 | `plan` | AT-04 | The plan, the cases, the scripts and all documents agree with each other. |
+| `cases`, `cases-O0` | AT-10 | npkar does what the cases say, but for those in [`tests/cases/pending.txt`](../tests/cases/pending.txt), which it can't do yet and mustn't pass. |
+| `thin` | AT-07 | Archives that npkar makes are GNU `ar`'s, and `ld.lld` links a program from one that runs. |
 | `units` | AT-06 | The parts of npkar that can be called alone do what Python works out: paths through links, numbers of either byte order, files that are cut short or changed while they're read, output that nobody takes. |
 | `contracts` | AT-05 | The arithmetic in `src/contracts` holds at its limits. Its constants are those of the system's `ar.h` and `elf.h`, and its messages those of the plan. |
 
 ## The cases
 
-A case is a small job whose result is known: 202 cases in `tests/cases/cases_*.py`. They're the first thing that npkar will have to pass, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
+A case is a small job whose result is known: 202 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
 
 Where one of the two tools does something else than the case says, the case names it in `differs`, with a reason. It then **has to** fail with that tool. So a reason can't stay when it no longer holds, and npkar can't be given an expectation that nobody else shares without a word about it.
+
+**Pending cases.** `tests/cases/pending.txt` lists what npkar can't do yet, below the package of the plan that will do it. When a case on the list passes, the gate fails until it's taken off, so the list always says how far npkar is. `python3 tests/cases/run.py WORD` runs cases with npkar whether they're on the list or not.
 
 Two modules help. Neither uses an archiver or a compiler:
 
