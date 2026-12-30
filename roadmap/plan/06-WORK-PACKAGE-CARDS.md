@@ -173,6 +173,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** 100,000 damaged archives have gone through here, and each that failed has become a case.
 
+**As built.** An agent that had never seen this repository wrote `ar_audit.py`, from doc 01, doc 03 and doc 04 §3 and by trying the reference tools. It knows 51 archives of theirs to be right, and finds 67 planted faults. On the way it found places where doc 01 was wrong or said nothing; they're repaired there or in the package that needs them. 110,000 damaged archives went through `malformed.py`, and none did any harm.
+
 **Checkpoint CP-2.** Follow doc 05 §5.5.
 
 ---

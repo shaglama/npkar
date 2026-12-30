@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+import ar_audit  # noqa: E402
 import model  # noqa: E402, F401 (its users get it from here)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
@@ -79,6 +80,7 @@ class Dir:
         self.keep = keep
         self.log = []
         self.patience = WALL_SECONDS  # so long a command may sleep
+        self.strict = "NPKAR_HAS_NO_CODES" not in os.environ  # tests/ar_audit.py looks at what npkar writes
 
     def close(self):
         if self.keep:
@@ -133,6 +135,7 @@ class Dir:
             if not link.is_symlink():
                 link.symlink_to(run[1])
             run = [str(link), *run[2:]]
+        before = self.archives() if self.which == "npkar" else {}
         try:
             with subprocess.Popen(run, cwd=self.path / folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                   env=settings, umask=umask) as process:
@@ -152,7 +155,22 @@ class Dir:
             raise Wrong(f"$ {' '.join(run)}\n  doesn't end")
         ran = Ran(run, process.returncode, out, err)
         self.log.append(str(ran))
+        if self.which == "npkar" and self.strict:
+            for path, stamp in self.archives().items():
+                faults = [] if before.get(path) == stamp else ar_audit.audit(path, symbols=False)
+                if faults:
+                    raise Wrong(f"{path.name} isn't as an archive has to be: {faults[:3]}\n{ran}")
         return ran
+
+    def archives(self):
+        """All archives here, and what shows whether one was written to."""
+        found = {}
+        for path in self.path.rglob("*"):
+            if path.is_file() and not path.is_symlink() and os.access(path, os.R_OK):
+                with open(path, "rb") as f:
+                    if f.read(8) in (model.MAGIC, model.THIN):
+                        found[path] = (path.stat().st_ino, path.stat().st_mtime_ns, path.stat().st_size)
+        return found
 
     def ar(self, *words, **how):
         return self.command([*self.archiver, *words], **how)

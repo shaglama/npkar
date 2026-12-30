@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Gate `malformed` (AT-12, plan doc 04 §5): no input makes npkar crash, hang, or do harm.
+
+    malformed.py [COUNT] [--from N] [-j N]
+
+Takes COUNT numbered inputs, 10,000 if it isn't said: good archives of every kind, and files of words, damaged by changed,
+missing, doubled and swapped bytes, by fields at their limits, and by lengths and names that somebody chose with care.
+npkar lists, prints and extracts each. It has to end by itself, soon and with little memory; if it fails, it has to say
+why with a code; and nothing outside the directory that it extracts to may change.
+
+An input's number makes it the same every time: `malformed.py 1 --from 4711` tries that one again, and says where its
+files are if it goes wrong.
+"""
+import argparse
+import concurrent.futures
+import os
+import pathlib
+import random
+import re
+import resource
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+import model  # noqa: E402
+import objects  # noqa: E402
+from model import Member  # noqa: E402
+
+NPKAR = os.path.abspath(os.environ.get("NPKAR", ROOT / "build/npkar"))
+WORK_SECONDS, WALL_SECONDS, MOST_KB = 2, 90, 256 * 1024
+AT_ONCE = 100  # inputs for one task of a worker
+
+# --- good inputs, and what goes wrong with them -------------------------------------------------------
+
+EVIL_PARTS = ["..", ".", "", "a", "sub", "sub/deep", "...", "..a", " ", "\n", "-rf", "sub/../..", "x" * 300]
+NAME_FIELDS = [b"/", b"//", b"/0", b"/1", b"/99999", b"/-1", b"/0:8", b"/0:68", b"/0:99999999", b"/999999999999999", b"/SYM64/", b"/<ECSYMBOLS>/", b"#1/0",
+               b"#1/4", b"#1/60", b"#1/9999999999", b"#1/-4", b"__.SYMDEF", b"__.SYMDEF_64", b"../../evil", b"/etc/evil/", b"a/", b"", b"x.a/", b".."]
+SIZES = [b"0", b"1", b"2", b"59", b"60", b"61", b"-1", b"-60", b"4294967295", b"4294967296", b"9999999999", b"", b"x", b"1x", b" 4", b"0x10"]
+FIELDS = {"name": (0, 16), "date": (16, 12), "owner": (28, 6), "group": (34, 6), "mode": (40, 8), "size": (48, 10), "the end": (58, 2)}
+
+
+def some_name(dice):
+    if dice.random() < 0.3:
+        return ("/" if dice.random() < 0.2 else "") + "/".join(dice.choice(EVIL_PARTS) for _ in range(dice.randrange(1, 5)))
+    return dice.choice(["a", "b.o", "exactly15bytes_", "exactly16bytes__", "a_name_with_more_than_15_bytes.o", "ü"])
+
+
+def good_archive(dice):
+    """An archive of any kind, thin ones too, whose files are there."""
+    kind = dice.choice(["gnu", "gnu", "wide", "thin", "thin", "bsd", "darwin", "coff"])
+    make = {"darwin": objects.macho, "coff": objects.coff}.get(kind, objects.elf)
+    members = []
+    for _ in range(dice.randrange(5)):
+        m = Member(some_name(dice), dice.randbytes(dice.randrange(50)), None, dice.randrange(10 ** 10), dice.randrange(10 ** 6), dice.randrange(10 ** 6), dice.randrange(8 ** 6))
+        if dice.random() < 0.4:
+            m.symbols = [dice.choice(["foo", "bar"])]
+            m.data = make(*m.symbols)
+        members.append(m)
+    if kind == "thin":
+        for m in members:
+            m.name = dice.choice(["one", "two", "sub/three", "missing", "in.a", "x.a", "."])
+            m.inside = dice.choice([0, 0, 8, 70, 74, 132, 9999]) if m.name.endswith(".a") else 0
+        return model.gnu(members, thin=True, index=dice.random() < 0.5)
+    if kind in ("bsd", "darwin"):
+        return model.bsd(members, darwin=kind == "darwin", index=dice.random() < 0.7, wide=dice.random() < 0.2)
+    return model.coff(members) if kind == "coff" else model.gnu(members, wide=kind == "wide", index=dice.random() < 0.7)
+
+
+def headers(data):
+    """Where headers seem to be: 60 bytes in front of what stands behind one."""
+    found, at = [], data.find(b"`\n")
+    while at >= 0:
+        if at >= 66:
+            found.append(at - 58)
+        at = data.find(b"`\n", at + 1)
+    return found
+
+
+def damaged(dice, data):
+    """`data` with one to four things wrong."""
+    data = bytearray(data)
+    for _ in range(dice.choice([1, 1, 2, 4])):
+        if len(data) < 2:
+            break
+        # Without its magic an archive is none, and that's soon said
+        at, to = sorted(dice.randrange(0 if len(data) < 9 or dice.random() < 0.1 else 8, len(data) + 1) for _ in range(2))
+        to = min(to, at + dice.choice([1, 2, 8, 60, 400]))
+        there = headers(bytes(data))
+        way = dice.randrange(9)
+        if way <= 3 and there:  # a field at its limits, or something else in it
+            head = dice.choice(there)
+            name = dice.choice(["name", "name", "size", "size", *FIELDS])
+            begin, width = FIELDS[name]
+            text = {"name": dice.choice(NAME_FIELDS), "size": dice.choice([*SIZES, b"%d" % (len(data) - head - 60 + dice.choice([-1, 0, 1])), b"%d" % (len(data) - head)])}.get(
+                name, dice.choice([b"", b"-1", b"9" * width, b"x", dice.randbytes(width)]))
+            data[head + begin:head + begin + width] = text[:width].ljust(width)
+        elif way == 4:
+            data[at:to] = b""
+        elif way == 5:
+            data[at:at] = data[at:to] * dice.choice([1, 2, 30])
+        elif way == 6:
+            data[at:to] = dice.choice([bytes(to - at), b"\xff" * (to - at), dice.randbytes(to - at), b"\n" * (to - at)])
+        elif way == 7:
+            del data[at:]
+        else:
+            other = dice.randrange(len(data))
+            piece = bytes(data[at:to])
+            data[at:to] = b""
+            data[min(other, len(data)):min(other, len(data))] = piece
+    return bytes(data)
+
+
+def some_words(dice):
+    """A file of words, with everything that means something in one."""
+    return bytes(dice.choice(b"ab '\"\\@\n\t \0\xff-xw") for _ in range(dice.randrange(60)))
+
+
+# --- trying them ----------------------------------------------------------------------------------------
+
+
+def state(folder):
+    """All that's outside of the directory for what's extracted."""
+    found = {}
+    for path, folders, files in os.walk(folder):
+        if "out" in folders:
+            folders.remove("out")
+        for name in files:
+            whole = os.path.join(path, name)
+            found[whole] = os.lstat(whole).st_mode
+            if os.access(whole, os.R_OK):
+                with open(whole, "rb") as f:
+                    found[whole] = f.read()
+        found[path] = sorted(folders)
+    return found
+
+
+def npkar(folder, words):
+    """What's wrong about how npkar ended, if anything, and its exit code."""
+    with subprocess.Popen([NPKAR, *words], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={"TZ": "UTC"}) as p:
+        try:
+            resource.prlimit(p.pid, resource.RLIMIT_CPU, (WORK_SECONDS, WORK_SECONDS + 1))
+        except ProcessLookupError:
+            pass
+        try:
+            out, err = p.communicate(timeout=WALL_SECONDS)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            return "sleeps for ever", -1
+    if p.returncode not in (0, 1, 2):
+        return f"exit {p.returncode}: {err[-300:]!r}", p.returncode
+    if p.returncode and b"NPKAR-" not in err:
+        return f"exit {p.returncode} without a message", p.returncode
+    if resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss > MOST_KB:
+        return "takes more than 256 MiB of memory", p.returncode
+    if words[0] == "tvO" and re.search(rb"^[-r][-w]\S{7} \d+/\d+ +-", out, re.MULTILINE):
+        return "shows a member that's shorter than nothing", p.returncode
+    return "", p.returncode
+
+
+def one(folder, number):
+    """What's wrong with one input: a list of lines."""
+    dice = random.Random(number)
+    data = good_archive(dice)
+    if dice.random() < 0.97:
+        data = damaged(dice, data)
+    (folder / "x.a").write_bytes(data)
+    (folder / "words").write_bytes(some_words(dice))
+    before, wrong, codes = state(folder), [], {}
+    for words in (["t", "x.a"], ["tvO", "x.a"], ["p", "x.a"], ["pvP", "x.a", "a", "@words"], ["x" + dice.choice(["", "o", "P", "f"]), "x.a", "--output=out"]):
+        said, codes[words[0]] = npkar(folder, words)
+        if said:
+            wrong.append(f"input {number}: {' '.join(words)}: {said}")
+        after = state(folder)
+        if after != before:
+            wrong.append(f"input {number}: {' '.join(words)}: outside of the directory, this changed: {[k for k in after if before.get(k) != after[k]] or 'something is gone'}")
+            before = after
+    # An archive is refused as a whole or not at all. Only the files of a thin one may be missing.
+    if codes["t"] != codes["tvO"] or bool(codes["t"]) > bool(codes["p"]) or (codes["p"] and not codes["t"] and data.startswith(model.MAGIC)):
+        wrong.append(f"input {number}: t ends with {codes['t']}, tvO with {codes['tvO']}, p with {codes['p']}")
+    out = folder / "out"
+    for path, folders, _ in os.walk(out):
+        for name in folders:
+            os.chmod(os.path.join(path, name), 0o700)
+    shutil.rmtree(out)
+    make_out(folder)
+    return wrong
+
+
+def make_out(folder):
+    (folder / "out/sub/deep").mkdir(parents=True)
+
+
+def some(first, count):
+    """Tries `count` inputs in a directory of their own."""
+    folder = pathlib.Path(tempfile.mkdtemp(prefix="npkar-malformed-"))
+    (folder / "sub").mkdir()
+    for name in ("one", "two", "sub/three"):
+        (folder / name).write_text(name)
+    (folder / "in.a").write_bytes(model.gnu([Member("m", b"1\n"), Member("a_name_with_more_than_15_bytes", b"2\n")]))
+    make_out(folder)
+    wrong = []
+    for number in range(first, first + count):
+        wrong += one(folder, number)
+        if wrong and count == 1:
+            return wrong + [f"its files are in {folder}"]
+    shutil.rmtree(folder)
+    return wrong
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("count", nargs="?", type=int, default=10_000)
+    parser.add_argument("--from", dest="first", type=int, default=0)
+    parser.add_argument("-j", type=int, default=max(2, min(8, os.cpu_count() or 2)))
+    a = parser.parse_args()
+    firsts = range(a.first, a.first + a.count, AT_ONCE)
+    with concurrent.futures.ProcessPoolExecutor(a.j) as pool:
+        found = [line for lines in pool.map(some, firsts, [min(AT_ONCE, a.first + a.count - f) for f in firsts]) for line in lines]
+    print("\n".join(found[:30]))
+    print(f"{a.count} damaged inputs: {len(found)} times npkar did what it shouldn't")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
