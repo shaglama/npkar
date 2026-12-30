@@ -1,0 +1,22 @@
+// Variables of the environment (plan doc 02 §1, §4.1, WP-08).
+
+mod:environment;
+
+use "./bytes.npk".*;
+use "./names.npk".*;
+
+pub struct:Variable = {
+    bool:there;
+    string:value;
+};
+
+pub func:variable = Variable(string:name) never fails {
+    cstring[]:all = environ();
+    for (int64:i in 0i64...all.len) {
+        string:line = string_from_bytes(all[i].ptr, all[i].len);
+        if (line.len > name.len && line.ptr[name.len] == 61u8 && raw same_text(raw text_part(line, 0i64, name.len), name)) {
+            pass Variable{ there: true, value: raw text_part(line, name.len + 1i64, line.len) };
+        }
+    }
+    pass Variable{ there: false, value: "" };
+};

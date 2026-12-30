@@ -28,7 +28,7 @@ func:put_mode = NIL(Out->:o, int64:mode) never fails {
     pass NIL;
 };
 
-func:put_row = NIL(Session->:s, Found->:a, Out->:o, int64:i) never fails {
+func:put_row = NIL(Session->:s, Found->:a, Out->:o, Zone->:zone, int64:i) never fails {
     Member:m = s.members[i];
     if (s.opts.verbose) {
         drop put_mode(o, m.mode);
@@ -39,7 +39,7 @@ func:put_row = NIL(Session->:s, Found->:a, Out->:o, int64:i) never fails {
         drop put(o, " ");
         drop put_number(o, m.len, 6i64);
         drop put(o, " ");
-        drop put_date(o, m.date);
+        drop put_date(o, raw local_time(zone, m.date));
         drop put(o, " ");
         if (m.odd_fields) { drop say_at(s, ARC_ODD_FIELD, s.opts.archive, m.header, ""); }
     }
@@ -53,6 +53,7 @@ func:put_row = NIL(Session->:s, Found->:a, Out->:o, int64:i) never fails {
 
 pub func:list_members = NIL(Session->:s, Found->:a, Out->:o) never fails {
     List<int64>:wanted = raw wanted_members(s, a);
-    for (int64:k in 0i64...wanted.count) { drop put_row(s, a, o, wanted[k]); }
+    Zone:zone = raw find_zone();
+    for (int64:k in 0i64...wanted.count) { drop put_row(s, a, o, @zone, wanted[k]); }
     pass NIL;
 };

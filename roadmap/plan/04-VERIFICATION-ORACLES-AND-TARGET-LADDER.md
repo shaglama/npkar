@@ -63,7 +63,7 @@ What doc 02 §9 lists isn't generated, but for one job in ten, where `npkar`'s w
 
 **Links** (`tests/links.py`, `AT-18`). Programs whose parts come from archives that `npkar` made, linked with GNU `ld`, `ld.lld` and `npkld`: members taken for a strong, a common and a weak symbol, libraries that need each other, thin archives from other directories, GCC's and LLVM's own code. `lld-link` and `ld64.lld` take the kinds of Windows and macOS; the Windows program runs under Wine if it's there.
 
-**Zones** (`tests/zones.py`, `AT-13`). `tv` against GNU `ar` for all zones of `/usr/share/zoneinfo`, 200 rules, and dates at each change of the clock from 1900 to 2400.
+**Zones** (`tests/zones.py`, `AT-13`). `tv` against GNU `ar` for all zones of `/usr/share/zoneinfo`, as many rules and made-up files, and dates at each change of the clock from 1900 to 2400.
 
 **Symbols** (`tests/symbols.py`, `AT-14`). For objects of GCC, Clang, NASM, `npkcee` and `npkasm` in all formats, and 5,000 random ones of `tests/objects.py`, the index has what `nm` and `llvm-nm` show by the rules of doc 03.
 
