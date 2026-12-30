@@ -351,7 +351,7 @@ FAULTS = [
     ("cases", "read/kind.npk", "{ g.kind = ArchiveKind.Coff; g.sure = true; }", "{ drop settle(g, ArchiveKind.Coff); }"),
     ("cases", "read/kind.npk", "raw same_text(raw text_part(name, name.len - 2i64, 2i64), \">/\")", "raw same_text(name, NAME_EC_SYMBOLS)"),
     ("cases", "read/archive.npk", "{ g.aligned = false; }", "{ }"),
-    ("cases", "read/names_gnu.npk", "if (!ends && cut > 1i64 && cut < n && t.ptr[cut - 1i64] == 47u8) {", "if (false) {"),
+    ("cases", "read/names_gnu.npk", "else if (!ends && cut > 1i64 && cut < n && t.ptr[cut - 1i64] == 47u8) {", "else if (false) {"),
     ("cases", "read/names_gnu.npk", "(t.len - at > NAME_MAX + 2i64)", "(false)"),
     ("cases", "edit/change.npk", "    if (a.unmade.i != 0i64) { drop say_member(s, ARC_UNMADE, s.opts.archive, a.unmade, \"\"); }\n", ""),
     ("cases", "edit/change.npk", " || (s.kind != ArchiveKind.Gnu && !s.opts.cut_names)", ""),

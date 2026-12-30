@@ -572,7 +572,7 @@ def random_objects():
     broken = [objects.elf("foo", more=[lists[0], wrong]) for wrong in lists[1:]]
     code = objects.bitcode((["foo", "bar"], "e-m:e", ""))
     broken += [objects.bitcode((["foo"], "e-m:e", ""), version=1), objects.bitcode((["foo"], "e-m:e", ""), short=1), objects.bitcode((["foo"], "e-m:e", ""), away=2 ** 40), objects.bitcode((["a", "fo\0o"], "e-m:e", "")), code[:-8], code[:4], code + b"x", code + b"text" * 9, objects.bitcode(), code[:60] + b"\xff" * 8 + code[68:]]
-    broken.append(objects.elf("foo", more=[(".llvm.lto", 1, 0, code[:-8])]))
+    made["unreadable code"] = objects.elf("foo", more=[(".llvm.lto", 1, 0, code[:-8])]), "ELF", ["foo"]  # then its own table counts
     other = objects.Bits()
     other.block(99, lambda: other.record(1, [2] * 20))
     broken.append(code + bytes(other.words[:-8]))  # a block behind the names that goes on behind the end

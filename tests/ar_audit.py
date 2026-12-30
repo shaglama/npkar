@@ -161,7 +161,9 @@ def read(path, say, nested=False):
     fields = [entry.field for entry in entries if entry.field != b"/SYM64/"][:2]
     if archive.kind == "Gnu" and fields and fields[0].startswith((b"#1/", b"__.SYMDEF")):
         read_bsd_names(entries, say)
-        macos = any(entry.name == b"__.SYMDEF_64" or data[entry.start:entry.start + 4] in MACH_O for entry in entries)
+        # Somebody may have put objects of macOS into an archive of the BSDs. In one of macOS all contents begin and end at a multiple of 8.
+        aligned = all((entry.start | entry.length) % 8 == 0 for entry in entries if entry.name not in SPECIAL)
+        macos = entries[0].name.startswith(b"__.SYMDEF_64") or aligned and any(data[entry.start:entry.start + 4] in MACH_O for entry in entries)
         archive.rules = archive.kind = "Darwin" if macos else "Bsd"
     else:
         of_windows = fields == [b"/", b"/"] or any(entry.field == b"/<ECSYMBOLS>/" for entry in entries)
