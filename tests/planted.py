@@ -148,7 +148,7 @@ FAULTS = [
     ("cases", "emit/commit.npk", "string:to = move(place.path);", "string:to = string_concat(raw name_text(s, s.opts.archive), \"\");"),
     ("cases", "read/archive.npk", "is (fault == ENOENT) : FILE_NO_ARCHIVE : FILE_READ", "FILE_NO_ARCHIVE"),
     ("cases", "read/kind.npk", "if (raw same_text(name, NAME_TABLE_OLD)) { pass Role.Table; }", ""),
-    ("cases", "read/names_gnu.npk", "if (zero < n) { x.name = raw name_part(s, field, 0i64, zero); }\n    else if (ends)", "if (ends)"),
+    ("cases", "read/names_gnu.npk", "if (zero < n) { x.name = raw name_part(s, field, 0i64, zero); }\n    else if (!ends", "if (!ends"),
     ("zones", "list/clock.npk", "is (folder.value.len > 0i64) : move(folder.value) : \"/usr/share/zoneinfo\"", "\"/usr/share/zoneinfo\""),
     # WP-16
     ("symbols", "contracts/formats.npk", "MODULE_IFUNC      = 18i64;", "MODULE_IFUNC      = 15i64;"),
