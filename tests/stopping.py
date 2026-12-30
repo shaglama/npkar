@@ -165,8 +165,8 @@ def only_links(name, regs):
 
 
 def no_links(name, regs):
-    """And it knows no second names."""
-    return ("fail", errno.EPERM) if name == "link" else only_links(name, regs)
+    """And it knows no second names. File systems have different ways to say so."""
+    return ("fail", errno.ENOSYS) if name == "link" else only_links(name, regs)
 
 
 def no_attribute(name, regs):
@@ -647,6 +647,49 @@ def locked():
     return [f"a lock that nobody gives back: after {waited:.0f} s it ends with {ran.returncode}, says {ran.stderr[:200]}, and there's {got} in the archive"]
 
 
+def a_long_queue():
+    """What's wrong when others hold the lock for longer than half a minute together, but each for less, as a queue of npkars does. npkar goes on waiting."""
+    with tempfile.TemporaryDirectory(prefix="npkar-stop-") as name:
+        folder = pathlib.Path(name)
+        (folder / "x.a").write_bytes(model.gnu([Member("old", b"old")]))
+        (folder / "next").write_bytes(model.gnu([Member("old", b"old"), Member("other", b"other")]))
+        (folder / "new").write_text("new")
+        with open(folder / "x.a", "r+b") as first, open(folder / "next", "r+b") as second:
+            fcntl.lockf(first, fcntl.LOCK_EX)
+            fcntl.lockf(second, fcntl.LOCK_EX)
+            npkar = subprocess.Popen([NPKAR, "r", "x.a", "new"], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            time.sleep(22)
+            (folder / "next").rename(folder / "x.a")
+            fcntl.lockf(first, fcntl.LOCK_UN)
+            time.sleep(22)
+            fcntl.lockf(second, fcntl.LOCK_UN)
+        err = npkar.communicate()[1]
+        got = subprocess.run([NPKAR, "t", "x.a"], cwd=folder, capture_output=True, text=True).stdout.split()
+    if npkar.returncode == 0 and not err and got == ["old", "other", "new"]:
+        return []
+    return [f"a long queue: it ends with {npkar.returncode}, says {err[:200]}, and there's {got} in the archive"]
+
+
+def gone():
+    """What's wrong when the archive is removed right behind the look at it. Then it's one that isn't there yet, and that's no failure."""
+    opened = []
+
+    def at_call(call, regs, folder):
+        if call[0] == "openat" and memory_text(regs.pid, regs.rsi) == b"x.a":
+            opened.append(call)
+            if len(opened) == 2:
+                (folder / "x.a").unlink()
+    with tempfile.TemporaryDirectory(prefix="npkar-stop-") as name:
+        folder = pathlib.Path(name)
+        (folder / "x.a").write_bytes(model.gnu([Member("old", b"old")]))
+        (folder / "new").write_text("new")
+        ran = traced([NPKAR, "rc", "x.a", "new"], folder, lambda call, regs: at_call(call, regs, folder))
+        got = subprocess.run([NPKAR, "t", "x.a"], cwd=folder, capture_output=True, text=True).stdout.split()
+    if len(opened) > 2 and ran.code == 0 and not ran.err and got == ["new"]:
+        return []
+    return [f"the archive is gone: it ends with {ran.code}, says {ran.err[:200]}, and there's {got} in the archive"]
+
+
 def files_named(folder):
     return {path.name: None for path in folder.iterdir()}
 
@@ -707,11 +750,14 @@ def main():
             if scene in SCENES:
                 print(scene, *(name for name, _ in Play(scene).expect().right.calls))
     wrong = 0
-    waiting = concurrent.futures.ThreadPoolExecutor(1).submit(locked) if "together" in chosen else None  # meanwhile, since it only waits
+    waiting = []
+    if "together" in chosen:  # meanwhile, since these only wait
+        idle = concurrent.futures.ThreadPoolExecutor(2)
+        waiting = [idle.submit(locked), idle.submit(a_long_queue)]
     disk = "disk" in chosen and subprocess.Popen(["unshare", "-Urm", sys.executable, __file__, "--in-a-namespace"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     with concurrent.futures.ProcessPoolExecutor(a.j) as pool:
         several = [
-            pool.submit(together), pool.submit(three_in_turn), pool.submit(late_news),
+            pool.submit(together), pool.submit(three_in_turn), pool.submit(late_news), pool.submit(gone),
             pool.submit(three_in_turn, ["-M"], b"create x.a\naddmod first\nsave\n", ["first", "third"]),
             pool.submit(none_yet, ["rc", "x.a", "first"], makes=["first"]), pool.submit(none_yet, ["s", "x.a"]),
             pool.submit(none_yet, ["-M"], b"open x.a\naddmod first\nsave\n"),
@@ -719,8 +765,8 @@ def main():
         said = [line for line in pool.map(one, jobs, chunksize=16) if line]
         for scene in several:
             said += scene.result()
-    if waiting:
-        said += waiting.result()
+    for scene in waiting:
+        said += scene.result()
     if disk:
         text = disk.communicate()[0].strip()
         said += [line for line in text.splitlines()[:-1] if line] if disk.returncode == 1 else [] if disk.returncode == 0 else [f"no file system could be mounted: {text[-300:]}"]

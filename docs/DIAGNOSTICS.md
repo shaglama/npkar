@@ -107,18 +107,19 @@ There's a report also if all went well. The schema is `DiagnosticReportV1` in [n
 | `NPKAR-ARC-011` | Error | too many members for this kind | An archive of Windows can have 65,535. |
 | `NPKAR-ARC-012` | Error | is thin and stays so, and --format names another kind | Thin archives are of the usual kind only. |
 | `NPKAR-ARC-013` | Error | members of a thin archive can't be extracted | The files are there already. `t` shows where. |
-| `NPKAR-ARC-014` | Warning | the name was cut to its last part | It would have led out of the directory. |
+| `NPKAR-ARC-014` | Warning | the name was cut to its last part | `x` found one that would have led out of the directory. Or a path has a newline after a slash, which no reader would find again. |
 | `NPKAR-ARC-015` | Error | nothing is left of the member's name | It's `..`, or ends in a slash, and can't be the name of a file. `p` prints such a member. |
 | `NPKAR-ARC-016` | Error | --check found a fault | What it is follows. [Checking](OPTIONS.md#checking) has more. |
 | `NPKAR-ARC-017` | Warning | the owner or group doesn't fit into its field and is stored as 0 | It's above 999,999. Without `U` owners aren't stored at all. |
 | `NPKAR-ARC-018` | Error | has no index | `ranlib -t` only changes the date. Leave out `-t` to make one. |
 | `NPKAR-ARC-019` | Error | is called like an index, and would be taken for one if none is in front of it | The first member of an archive of the BSDs or macOS can't be called `__.SYMDEF` with `S`. Leave out `S`, or put another member first. |
+| `NPKAR-ARC-020` | Warning | is a special member that only Microsoft's tools can make, and it's left out | `/<HYBRIDMAP>/` and `/<XFGHASHMAP>/` say something to Microsoft's linker. Change such a library with `lib.exe` if you need them. |
 
 ## Objects
 
 | Code | Severity | Text | What helps |
 | :--- | :--- | :--- | :--- |
-| `NPKAR-OBJ-001` | Warning | holds assembly with macros or conditions, so symbols may be missing in the index | It's LLVM's own code with assembly outside of functions. If the linker misses a symbol, compile this file without `-flto`. |
+| `NPKAR-OBJ-001` | Warning | holds assembly with macros or conditions, so the index may lack symbols, or have some that aren't there | It's LLVM's own code with assembly outside of functions. If the linker misses a symbol, compile this file without `-flto`. |
 
 ## Scripts
 

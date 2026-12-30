@@ -74,7 +74,11 @@ def source(name, pin):
             top.rmdir()
         if "files" in pin:
             need(digest_of_all(new) == pin["files"], f"{name}: the files have the checksum {digest_of_all(new)}, and not the pinned one")
-        new.rename(place)
+        try:
+            new.rename(place)
+        except OSError:  # another rung has fetched the same files meanwhile
+            if not place.is_dir():
+                raise
     except subprocess.CalledProcessError as why:
         raise Failed(f"{name} can't be fetched: {(why.stderr or b'').decode(errors='replace')[-300:]}") from None
     finally:

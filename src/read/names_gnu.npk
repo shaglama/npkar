@@ -47,14 +47,18 @@ pub struct:Row = {
     bool:ends;           // false for one that only the end of the table ends, as GNU ar takes it too
 };
 
-// The row that begins at `at` of the table `t`.
+fixed int64:NAME_MAX = 65535i64; // No path is as long. Without a limit, many headers with the name of one endless row would take for ever
+
+// The row that begins at `at` of the table `t`. A name that's too long is none.
 pub func:row_from = Row(string:t, RowEnd:by, int64:at) never fails requires at >= 0i64 {
     int64:i = at;
-    while (i < t.len) decreases t.len - i {
+    int64:most = is (t.len - at > NAME_MAX + 2i64) : at + NAME_MAX + 2i64 : t.len;
+    while (i < most) decreases most - i {
         if (t.ptr[i] == 0u8 || (t.ptr[i] == 10u8 && by == RowEnd.Newline)) { pass Row{ until: i, next: i + 1i64, ends: true }; }
         if (t.ptr[i] == 10u8 && by == RowEnd.Slash && i > at && t.ptr[i - 1i64] == 47u8) { pass Row{ until: i - 1i64, next: i + 1i64, ends: true }; }
         i = i + 1i64;
     }
+    if (most < t.len) { pass Row{ until: 0i64 - 1i64, next: t.len, ends: false }; }
     int64:until = t.len;
     while (until > at && t.ptr[until - 1i64] == 10u8) decreases until { until = until - 1i64; }
     if (by == RowEnd.Slash && until - at > 1i64 && t.ptr[until - 1i64] == 47u8) { until = until - 1i64; }
@@ -101,7 +105,15 @@ pub func:gnu_name = GnuName(Session->:s, NameId:field, Table:table) never fails 
     // A path from the root begins with a slash as well, but it has one behind it too.
     int64:zero = 0i64;
     while (zero < n && t.ptr[zero] != 0u8) decreases n - zero { zero = zero + 1i64; }
+    // GNU ar may write a shorter name over the number that stood in the field, and leaves the last digits: `b/` over `/21` makes `b/1`
+    int64:cut = n;
+    while (!ends && cut > 1i64 && t.ptr[cut - 1i64] >= 48u8 && t.ptr[cut - 1i64] <= 57u8) decreases cut { cut = cut - 1i64; }
     if (zero < n) { x.name = raw name_part(s, field, 0i64, zero); }
+    else if (!ends && cut > 1i64 && cut < n && t.ptr[cut - 1i64] == 47u8) {
+        x.name = raw name_part(s, field, 0i64, cut - 1i64);
+        x.slash = true;
+        pass x;
+    }
     else if (ends) { x.name = raw name_part(s, field, 0i64, n - 1i64); }
     else if (t.ptr[0i64] == 47u8) { x.name = NO_NAME; }
     x.slash = ends;

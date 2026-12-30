@@ -12,6 +12,7 @@ use "../contracts/formats.npk".*;
 use "../contracts/diag_catalog.npk".*;
 use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
+use "../io/by_name.npk".*;
 use "../io/bytes.npk".*;
 use "../io/calls.npk".*;
 use "../io/names.npk".*;
@@ -101,9 +102,9 @@ func:look_into = NameId(Session->:s, Inner:x, int64:i) never fails {
 
 // Where in a.inner the archive `path` is. It's opened if it isn't there yet.
 func:inner_at = int64(Session->:s, Found->:a, NameId:path) never fails {
-    for (int64:k in 0i64...a.inner.count) {
-        if (raw same_name(s, a.inner[k].path, path)) { pass k; }
-    }
+    int64:k = raw group_of(s, @a.known, raw name_text(s, path));
+    if (k >= 0i64) { pass k; }
+    drop by_name_add(s, @a.known, path);
     drop list_push(@a.inner, raw open_inner(s, a.source, path));
     pass a.inner.count - 1i64;
 };

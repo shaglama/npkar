@@ -34,7 +34,7 @@ pub func:index_archive = NIL(Session->:s) never fails {
     if (a.source.i == 0i64) { pass raw end_turn(turn); }
     if (s.opts.touch) { drop touch_archive(s, @a); }
     else if (raw check_kind(s)) {
-        if (s.opts.thin) { s.kind = ArchiveKind.GnuThin; } // which matters if there's no member
+        if (s.members.count == 0i64) { s.kind = raw kind_for_new(s); }
         Plan:p = raw plan_for(s, @a);
         discard(raw make_archive(s, @a, @p));
     }

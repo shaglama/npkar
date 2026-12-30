@@ -547,7 +547,7 @@ ASSEMBLY = [
     (".comm only,4\n.weak wcomm\n.comm wcomm,4\n.globl later\n.set later, nowhere\n.globl dot\ndot = .\n.symver nowhere, nowhere@V2\n.globl a$b.c_d\na$b.c_d:",
      ["wcomm", "later", "dot", "a$b.c_d"]),
     (".globl _a1, _a2\n_a1: ## c\n_a2: nop ## .globl no\n.zerofill __DATA,__common,_zf,4,2\n.globl _zf\n.weak_definition _wd\n.globl _wd\n_wd:", ["_a1", "_a2", "_zf", "_wd"]),
-    (".symver first,first@@V1\n.globl first", ["first@@V1"]), (".globl u\n.symver u,u@V2", []), ('.globl "a\0b"\n"a\0b":', []), (".string \"a\\\"; .globl no; no: \"", []), ("", []), ("/* never ends", []), (".globl", []), (".globl x\nx:\n.string \"", ["x"]), (".symver a", []),
+    (".symver first,first@@V1\n.globl first", ["first@@V1"]), (".globl u\n.symver u,u@V2", []), ('.globl "a\0b"\n"a\0b":', []), (".string \"a\\\"; .globl no; no: \"", []), (".string \"a\\\"\n.globl no\nno: \"\n.globl x\nx:", ["x"]), ("", []), ("/* never ends", []), (".globl", []), (".globl x\nx:\n.string \"", ["x"]), (".symver a", []),
 ]
 
 RANDOM_OBJECTS = {"bitcode": random_bitcode, "GCC": random_gcc, "Mach-O": random_macho, "ELF": random_elf, "COFF": random_coff, "import": random_import}
@@ -572,7 +572,10 @@ def random_objects():
     broken = [objects.elf("foo", more=[lists[0], wrong]) for wrong in lists[1:]]
     code = objects.bitcode((["foo", "bar"], "e-m:e", ""))
     broken += [objects.bitcode((["foo"], "e-m:e", ""), version=1), objects.bitcode((["foo"], "e-m:e", ""), short=1), objects.bitcode((["foo"], "e-m:e", ""), away=2 ** 40), objects.bitcode((["a", "fo\0o"], "e-m:e", "")), code[:-8], code[:4], code + b"x", code + b"text" * 9, objects.bitcode(), code[:60] + b"\xff" * 8 + code[68:]]
-    broken.append(objects.elf("foo", more=[(".llvm.lto", 1, 0, code[:-8])]))
+    name, rows = b".gnu.lto_.symtab.0\0", b"".join(b"s%d\0\0" % i + bytes(14) for i in range(20))  # fifty sections with one list: together they're longer than the object
+    head = struct.pack("<HHIIIHH", 0x8664, 50, 0, 20 + 40 * 50 + len(rows), 0, 0, 0)
+    made["lists over each other"] = head + struct.pack("<8s4I2I2HI", b"/4", 0, 0, len(rows), 20 + 40 * 50, 0, 0, 0, 0, 0) * 50 + rows + struct.pack("<I", 4 + len(name)) + name, "COFF", []
+    made["unreadable code"] = objects.elf("foo", more=[(".llvm.lto", 1, 0, code[:-8])]), "ELF", ["foo"]  # then its own table counts
     other = objects.Bits()
     other.block(99, lambda: other.record(1, [2] * 20))
     broken.append(code + bytes(other.words[:-8]))  # a block behind the names that goes on behind the end
@@ -833,7 +836,7 @@ PLANTED = [
     ("src/read/number.npk", "while (i < until && field.ptr[i] == 32u8)", "while (false)"),
     ("src/read/kind.npk", "if (g.indexes == 2i64)", "if (g.indexes == 1i64)"),
     ("src/read/kind.npk", "drop settle(g, ArchiveKind.Darwin);", "drop settle(g, ArchiveKind.Bsd);"),
-    ("src/read/kind.npk", "pass !g.macos && (!g.sure || g.kind == ArchiveKind.Bsd);", "pass !g.macos && !g.sure;"),
+    ("src/read/kind.npk", "pass !g.macos && g.aligned && (!g.sure || g.kind == ArchiveKind.Bsd);", "pass !g.macos && g.aligned && !g.sure;"),
     ("src/read/names_gnu.npk", "if (t.ptr[i] == 0u8) { x.by = RowEnd.Zero; }", ""),
     ("src/read/names_gnu.npk", "== 47u8) { x.by = RowEnd.Slash; break; }", "== 47u8) { break; }"),
     ("src/read/names_bsd.npk", "int64:until = raw zero_from(b, l.at, l.at + len);", "int64:until = l.at + len;"),
@@ -846,11 +849,11 @@ PLANTED = [
     ("src/read/thin.npk", "|| h.inside > 0i64) { pass NO_NAME; }", ") { pass NO_NAME; }"),
     ("src/read/thin.npk", "    m.len = h.len;\n", ""),
     ("src/read/thin.npk", "if (last >= 0i64 && last != k) { drop src_close(s, a.inner[last].source); }", ""),
-    ("src/read/thin.npk", "if (raw same_name(s, a.inner[k].path, path)) { pass k; }", "if (true) { pass k; }"),
+    ("src/read/thin.npk", "if (k >= 0i64) { pass k; }", "if (a.inner.count > 0i64) { pass 0i64; }"),
     ("src/read/archive.npk", "h.role != Role.Table && a.index == 0i64", "h.role != Role.Table"),
     ("src/read/archive.npk", "if (size - at >= HEADER_LEN) { pass false; }", ""),
     ("src/objects/elf.npk", "texts.type != SHT_STRTAB || !(raw is_inside(e, texts))", "texts.type != SHT_STRTAB"),
-    ("src/objects/elf.npk", "t.row != row || !(raw is_inside(e, t))", "t.row != row"),
+    ("src/objects/elf.npk", "if (t.row != row || !(raw is_inside(e, t)))", "if (t.row != row)"),
     ("src/objects/elf.npk", "pass raw fits(e.sections, e.count, row, len);", "pass true;"),
     ("src/objects/elf.npk", "int64:section = is (e.wide) : 6i64 : 14i64;", "int64:section = is (e.wide) : 6i64 : 12i64;"),
     ("src/objects/elf.npk", "link: raw u32_at(b, at + 8i64 + (4i64 * size), e.big)", "link: raw u32_at(b, at + 40i64, e.big)"),
@@ -893,9 +896,9 @@ PLANTED = [
     ("src/objects/bitcode.npk", "pass named && !bits.broken;", "pass !bits.broken;"),
     ("src/objects/bitcode.npk", "else if ((len % 4i64) != 0i64) { pass false; }", "else { }"),
     ("src/objects/bitcode.npk", "x.len > table.blob_len || x.at > table.blob_len - x.len", "false"),
-    ("src/objects/assembly.npk", "if (quoted && c == 92u8) { i = i + 1i64; }", "if (false) { }"),
+    ("src/objects/assembly.npk", "i = is (t.ptr[i] == 92u8) : i + 2i64 : i + 1i64;", "i = i + 1i64;"),
     ("src/objects/assembly.npk", "if (k.offered[g] && k.defined[g])", "if (k.offered[g])"),
-    ("src/objects/assembly.npk", "if (g >= 0i64 && k.defined[g])", "if (g >= 0i64)"),
+    ("src/objects/assembly.npk", "if (g < 0i64 || !k.offered[g] || !k.defined[g]) { continue; }", "if (g < 0i64 || !k.offered[g]) { continue; }"),
     ("src/objects/assembly.npk", "raw argument(t, at, until, 2i64)", "raw argument(t, at, until, 1i64)"),
     ("src/objects/elf.npk", "&& until < texts.len && texts.ptr[until] == 0u8)", ")"),
     ("src/objects/gcc.npk", "kind != GCC_UNDEFINED && kind != GCC_WEAK_UNDEFINED", "kind != GCC_UNDEFINED"),
@@ -903,7 +906,7 @@ PLANTED = [
     ("src/objects/gcc.npk", "if (group == until || until - group <= BEHIND_NAMES) { pass false; }", "if (group == until) { pass false; }"),
     ("src/objects/gcc.npk", "if (to == at || to == until) { pass false; }", "if (to == until) { pass false; }"),
     ("src/objects/elf.npk", "&& (x.flags & SHF_COMPRESSED) == 0i64) { drop list_push(@named, x); }", ") { drop list_push(@named, x); }"),
-    ("src/objects/elf.npk", "        drop offer_gcc_names(s, @g);\n        pass true;\n", "        drop offer_gcc_names(s, @g);\n"),
+    ("src/objects/elf.npk", "{ drop offer_others(s, @e, f.table, @g); }\n        pass true;\n", "{ drop offer_others(s, @e, f.table, @g); }\n"),
     ("src/objects/symbols_of.npk", "while (s.symbols.count > before)", "while (false)"),
     ("src/objects/macho.npk", "(type & N_TYPE) != 0i64 || value != 0i64", "(type & N_TYPE) != 0i64"),
     ("src/objects/macho.npk", "(type & N_STAB) != 0i64", "false"),

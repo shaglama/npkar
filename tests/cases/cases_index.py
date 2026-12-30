@@ -1,4 +1,5 @@
 """The index of symbols, and what gets into it: doc 01 §3 and doc 03."""
+import json
 import os
 import shutil
 import struct
@@ -326,6 +327,129 @@ def index_of_llvms_code_beside_machine_code(t):
     t.command([str(LLVM_BIN / "clang"), "-c", "-flto", "-ffat-lto-objects", "-O0", "source.c", "-o", "o.o"])
     t.good("rc", "x.a", "o.o")
     t.is_archive("x.a", model.gnu([Member("o.o", t.bytes("o.o"), ["first", "last", "second", "third"])]))
+
+
+@case(differs={"llvm": "takes the symbols that the machine code has"})
+def index_of_joined_objects_with_gccs_code(t):
+    """`ld -r` makes one object of some with GCC's own code and some without. All names count: first those of GCC's code, and then those of the others."""
+    for name, text in (("one", "int one(void) { return 1; } __attribute__((weak)) int both;"), ("two", "int two(void) { return 2; } __attribute__((weak)) int both;")):
+        t.file(f"{name}.c", text)
+        t.command(["gcc", "-c", "-flto", "-ffat-lto-objects", f"{name}.c", "-o", f"{name}_lto.o"])
+        t.command(["gcc", "-c", f"{name}.c", "-o", f"{name}.o"])
+    t.command(["ld", "-r", "one_lto.o", "two.o", "-o", "joined.o"])
+    t.command(["ld", "-r", "one_lto.o", "two_lto.o", "-o", "all_lto.o"])
+    t.good("rc", "x.a", "joined.o", "all_lto.o")
+    t.is_archive("x.a", model.gnu([Member("joined.o", t.bytes("joined.o"), ["one", "both", "two", "both"]), Member("all_lto.o", t.bytes("all_lto.o"), ["one", "both", "two"])]))
+
+
+@case(differs={"gnu": "leaves out what the second object defines, or all names", "llvm": "takes the symbols that the machine code has"})
+def index_of_joined_objects_with_llvms_code(t):
+    """In an object that `ld -r` has made of several, LLVM's code is that of a part only, or can't be read. So its own table counts, which has all names. If there's GCC's code too, its names come first, and then those that it doesn't have."""
+    clang = str(LLVM_BIN / "clang")
+    for name in ("one", "two"):
+        t.file(f"{name}.c", f"int {name}(void) {{ return 1; }}")
+        t.command([clang, "-c", "-flto", "-ffat-lto-objects", f"{name}.c", "-o", f"{name}_lto.o"])
+        t.command([clang, "-c", f"{name}.c", "-o", f"{name}.o"])
+    members = []
+    t.file("three.c", "int three(void) { return 1; }")
+    t.command(["gcc", "-c", "-flto", "-ffat-lto-objects", "three.c", "-o", "three_gcc.o"])
+    for name, parts, want in (("joined.o", ["one_lto.o", "two.o"], ["two", "one"]), ("all_lto.o", ["one_lto.o", "two_lto.o"], ["two", "one"]), ("gcc_too.o", ["one_lto.o", "three_gcc.o"], ["three", "one"])):
+        t.command(["ld", "-r", *parts, "-o", name])
+        members.append(Member(name, t.bytes(name), want))
+    t.good("rc", "x.a", "joined.o", "all_lto.o", "gcc_too.o")
+    t.is_archive("x.a", model.gnu(members))
+
+
+@case()
+def index_of_modules_with_a_table_each(t):
+    """`llvm-cat -b` puts modules one behind the other, each with its own table of names. All count."""
+    for name in ("one", "two"):
+        t.file(f"{name}.c", f"int {name}(void) {{ return 1; }}")
+        t.command([str(LLVM_BIN / "clang"), "-c", "-flto", f"{name}.c", "-o", f"{name}.o"])
+    t.command([str(LLVM_BIN / "llvm-cat"), "-b", "one.o", "two.o", "-o", "both.o"])
+    t.good("rc", "x.a", "both.o")
+    t.is_archive("x.a", model.gnu([Member("both.o", t.bytes("both.o"), ["one", "two"])]))
+
+
+@case()
+def index_of_assembly_for_other_processors(t):
+    """What begins a comment in assembly and what ends a statement depends on the processor. In quotes it's text, and a single character is no quote. Whatever stands behind `.end` isn't read."""
+    texts = {
+        "x86_64-linux-gnu": (".globl a, b; a: cmpb $'#', %al; .GLOBL /* why */ c\nc: b: .byte '\"'; .globl d; d: # e: \n.globl e\n.end\ne:", "abcd"),
+        "aarch64-linux-gnu": (".globl a; a: mov w0, #1; .globl b; b: ret // c:\n.globl c, d\n# c:\nd: /* \n c: */ ret", "abd"),
+        "armv7-linux-gnueabihf": (".globl a; a: mov r0, #1; .globl b; b: bx lr @ c:\n.globl c, d\n# c: ; c:\nd: # c: ; c:", "abcd"),
+        "arm64-apple-macosx": (".globl a %% a: mov w0, #1 %% .globl b %% b: ret ; c:\n.globl c", "ab"),
+        "sparcv9-linux-gnu": (".globl a, b; a: nop ! b:\n.globl c; c:", "ac"),
+        "mips-linux-gnu": (".globl a, b, c; .ent a; a: nop; .end a; b: li $4, 1 # c:", "ab"),
+        "arm64-apple-none-elf": (".globl a; a: mov w0, #1; .globl b; b: ret // c:\n.globl c", "ab"),
+    }
+    for system, (text, want) in texts.items():
+        t.file("code.c", f"asm({json.dumps(text)});")
+        t.command([str(LLVM_BIN / "clang"), "-target", system, "-flto", "-c", "code.c", "-o", "code.o"])
+        t.good("rcD", f"{system}.a", "code.o")
+        same(sorted(s["name"] for s in ar_audit.listing(t.path / f"{system}.a")["index"]["symbols"]), list(want), f"the names for {system}")
+
+
+@case()
+def index_of_functions_that_say_how_theyre_called(t):
+    """With `vectorcall`, the machine has the bytes of a function's arguments behind its name, each filled up to the size of a pointer. LLVM's code has only the name and the types."""
+    t.file("source.c", "#define V __attribute__((vectorcall))\nstruct big { char a; double b; short c; };\nV int none(void) { return 1; }\nV int two(char a, double b) { return a; }\n"
+                       "V int text(const char *s, __int128 n) { return *s; }\nV struct big large(struct big x, int y) { return x; }\nint plain(int a) { return a; }\n")
+    t.file("small.c", "#define V __attribute__((vectorcall))\nstruct mixed { char a; long long b; char c[30]; };\nV int two(char a, int b) { return a; }\nV int by_value(struct mixed x, int y) { return y; }\n")
+    for system, source, some in (("x86_64-linux-gnu", "source.c", {"none@@0", "two@@16", "plain"}), ("i686-linux-gnu", "small.c", {"two@@8", "by_value@@48"})):
+        names = {}
+        for level in ("-flto", "-c"):
+            t.command([str(LLVM_BIN / "clang"), "-target", system, "-c", level, source, "-o", "o.o"])
+            t.good("rcD", f"{system}{level}.a", "o.o")
+            names[level] = sorted(s["name"] for s in ar_audit.listing(t.path / f"{system}{level}.a")["index"]["symbols"])
+        same(names["-flto"], names["-c"], f"the names in LLVM's code for {system}, beside those of the machine")
+        true(some <= set(names["-c"]), f"the machine's names are {names['-c']}")
+
+
+@case()
+def index_of_versions_in_llvms_code(t):
+    """`.symver` gives what's offered another name with a version, once. `@@@` stands for `@@` there."""
+    t.file("source.c", 'asm(".symver fun, api@V1\\n.symver fun, api@@@V2\\n.symver fun, api@V1\\n.symver local, api@V3\\nlocal: ret\\n.symver other, api@V4");'
+                       " int other(void); int fun(void) { return other(); }\n")
+    t.command([str(LLVM_BIN / "clang"), "-c", "-flto", "-fPIC", "source.c", "-o", "o.o"])
+    t.good("rc", "x.a", "o.o")
+    same(sorted(s["name"] for s in ar_audit.listing(t.path / "x.a")["index"]["symbols"]), ["api@@V2", "api@V1", "fun"], "the names in the index")
+
+
+@case(differs={"llvm": "takes the symbols that the machine code has"})
+def index_of_gccs_code_for_windows(t):
+    """GCC's own code counts in Windows objects too, where its sections have long names."""
+    t.file("source.c", "int one(void) { return 1; }\nint two = 2;\n")
+    t.command(["gcc", "-c", "-flto", "source.c", "-o", "elf.o"])
+    t.command(["objcopy", "-O", "pe-x86-64", "elf.o", "one.obj"])
+    t.good("rc", "x.a", "one.obj")
+    t.is_archive("x.a", model.gnu([Member("one.obj", t.bytes("one.obj"), ["one", "two"])]))
+
+
+@case(differs={"llvm": "takes the symbols that the machine code has"})
+def index_of_joined_windows_objects_with_gccs_code(t):
+    """`ld -r` does with Windows objects what it does with others: GCC's names come first, and then those of the objects without its code."""
+    t.file("one.c", "int one(void) { return 1; }\n")
+    t.command(["gcc", "-c", "-flto", "one.c", "-o", "elf.o"])
+    t.command(["objcopy", "-O", "pe-x86-64", "elf.o", "one.obj"])
+    t.file("two.obj", objects.coff("two", "a_name_with_more_than_8"))
+    t.command(["ld", "-r", "-m", "i386pep", "one.obj", "two.obj", "-o", "both.obj"])
+    t.good("rc", "x.a", "both.obj")
+    t.is_archive("x.a", model.gnu([Member("both.obj", t.bytes("both.obj"), ["one", "two", "a_name_with_more_than_8"])]))
+
+
+@case(differs={"llvm": "makes an archive of the kind of Windows"})
+def index_of_programs_of_windows(t):
+    """A program or DLL is an object with something in front, and `ld -r` leaves a program's header in its objects. All their symbols count."""
+    one, two = objects.coff("foo", "a_name_with_more_than_8"), objects.coff("bar", machine=0x14C)
+    holds(t, [Member("one.exe", objects.windows_program(one), ["foo", "a_name_with_more_than_8"]), Member("two.dll", objects.windows_program(two, wide=False), ["bar"]),
+              Member("joined.obj", objects.coff_with_more(one), ["foo", "a_name_with_more_than_8"])])
+
+
+@case(differs={"llvm": "makes an archive of the kind of Windows"})
+def index_of_resources_of_windows(t):
+    """An object of resources has nothing to offer, but it's an object. Its table of long names has the length 0."""
+    holds(t, [Member("resources.obj", objects.coff(("res", 3), "foo")[:-4] + bytes(4), ["foo"])])
 
 
 @case(differs={"gnu": "can't read objects for ARM", "llvm": "makes an archive of the kind of Windows"})

@@ -18,7 +18,6 @@ pub fixed string:NAME_TABLE        = "//";
 pub fixed string:NAME_TABLE_OLD    = "ARFILENAMES/";  // what GNU ar called that once
 pub fixed string:NAME_INDEX_WIDE   = "/SYM64/";
 pub fixed string:NAME_EC_SYMBOLS   = "/<ECSYMBOLS>/";
-pub fixed string:NAME_HYBRID_MAP   = "/<HYBRIDMAP>/";
 pub fixed string:NAME_BSD          = "__.SYMDEF";
 pub fixed string:NAME_BSD_SORTED   = "__.SYMDEF SORTED";
 pub fixed string:NAME_BSD_64       = "__.SYMDEF_64";
@@ -45,6 +44,7 @@ pub fixed int64:SHT_SYMTAB   = 2i64;
 pub fixed int64:SHT_STRTAB   = 3i64;
 pub fixed int64:SHT_NOBITS   = 8i64;
 pub fixed int64:SHT_LLVM_LTO = 06FFF4C0Chexi64;
+pub fixed int64:SHT_GNU_OBJECT_ONLY = 06FFFFFF9hexi64;    // what ld -r makes of the objects without GCC's code
 pub fixed int64:SHF_COMPRESSED = 2048i64;
 pub fixed int64:SHN_UNDEF    = 0i64;
 pub fixed int64:SHN_XINDEX   = 65535i64;
@@ -52,6 +52,7 @@ pub fixed int64:SHN_COMMON   = 0FFF2hexi64;
 pub fixed int64:STB_GLOBAL   = 1i64;
 pub fixed int64:STB_WEAK     = 2i64;
 pub fixed int64:STB_GNU_UNIQUE = 10i64;
+pub fixed int64:STT_FILE     = 4i64;        // the type of a symbol that names a source
 
 // The sizes of its records, by class.
 pub fixed int64:EHDR32 = 52i64;
@@ -63,6 +64,7 @@ pub fixed int64:SYM64  = 24i64;
 
 pub fixed string:SECTION_GCC_SYMBOLS = ".gnu.lto_.symtab.";  // and an ID behind it
 pub fixed string:SECTION_GCC_MORE = ".gnu.lto_.ext_symtab."; // more about these symbols
+pub fixed string:SECTION_GCC_PLAIN = ".gnu_object_only";      // what ld -r makes of objects without such code
 pub fixed string:SECTION_LLVM_CODE   = ".llvm.lto";
 
 // Kinds in GCC's list of symbols (doc 03 §4).
@@ -74,6 +76,7 @@ pub fixed int64:GCC_COMMON         = 4i64;
 
 // --- COFF ------------------------------------------------------------------------------------
 
+pub fixed int64:PE_MAGIC      = 00004550hexi64;  // 'PE' and two zeros, in front of the header of a program
 pub fixed int64:COFF_HEADER    = 20i64;
 pub fixed int64:COFF_SECTION   = 40i64;
 pub fixed int64:COFF_SYMBOL    = 18i64;
@@ -124,6 +127,9 @@ pub fixed int64:N_EXT         = 1i64;
 pub fixed int64:BITCODE_MAGIC   = 0DEC04342hexi64;  // 'BC', C0 DE, lowest byte first
 pub fixed int64:BITCODE_WRAPPER = 00B17C0DEhexi64;
 pub fixed int64:BLOCK_MODULE    = 8i64;
+pub fixed int64:BLOCK_ATTRIBUTES = 9i64;
+pub fixed int64:BLOCK_ATTRIBUTE_GROUPS = 10i64;
+pub fixed int64:BLOCK_TYPES     = 17i64;
 pub fixed int64:BLOCK_STRTAB    = 23i64;
 pub fixed int64:MODULE_VERSION    = 1i64;        // records of a module
 pub fixed int64:MODULE_TRIPLE     = 2i64;
@@ -133,3 +139,25 @@ pub fixed int64:MODULE_GLOBALVAR  = 7i64;
 pub fixed int64:MODULE_FUNCTION   = 8i64;
 pub fixed int64:MODULE_ALIAS      = 14i64;
 pub fixed int64:MODULE_IFUNC      = 18i64;
+pub fixed int64:TYPE_COUNT        = 1i64;        // records of types
+pub fixed int64:TYPE_FLOAT        = 3i64;
+pub fixed int64:TYPE_DOUBLE       = 4i64;
+pub fixed int64:TYPE_INTEGER      = 7i64;
+pub fixed int64:TYPE_HALF         = 10i64;
+pub fixed int64:TYPE_ARRAY        = 11i64;
+pub fixed int64:TYPE_VECTOR       = 12i64;
+pub fixed int64:TYPE_X86_80       = 13i64;
+pub fixed int64:TYPE_QUAD         = 14i64;
+pub fixed int64:TYPE_STRUCT       = 18i64;
+pub fixed int64:TYPE_NAME         = 19i64;
+pub fixed int64:TYPE_NAMED_STRUCT = 20i64;
+pub fixed int64:TYPE_FUNCTION     = 21i64;
+pub fixed int64:TYPE_BFLOAT       = 23i64;
+pub fixed int64:TYPE_POINTER      = 25i64;
+pub fixed int64:ATTRIBUTE_BY_VALUE = 3i64;       // attributes of parameters
+pub fixed int64:ATTRIBUTE_RESULT   = 29i64;
+pub fixed int64:ATTRIBUTE_IN_ALLOCA = 38i64;
+pub fixed int64:ATTRIBUTE_PREALLOCATED = 65i64;
+pub fixed int64:CALL_STD          = 64i64;       // ways of calling
+pub fixed int64:CALL_FAST         = 65i64;
+pub fixed int64:CALL_VECTOR       = 80i64;

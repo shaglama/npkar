@@ -15,9 +15,10 @@ mod:gcc;
 use "../contracts/handles.npk".*;
 use "../contracts/formats.npk".*;
 use "../contracts/session.npk".*;
-use "../edit/by_name.npk".*;
+use "../io/by_name.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
+use "../io/region.npk".*;
 use "../io/source.npk".*;
 
 fixed int64:BEHIND_NAMES = 14i64; // so many bytes of an entry stand behind its two names
@@ -34,18 +35,24 @@ pub func:gcc_names = GccNames(int64:sections) never fails {
 };
 
 // Adds what a list says about a name.
-func:add_name = NIL(Session->:s, GccNames->:g, NameId:name, bool:defined) never fails {
+func:add_name = NIL(Session->:s, GccNames->:g, uint8[]:b, int64:at, int64:len, bool:defined) never fails {
     if (g.several) {
-        int64:group = raw group_of(s, @g.known, raw name_text(s, name));
+        int64:group = raw group_of(s, @g.known, raw text_of(b, at, len));
         if (group >= 0i64) {
             if (defined) { g.defined[g.known.groups[group].first] = true; }
             pass NIL;
         }
-        drop by_name_add(s, @g.known, name);
     }
+    NameId:name = raw name_add_bytes(s, b, at, len);
+    if (g.several) { drop by_name_add(s, @g.known, name); }
     drop list_push(@g.names, name);
     drop list_push(@g.defined, defined);
     pass NIL;
+};
+
+func:is_zero = bool(uint8[]:b, int64:at, int64:until) never fails {
+    for (int64:i in at...until) { if (b[i] != 0u8) { pass false; } }
+    pass true;
 };
 
 // Reads a list. False if it isn't such a list to its end.
@@ -57,13 +64,14 @@ pub func:read_gcc_list = bool(Session->:s, GccNames->:g, SourceId:src, int64:bas
     int64:until = l.at + len;
     while (at < until) decreases until - at {
         int64:to = raw zero_from(b, at, until);
+        if (to == at && raw is_zero(b, at, until)) { pass true; } // which fill up a section of a joined object for Windows
         if (to == at || to == until) { pass false; }
         int64:group = raw zero_from(b, to + 1i64, until);
         if (group == until || until - group <= BEHIND_NAMES) { pass false; }
         int64:kind = raw u8_at(b, group + 1i64);
         if (kind > GCC_COMMON) { pass false; }
         bool:defined = kind != GCC_UNDEFINED && kind != GCC_WEAK_UNDEFINED;
-        if (defined || g.several) { drop add_name(s, g, raw name_add_bytes(s, b, at, to - at), defined); }
+        if (defined || g.several) { drop add_name(s, g, b, at, to - at, defined); }
         at = group + 1i64 + BEHIND_NAMES;
     }
     pass true;
@@ -75,4 +83,10 @@ pub func:offer_gcc_names = NIL(Session->:s, GccNames->:g) never fails {
         if (g.defined[i]) { drop list_push(@s.symbols, g.names[i]); }
     }
     pass NIL;
+};
+
+// Whether one of the lists defines this name.
+pub func:is_known_to_gcc = bool(Session->:s, GccNames->:g, NameId:name) never fails {
+    int64:group = raw group_of(s, @g.known, raw name_text(s, name));
+    pass group >= 0i64 && g.defined[g.known.groups[group].first];
 };

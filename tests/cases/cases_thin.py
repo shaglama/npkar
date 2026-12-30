@@ -359,6 +359,27 @@ def thin_archive_without_members(t):
     t.is_archive("x.a", model.gnu([Member("a", b"a\n")], thin=True))
 
 
+@case(differs={"llvm": "opens the archive in any case"})
+def thin_archive_without_T_takes_an_archive_as_a_file(t):
+    """`mc` adds to a thin archive without T, and so do `r` and `q` if it has no members. Only T opens an archive that's added, and if that's a member already, it's replaced by itself."""
+    t.files("ab")
+    t.good("rc", "lib.a", "b")
+    lib = Member("lib.a", t.bytes("lib.a"))
+    a, inner = Member("a", b"a\n"), Member("lib.a", b"b\n", inside=8, called="b")
+    t.good("rcT", "x.a", "a")
+    t.good("mc", "x.a")
+    t.good("mc", "x.a", "lib.a", "a")
+    t.is_archive("x.a", model.gnu([a, lib], thin=True))
+    t.good("rT", "x.a", "lib.a")
+    t.is_archive("x.a", model.gnu([a, lib], thin=True))
+    t.good("rT", "x.a", "lib.a", "lib.a")
+    t.is_archive("x.a", model.gnu([a, lib, inner], thin=True))
+    for operation in "rq":
+        t.file("y.a", model.THIN)
+        t.good(operation, "y.a", "lib.a")
+        t.is_archive("y.a", model.gnu([lib], thin=True))
+
+
 @case()
 def thin_archive_stays_thin(t):
     """If its last member is deleted, a thin archive is a thin one still."""
@@ -400,3 +421,19 @@ def thin_member_keeps_the_size_it_had(t):
     t.file("a", "longer than before\n")
     t.good("rT", "x.a", "b")
     t.is_archive("x.a", model.gnu([Member("a", b"a\n"), Member("b", b"b\n")], thin=True))
+
+
+@case(differs={"gnu": "writes over the next field, and can't read the archive again", "llvm": "doesn't look into the archive"})
+def thin_archive_with_numbers_that_dont_fit(t):
+    """What names a member of another archive is a place in the table and one in that archive. If both together are too long for the field, that's an error, and the archive stays."""
+    (t.path / "d").mkdir()
+    names = [t.file(f"d/n{i:03}_" + "x" * 200, "t") for i in range(520)]
+    header = model.header("big/", 150_000_000)
+    t.file("in.a", model.MAGIC + header)
+    os.truncate(t.path / "in.a", 8 + 60 + 150_000_000)
+    with open(t.path / "in.a", "ab") as f:
+        f.write(model.header("tail/", 2) + b"t\n")
+    t.good("rcT", "x.a", *names)
+    before = t.bytes("x.a")
+    t.refused("qT", "x.a", "in.a", about="a number doesn't fit into its field: its place in another archive", code="ARC-010")
+    same(t.bytes("x.a"), before, "the archive")

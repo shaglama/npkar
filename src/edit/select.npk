@@ -9,7 +9,7 @@ use "../contracts/session.npk".*;
 use "../io/names.npk".*;
 use "../driver/messages.npk".*;
 use "../read/found.npk".*;
-use "./by_name.npk".*;
+use "../io/by_name.npk".*;
 
 pub struct:Picker = {
     ByName:names;

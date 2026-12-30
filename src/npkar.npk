@@ -44,13 +44,14 @@ fixed int64:STANDARD_ERROR  = 2i64;
 // r, q, d and m, on the archive that's there or a new one.
 func:change_archive = NIL(Session->:s, Out->:o) never fails {
     int64:diags = s.diags.count;
+    int32:code = s.exit_code;
     int64:tries = 0i64;
     while (true) unbounded { // `again` counts
         Turn:turn = raw take_turn(s);
         drop change_once(s, o, !turn.is_there);
         drop end_turn(turn);
         tries = tries + 1i64;
-        if (!(raw again(s, diags, tries))) { break; }
+        if (!(raw again(s, diags, code, tries))) { break; }
     }
     pass NIL;
 };

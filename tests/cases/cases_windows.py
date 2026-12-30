@@ -2,7 +2,7 @@
 import model
 import objects
 from cases_kinds import FILES, NO_FORMAT, holds
-from harness import LLVM_BIN, case
+from harness import LLVM_BIN, case, true
 from model import Member
 
 
@@ -108,3 +108,32 @@ def windows_name_with_a_newline_behind_a_slash(t):
     """Behind two indexes, only a 0 ends a long name, whatever else is in it."""
     t.file("x.a", model.coff([Member("a_directory/\nand_a_name", b"1"), Member("another_name_that_is_long", b"2")]))
     t.says("t", "x.a", out="a_directory/\nand_a_name\nanother_name_that_is_long\n")
+
+
+@case(differs={"gnu": "drops all indexes but the usual one", "llvm": "writes wrong places into the wide index"})
+def changing_a_wide_archive_for_arm64ec(t):
+    """An archive with an index of 64 bits has no second one, but the third one says too that it's of the kind of Windows, and it stays one."""
+    own, x64 = of(model.ARM64, "own.obj", "value", "f"), of(0x8664, "x64_with_a_long_name.obj", "f", "g")
+    text = Member("text", b"text")
+    for m in (own, x64, text):
+        t.file(m.name, m.data)
+    t.good("qc", "--format=coff", "w.lib", own.name, x64.name, SYM64_THRESHOLD=1)
+    t.is_archive("w.lib", model.coff([own, x64], wide=True))
+    t.good("q", "w.lib", "text", SYM64_THRESHOLD=1)
+    t.is_archive("w.lib", model.coff([own, x64, text], wide=True))
+    t.good("s", "w.lib")
+    t.is_archive("w.lib", model.coff([own, x64, text]))
+
+
+@case(differs={"gnu": "drops it without a word", "llvm": "keeps it as it is, or can't read the archive"})
+def other_special_members_of_windows(t):
+    """Microsoft's tools write special members of which nobody else knows what they say. They're no members, and when the archive changes, a warning says that they're left out."""
+    one = of(0x8664, "one.obj", "foo")
+    whole = model.coff([one])
+    at = whole.index(b"one.obj/")
+    for name in ("/<HYBRIDMAP>/", "/<XFGHASHMAP>/"):
+        t.file("x.lib", whole[:at] + model.header(name, 8, 0, 0, 0, 0) + b"whatever" + whole[at:])
+        t.names("x.lib", "one.obj")
+        ran = t.ar("s", "x.lib")
+        true(ran.code == 0 and name.encode() in ran.err and b"NPKAR-ARC-020" in ran.err, f"a warning should name {name}:\n{ran}")
+        t.is_archive("x.lib", whole)

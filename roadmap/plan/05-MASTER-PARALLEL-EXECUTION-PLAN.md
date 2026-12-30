@@ -19,7 +19,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 
 | | After | What there is then | State |
 | :---: | :--- | :--- | :---: |
-| **CP-0** | `WP-00` | the plan, CI, 347 cases that hold for both reference tools | `done` |
+| **CP-0** | `WP-00` | the plan, CI, 376 cases that hold for both reference tools | `done` |
 | **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `done` |
 | **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `done` |
 | **CP-3** | `WP-16` | the symbols of every kind of object | `done` |
@@ -41,7 +41,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-04` | 1 | `done` | `tests/proofs/`, `tests/planted.py`, `docs/FINDINGS.md` | `PORT-01 -> NONE` | `WP-03` | `AT-08`, `AT-09` |
 | `WP-05` | 2 | `done` | `src/io/json.npk`, `src/driver/cli.npk`, `src/driver/words_file.npk`, `src/driver/usage.npk`, `src/driver/messages.npk` | `PORT-02, PORT-03 -> NONE` | `WP-03` | `AT-10` |
 | `WP-06` | 2 | `done` | `src/read/archive.npk`, `src/read/found.npk`, `src/read/head.npk`, `src/read/number.npk`, `src/read/kind.npk`, `src/read/names_gnu.npk`, `src/read/names_bsd.npk`, `src/read/thin.npk` | `PORT-01, PORT-02, PORT-03 -> PORT-04` | `WP-05` | `AT-10` |
-| `WP-07` | 2 | `done` | `src/list/table.npk`, `src/list/contents.npk`, `src/edit/select.npk`, `src/edit/by_name.npk` | `PORT-04 -> NONE` | `WP-06` | `AT-10` |
+| `WP-07` | 2 | `done` | `src/list/table.npk`, `src/list/contents.npk`, `src/edit/select.npk`, `src/io/by_name.npk` | `PORT-04 -> NONE` | `WP-06` | `AT-10` |
 | `WP-08` | 2 | `done` | `src/list/clock.npk`, `src/io/environment.npk`, `tests/zones.py` | `PORT-03 -> NONE` | `WP-07` | `AT-10`, `AT-13` |
 | `WP-09` | 2 | `done` | `src/list/extract.npk`, `src/emit/copy.npk` | `PORT-04 -> NONE` | `WP-07` | `AT-10` |
 | `WP-10` | 2 | `done` | `tests/ar_audit.py`, `tests/malformed.py` | `PORT-04 -> NONE` | `WP-09` | `AT-11`, `AT-12` |

@@ -5,7 +5,7 @@ mod:name_places;
 
 use "../contracts/ar_spec.npk".*;
 use "../contracts/session.npk".*;
-use "../edit/by_name.npk".*;
+use "../io/by_name.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "./traits.npk".*;

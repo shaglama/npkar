@@ -63,6 +63,7 @@ pub fixed int64:ARC_CHECK        = ARC + 16i64;
 pub fixed int64:ARC_OWNER_WIDE   = ARC + 17i64;
 pub fixed int64:ARC_NO_INDEX     = ARC + 18i64;
 pub fixed int64:ARC_LIKE_INDEX   = ARC + 19i64;
+pub fixed int64:ARC_UNMADE       = ARC + 20i64;
 
 pub fixed int64:OBJ_ASSEMBLY     = OBJ + 1i64;
 
@@ -116,8 +117,9 @@ pub func:diag_text = string(int64:code) pure never fails {
     if (code == ARC_OWNER_WIDE)   { pass "the owner or group doesn't fit into its field and is stored as 0"; }
     if (code == ARC_NO_INDEX)     { pass "has no index"; }
     if (code == ARC_LIKE_INDEX)   { pass "is called like an index, and would be taken for one if none is in front of it"; }
+    if (code == ARC_UNMADE)       { pass "is a special member that only Microsoft's tools can make, and it's left out"; }
 
-    if (code == OBJ_ASSEMBLY)     { pass "holds assembly with macros or conditions, so symbols may be missing in the index"; }
+    if (code == OBJ_ASSEMBLY)     { pass "holds assembly with macros or conditions, so the index may lack symbols, or have some that aren't there"; }
 
     if (code == SCR_COMMAND)      { pass "unknown command"; }
     if (code == SCR_WORD_MISSING) { pass "a name is missing, or a bracket"; }
@@ -131,7 +133,7 @@ pub func:diag_text = string(int64:code) pure never fails {
 pub func:diag_severity = Severity(int64:code) pure never fails {
     if (code == FILE_CREATING) { pass Severity.Note; }
     if (code == CLI_U_USELESS || code == FILE_LOCKED || code == ARC_NO_MEMBER || code == ARC_ODD_FIELD || code == ARC_NAME_CUT ||
-        code == ARC_OWNER_WIDE || code == OBJ_ASSEMBLY || code == SCR_ADDED) { pass Severity.Warning; }
+        code == ARC_OWNER_WIDE || code == ARC_UNMADE || code == OBJ_ASSEMBLY || code == SCR_ADDED) { pass Severity.Warning; }
     if (code >= ARC) { pass Severity.Error; }
     pass Severity.Fatal;
 };

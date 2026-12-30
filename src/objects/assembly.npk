@@ -6,10 +6,12 @@
 mod:assembly;
 
 use "../contracts/handles.npk".*;
+use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
-use "../edit/by_name.npk".*;
+use "../io/by_name.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
+use "../io/region.npk".*;
 
 // What's known of all names, by the number of their group in `names`.
 struct:Known = {
@@ -19,6 +21,7 @@ struct:Known = {
     List<NameId>:plain;  // of .symver: a name,
     List<NameId>:full;   // and the one with a version
     bool:unclear;        // there's something that isn't carried out
+    bool:at_end;         // behind .end
 };
 
 #[derive(Copy)]
@@ -40,45 +43,148 @@ func:word_at = Word(string:t, int64:at, int64:until) never fails {
     int64:i = from;
     if (from < until && t.ptr[from] == 34u8) {
         i = from + 1i64;
-        while (i < until && t.ptr[i] != 34u8 && t.ptr[i] != 0u8) decreases until - i { i = i + 1i64; } // no name has a 0
+        while (i < until && t.ptr[i] != 34u8 && t.ptr[i] != 0u8) decreases until - i { // no name has a 0
+            i = is (t.ptr[i] == 92u8 && i + 1i64 < until) : i + 2i64 : i + 1i64; // the backslash is part of the name, and what it's in front of too
+        }
         pass Word{ from: from + 1i64, to: i, behind: is (i < until) : i + 1i64 : until };
     }
     while (i < until && raw is_letter(t.ptr[i])) decreases until - i { i = i + 1i64; }
     pass Word{ from: from, to: i, behind: i };
 };
 
-// The statement at `at` ends here: at a newline, a semicolon or a comment that aren't in quotes.
+// What the assembler of a processor takes for the beginning of a comment, beside `//` and `/*`, and for the end of a statement, beside a newline.
+// 0 is none. `split` is `%` for `%%`.
+#[derive(Copy)]
+pub struct:Dialect = {
+    uint8:comment;
+    uint8:split;
+    bool:braces;         // `{` and `}` stand around instructions that run together
+};
+
+func:dialect = Dialect(uint8:comment, uint8:split) pure never fails { pass Dialect{ comment: comment, split: split, braces: false }; };
+
+// Part `n` of a triple, as in `aarch64-pc-windows-msvc19.33.0`: the processor, who made the machine, the system, and more about it.
+pub func:part_of_triple = string(string:triple, int64:n) never fails {
+    int64:from = 0i64;
+    int64:left = n;
+    for (int64:i in 0i64...triple.len) {
+        if (triple.ptr[i] != 45u8) { continue; }
+        if (left == 0i64) { pass raw text_part(triple, from, i - from); }
+        left = left - 1i64;
+        from = i + 1i64;
+    }
+    pass is (left == 0i64) : raw text_part(triple, from, triple.len - from) : "";
+};
+
+func:begins_with = bool(string:t, string:front) never fails { pass raw same_text(raw text_part(t, 0i64, front.len), front); };
+
+// By the processor that a triple begins with, and whether the code is for macOS and its sisters.
+pub func:dialect_of = Dialect(string:triple, bool:for_apple) never fails {
+    string:arch = raw part_of_triple(triple, 0i64);
+    if ((raw begins_with(arch, "aarch64")) || raw begins_with(arch, "arm64")) {
+        pass is (for_apple) : raw dialect(59u8, 37u8) : raw dialect(0u8, 59u8); // `#` stands in front of numbers there
+    }
+    if ((raw begins_with(arch, "arm")) || raw begins_with(arch, "thumb")) { pass raw dialect(64u8, 59u8); }
+    if ((raw begins_with(arch, "sparc")) || raw same_text(arch, "lanai")) { pass raw dialect(33u8, 59u8); }
+    if (raw same_text(arch, "avr")) { pass raw dialect(59u8, 36u8); }
+    if (raw same_text(arch, "msp430")) { pass raw dialect(59u8, 123u8); }
+    if ((raw same_text(arch, "amdgcn")) || (raw same_text(arch, "r600")) || raw same_text(arch, "m68k")) { pass raw dialect(59u8, 0u8); }
+    Dialect:d = raw dialect(35u8, 59u8);
+    if (raw same_text(arch, "hexagon")) { d.comment = 0u8; d.braces = true; }
+    pass d;
+};
+
+// Behind a text in quotes that begins at `at`. A backslash takes the next character along.
+func:behind_quotes = int64(uint8[]:b, int64:at, int64:until) never fails {
+    int64:i = at + 1i64;
+    while (i < until) decreases until - i {
+        if (b[i] == 34u8) { pass i + 1i64; }
+        if (b[i] == 92u8 && i + 1i64 < until) { i = i + 1i64; }
+        i = i + 1i64;
+    }
+    pass until;
+};
+
+// Whether a word is this directive. Large and small letters are the same in it.
+func:is_directive = bool(string:word, string:name) never fails {
+    if (word.len != name.len) { pass false; }
+    for (int64:i in 0i64...name.len) {
+        if ((word.ptr[i] | 32u8) != (name.ptr[i] | 32u8)) { pass false; }
+    }
+    pass true;
+};
+
+// The word that a statement begins with, or so much of it that no short word is taken for it.
+func:first_word = string(uint8[]:b, int64:from, int64:until) never fails {
+    int64:at = from;
+    while (at < until && (b[at] == 32u8 || b[at] == 9u8)) decreases until - at { at = at + 1i64; }
+    int64:end_at = at;
+    while (end_at < until && end_at - at < 12i64 && raw is_letter(b[end_at])) decreases until - end_at { end_at = end_at + 1i64; }
+    pass raw text_of(b, at, end_at - at);
+};
+
+// Makes blanks of comments and of single characters as in `$'#'`, and a newline of whatever ends a statement, in place. What stands in quotes stays.
+func:make_plain = NIL(uint8[]:b, int64:from, int64:until, Dialect:d) never fails {
+    int64:i = from;
+    int64:start = from;
+    int64:word = from;   // where the word at hand begins
+    bool:is_new = true;  // nothing in this statement so far. There `#` begins a comment for all
+    while (i < until) unbounded { // each round takes a character at least
+        uint8:c = b[i];
+        uint8:next = is (i + 1i64 < until) : b[i + 1i64] : 0u8;
+        if (c == 47u8 && next == 42u8) {
+            int64:k = i + 2i64;
+            while (k < until && !(b[k] == 47u8 && b[k - 1i64] == 42u8 && k > i + 2i64)) decreases until - k { k = k + 1i64; }
+            while (i < until && i <= k) unbounded { b[i] = 32u8; i = i + 1i64; } // `i` goes up
+            continue;
+        }
+        bool:in_word = i > start && raw is_letter(b[i - 1i64]);
+        if (!in_word) { word = i; }
+        bool:in_name = in_word && !(b[word] >= 48u8 && b[word] <= 57u8); // and not in a number
+        bool:is_comment = c == d.comment && c != 0u8;
+        if (is_comment && c == 64u8 && in_word) { is_comment = !(raw is_directive(raw first_word(b, start, i), ".symver")); } // `name@V1`
+        if (is_comment || (c == 35u8 && is_new) || (c == 47u8 && next == 47u8)) {
+            while (i < until && b[i] != 10u8 && b[i] != 13u8) decreases until - i { b[i] = 32u8; i = i + 1i64; }
+            continue;
+        }
+        bool:two = d.split == 37u8 && c == 37u8 && next == 37u8;
+        if (c == 10u8 || c == 13u8 || two || (c == d.split && c != 0u8 && c != 37u8 && !(c == 36u8 && in_name)) || (d.braces && (c == 123u8 || c == 125u8))) {
+            b[i] = 10u8;
+            if (two) { i = i + 1i64; b[i] = 10u8; }
+            is_new = true;
+            i = i + 1i64;
+            start = i;
+            continue;
+        }
+        if (c != 32u8 && c != 9u8) { is_new = false; }
+        if (c == 34u8) {
+            i = raw behind_quotes(b, i, until);
+            continue;
+        }
+        if (c == 39u8) {
+            int64:close = is (next == 92u8) : i + 3i64 : i + 2i64;
+            if (close < until && b[close] == 39u8) {
+                while (i <= close) unbounded { b[i] = 32u8; i = i + 1i64; } // `i` goes up
+                continue;
+            }
+        }
+        i = i + 1i64;
+    }
+    pass NIL;
+};
+
+// The statement at `at` ends here: at a newline that isn't in quotes.
 func:statement_end = int64(string:t, int64:at) never fails {
-    bool:quoted = false;
     int64:i = at;
-    while (i < t.len) decreases t.len - i {
+    while (i < t.len) unbounded { // each round takes a character at least
         uint8:c = t.ptr[i];
         if (c == 10u8) { pass i; }
-        if (quoted && c == 92u8) { i = i + 1i64; }
-        else if (c == 34u8) { quoted = !quoted; }
-        else if (!quoted && (c == 59u8 || c == 35u8)) { pass i; }
-        else if (!quoted && c == 47u8 && i + 1i64 < t.len && (t.ptr[i + 1i64] == 47u8 || t.ptr[i + 1i64] == 42u8)) { pass i; }
+        if (c != 34u8) { i = i + 1i64; continue; }
+        i = i + 1i64;
+        while (i < t.len && t.ptr[i] != 34u8) unbounded { i = is (t.ptr[i] == 92u8) : i + 2i64 : i + 1i64; } // `i` goes up
         i = i + 1i64;
     }
     pass t.len;
-};
-
-// Where the text goes on behind a statement: behind its newline or semicolon, or the comment there.
-func:next_statement = int64(string:t, int64:at) never fails {
-    if (at >= t.len) { pass t.len; }
-    uint8:c = t.ptr[at];
-    if (c == 10u8 || c == 59u8) { pass at + 1i64; }
-    int64:i = at;
-    if (c == 47u8 && t.ptr[at + 1i64] == 42u8) {
-        i = at + 2i64;
-        while (i < t.len) decreases t.len - i {
-            if (t.ptr[i] == 42u8 && i + 1i64 < t.len && t.ptr[i + 1i64] == 47u8) { pass i + 2i64; }
-            i = i + 1i64;
-        }
-        pass t.len;
-    }
-    while (i < t.len && t.ptr[i] != 10u8) decreases t.len - i { i = i + 1i64; }
-    pass i;
 };
 
 func:number_of = int64(Session->:s, Known->:k, string:name) never fails {
@@ -94,8 +200,6 @@ func:define = NIL(Session->:s, Known->:k, string:t, Word:w) never fails {
     if (w.to > w.from) { k.defined[raw number_of(s, k, raw text_part(t, w.from, w.to - w.from))] = true; }
     pass NIL;
 };
-
-func:is_directive = bool(string:word, string:name) never fails { pass raw same_text(word, name); };
 
 // `.globl a, b`
 func:offer_all = NIL(Session->:s, Known->:k, string:t, int64:at, int64:until) never fails {
@@ -137,6 +241,7 @@ func:directive = NIL(Session->:s, Known->:k, string:word, string:t, int64:at, in
         }
         pass NIL;
     }
+    if (raw is_directive(word, ".end")) { k.at_end = (raw skip_blanks(t, at, until)) >= until; } // `.end f` on MIPS ends a function
     if ((raw is_directive(word, ".macro")) || (raw is_directive(word, ".include")) || (raw is_directive(word, ".rept")) || (raw is_directive(word, ".irp")) ||
         (raw is_directive(word, ".irpc")) || raw is_directive(raw text_part(word, 0i64, 3i64), ".if")) { k.unclear = true; }
     pass NIL;
@@ -160,29 +265,49 @@ func:statement = NIL(Session->:s, Known->:k, string:t, int64:from, int64:until) 
     pass NIL;
 };
 
+// `name@@@V` leaves it to the assembler whether that's `name@@V`, for what's defined, or `name@V`.
+func:with_version = NameId(Session->:s, NameId:name) never fails {
+    string:t = raw name_text(s, name);
+    for (int64:i in 0i64...t.len) {
+        if (raw same_text(raw text_part(t, i, 3i64), "@@@")) { pass raw name_add(s, string_concat(raw text_part(t, 0i64, i + 2i64), raw text_part(t, i + 3i64, t.len))); }
+    }
+    pass name;
+};
+
 // Puts the names that this text offers behind s.symbols, in the order in which it speaks of them. Those from `first` on are
-// already there, from the rest of the module: they may get versions here. Whether something may be missing.
-pub func:assembly_symbols = bool(Session->:s, string:text, int64:first) never fails {
+// already there, from the rest of the module: they may get versions here. The text is changed. Whether something may be missing, or be too much.
+pub func:assembly_symbols = bool(Session->:s, NameId:source, int64:first, Dialect:d) never fails {
     Known:k = Known{
         names: raw by_name_new(), offered: raw list_init::<bool>(16i64), defined: raw list_init::<bool>(16i64),
-        plain: raw list_init::<NameId>(1i64), full: raw list_init::<NameId>(1i64), unclear: false
+        plain: raw list_init::<NameId>(1i64), full: raw list_init::<NameId>(1i64), unclear: false, at_end: false
     };
+    NameRow:row = s.names[source.i - 1i64];
+    drop make_plain(raw region_view(s.name_bytes), row.at, row.at + row.len, d);
+    string:text = raw name_text(s, source);
     int64:at = 0i64;
-    while (at < text.len) unbounded { // each round takes a character at least
+    while (at < text.len && !k.at_end) unbounded { // each round takes a character at least
         int64:until = raw statement_end(text, at);
         drop statement(s, @k, text, at, until);
-        at = raw next_statement(text, until);
+        at = until + 1i64;
     }
     int64:before = s.symbols.count;
     for (int64:g in 0i64...k.offered.count) {
         if (k.offered[g] && k.defined[g]) { drop list_push(@s.symbols, k.names.groups[g].name); }
     }
     if (k.plain.count > 0i64) { // what the module itself defines may have versions too
-        for (int64:i in first...before) { k.defined[raw number_of(s, @k, raw name_text(s, s.symbols[i]))] = true; }
+        for (int64:i in first...before) {
+            int64:g = raw number_of(s, @k, raw name_text(s, s.symbols[i]));
+            k.offered[g] = true;
+            k.defined[g] = true;
+        }
     }
     for (int64:i in 0i64...k.plain.count) {
         int64:g = raw group_of(s, @k.names, raw name_text(s, k.plain[i]));
-        if (g >= 0i64 && k.defined[g]) { drop list_push(@s.symbols, k.full[i]); }
+        if (g < 0i64 || !k.offered[g] || !k.defined[g]) { continue; }
+        NameId:full = raw with_version(s, k.full[i]);
+        int64:f = raw number_of(s, @k, raw name_text(s, full));
+        if (!k.offered[f]) { drop list_push(@s.symbols, full); } // else it's said twice
+        k.offered[f] = true;
     }
     pass k.unclear;
 };

@@ -119,7 +119,7 @@ Each is a row with a number from [`contracts/diag_catalog.npk`](../src/contracts
 | `io` | `calls.npk`, `environment.npk` | system calls and variables |
 | | `region.npk`, `bytes.npk` | memory that doesn't move, numbers of either byte order |
 | | `source.npk`, `text.npk`, `json.npk` | files that are read, output, JSON |
-| | `names.npk`, `paths.npk`, `attributes.npk` | names, paths, extended attributes |
+| | `names.npk`, `by_name.npk`, `paths.npk`, `attributes.npk` | names, a table that finds things by them, paths, extended attributes |
 | `read` | `archive.npk`, `head.npk`, `number.npk`, `found.npk` | from a file to its members |
 | | `kind.npk`, `names_gnu.npk`, `names_bsd.npk` | the kinds, and how each stores names |
 | | `thin.npk` | members that are elsewhere |
@@ -129,12 +129,12 @@ Each is a row with a number from [`contracts/diag_catalog.npk`](../src/contracts
 | `check` | `check.npk`, `check_index.npk` | `--check` |
 | `edit` | `plan.npk`, `change.npk` | the members of the new archive, and the way from there to a file |
 | | `add.npk`, `remove.npk`, `moving.npk`, `reindex.npk` | `r` and `q`, `d`, `m`, `s` |
-| | `select.npk`, `by_name.npk` | which member a word means |
+| | `select.npk` | which member a word means |
 | | `kinds.npk`, `libraries.npk` | the kind of the new archive, archives whose members are added |
 | | `turns.npk` | several npkars at one archive |
 | `objects` | `symbols_of.npk` | which reader to ask |
 | | `elf.npk`, `coff.npk`, `macho.npk` | objects of Linux and the BSDs, of Windows, of macOS |
-| | `gcc.npk`, `bitcode.npk`, `bit_stream.npk`, `assembly.npk` | the code of GCC and of LLVM, and assembly in it |
+| | `gcc.npk`, `bitcode.npk`, `bit_stream.npk`, `assembly.npk`, `arguments.npk` | the code of GCC and of LLVM, assembly in it, and functions whose names say how they're called |
 | `layout` | `places.npk`, `sizes.npk`, `traits.npk` | where everything goes |
 | | `index.npk`, `second_index.npk`, `third_index.npk` | the index, and the two that only Windows has |
 | | `name_places.npk`, `thin_names.npk` | names in headers and tables, and the way to a file |

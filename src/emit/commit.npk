@@ -97,7 +97,7 @@ func:put_new = int64(Draft->:d, string:to) never fails {
     if (a.fault != EINVAL && a.fault != ENOSYS && a.fault != EPERM) { pass a.fault; }
     a = raw second_name(d.name, to);
     // Some file systems know no second names either
-    if (a.fault == EPERM || a.fault == EOPNOTSUPP) { if ((raw facts_of_link(to)).fault == ENOENT) { a = raw rename_file(d.name, to); } }
+    if (a.fault == EPERM || a.fault == EOPNOTSUPP || a.fault == ENOSYS || a.fault == EINVAL) { if ((raw facts_of_link(to)).fault == ENOENT) { a = raw rename_file(d.name, to); } }
     pass a.fault;
 };
 

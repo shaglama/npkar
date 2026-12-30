@@ -57,10 +57,10 @@ func:split = NIL(Session->:s, uint8[]:text, List<NameId>->:out) never fails {
             if (c == quote && quote != 0u8) { quote = 0u8; continue; }
             if (quote == 0u8 && (c == 39u8 || c == 34u8)) { quote = c; continue; }
             if (c == 92u8 && i == until && quote != 39u8) { continue; }
-            if (c == 92u8 && i < until && (quote == 0u8 || (quote == 34u8 && (next == 34u8 || next == 92u8)))) {
+            if (c == 92u8 && i < until && (quote == 0u8 || (quote == 34u8 && (next == 34u8 || next == 92u8 || next == 10u8)))) {
                 c = next;
                 i = i + 1i64;
-                if (c == 10u8 && quote == 0u8) { continue; }
+                if (c == 10u8) { continue; }
             }
             int64:to = raw region_room(@s.name_bytes, 1i64);
             uint8[]:names = raw region_view(s.name_bytes);

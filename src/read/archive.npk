@@ -71,9 +71,11 @@ func:read_members = bool(Session->:s, Found->:a) never fails {
         if (!good) { drop say_at(s, h.code, s.opts.archive, at, h.detail); pass false; }
         if (h.role == Role.Member) {
             drop keep(s, src, at, @h);
+            if (h.form == Form.InFront && (h.contents % 8i64 != 0i64 || h.len % 8i64 != 0i64)) { g.aligned = false; }
             if (raw asks_for_macos(g)) { g.macos = raw holds_macos(s, src, @h); }
         } else if (h.role == Role.Other) {
-            if (a.third == 0i64 && raw same_text(raw name_text(s, h.name), NAME_EC_SYMBOLS)) { a.third = at; }
+            if (!(raw same_text(raw name_text(s, h.name), NAME_EC_SYMBOLS))) { a.unmade = h.name; }
+            else if (a.third == 0i64) { a.third = at; }
         } else if (h.role != Role.Table && a.index == 0i64) { a.index = at; }
         drop learn(@g, h.role, h.form);
         at = h.next; // that's behind the end if the last padding is missing

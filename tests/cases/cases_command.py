@@ -77,10 +77,10 @@ def words_from_a_file(t):
 
 @case(differs={"llvm": "lets a backslash work in quotes too"})
 def quotes_in_a_file_of_words(t):
-    """'...' holds everything, "..." all but a backslash before a quote or a backslash, and a backslash alone takes the
+    """'...' holds everything, "..." all but a backslash before a quote, a backslash or a newline, and a backslash alone takes the
     meaning from what's behind it."""
     words = [(r"a\ b", "a b"), (r"'c\d'", r"c\d"), (r"'e\'f' g'", r"e\f g"), (r'"h\"i"', 'h"i'), (r'"j\k"', r"j\k"), (r'"l\\m"', r"l\m"), (r"n\\o", r"n\o"),
-             ("p'q r's", "pq rs"), ('""t', "t"), ("u\\\nv", "uv"), ("w#x", "w#x"), ("'not closed", "not closed")]
+             ("p'q r's", "pq rs"), ('""t', "t"), ("u\\\nv", "uv"), ('"y\\\nz"', "yz"), ("w#x", "w#x"), ("'not closed", "not closed")]
     for _, name in words:
         t.file(name, "x")
     t.file("words", "\t".join(word for word, _ in words))
@@ -312,3 +312,63 @@ def standard_output_that_is_full(t):
     t.file("x.a", model.gnu([Member("a", b"x" * 100000)]))
     ran = t.command(["sh", "-c", 'exec "$@" > /dev/full', "sh", *t.archiver, "p", "x.a"])
     true(ran.code > 0, f"this should fail:\n{ran}")
+
+
+@case(differs={"llvm": "takes the first word alone for the letters"})
+def letters_in_several_words(t):
+    """If the first word doesn't say what's to be done, the next one is read as letters too, and the next one, up to an operation."""
+    t.files("ab")
+    t.good("c", "r", "x.a", "a")
+    t.good("D", "c", "q", "x.a", "b")
+    t.names("x.a", "a", "b")
+    t.says("P", "O", "t", "x.a", "b", out="b 0x82\n")
+    t.good("-c", "y.a", "-r", "a")
+    t.names("y.a", "a")
+    t.good("--thin", "c", "r", "z.a", "a")
+    t.is_archive("z.a", model.gnu([Member("a", b"a\n")], thin=True))
+    t.refused("c", "x.a", code="CLI-003")
+
+
+@case(differs={"llvm": "makes the index, or wants no name of a member"})
+def letters_that_undo_s(t):
+    """`S` behind `s` leaves no operation, and beside `s` the letters a, b and i want no PLACE."""
+    t.files("a")
+    t.good("rcS", "x.a", "a")
+    before = t.bytes("x.a")
+    t.refused("sS", "x.a")
+    t.refused("-s", "-S", "x.a")
+    t.is_archive("x.a", before)
+    for words in (("sa",), ("bs",), ("tsi",), ("-i", "-s")):
+        t.good(*words, "x.a")
+    t.good("Ss", "x.a")
+
+
+@case()
+def dependencies_given_twice(t):
+    """`l` stands once on a command line."""
+    t.files("a")
+    t.refused("rclx", "x.a", "-lbar", "a", about="l", code="CLI-005")
+    t.refused("rcl", "-lbar", "-l", "-lfoo", "x.a", "a", about="l", code="CLI-005")
+    true(not t.there("x.a"), "there should be no archive")
+
+
+@case(differs={"llvm": "takes the first word alone for the letters"})
+def letters_with_a_dash_among_them(t):
+    """Behind a dash among the letters, each one is an option of its own. If there's no operation in front of it, one of these may be it. A name in the place of the letters is an error, and nothing goes round for ever."""
+    t.files("a")
+    t.good("c-r", "x.a", "a")
+    t.names("x.a", "a")
+    t.says("O-t", "x.a", out="a 0x44\n")
+    t.says("--", "c", "-t", "x.a", out="a\n")
+    for words in (("c", "lib-foo.a", "a"), ("v", "lib-foo.a"), ("cv", "lib-foo.a", "a"), ("c-c",), ("c-c", "x.a", "a")):
+        t.refused(*words)
+    true(not t.there("lib-foo.a"), "there should be no archive")
+
+
+@case(differs={"llvm": "wants an archive"})
+def ranlib_without_archives(t):
+    """If only options stand on the command line of ranlib, there's nothing to do: a makefile may have an empty list of libraries. Without any word it's a mistake."""
+    for words in (("-D",), ("-U",), ("-t",), ("--",), ("--plugin", "x")):
+        ran = t.ranlib(*words)
+        same((ran.code, ran.out), (0, b""), f"how `ranlib {' '.join(words)}` ends")
+    t.refused(ranlib=True, code="CLI-004")
