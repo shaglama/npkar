@@ -44,7 +44,7 @@ def format_coff_for_arm64ec_lists_imports_twice(t):
     """What names a DLL for ARM64's own programs is for others too, and is in both indexes then, taken from ARM64's own object."""
     names = "__IMPORT_DESCRIPTOR_dll", "__NULL_IMPORT_DESCRIPTOR", "\x7fdll_NULL_THUNK_DATA"
     own, x64 = of(model.ARM64, "own.obj", *names, "__IMPORT_DESCRIPTOR", "f"), of(0x8664, "x64.obj", *names, "g")
-    each_holds(t, [own, of(model.ARM64X, "x.obj", "h")], [x64, own], [own])
+    each_holds(t, [own, of(model.ARM64X, "x.obj", "h")], [x64, own], [own], [of(model.ARM64X, "x.obj", "h"), x64])
 
 
 @case(differs={"gnu": "drops all indexes but the usual one, and no linker finds the names of ARM64EC then"})

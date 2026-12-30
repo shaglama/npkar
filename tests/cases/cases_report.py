@@ -172,6 +172,11 @@ def check_of_an_index_for_code_of_gcc(t):
         t.compiled("gcc", name, "-flto", option)
     t.command([*tools("llvm")[0], "rc", "both.a", "both.o"])
     t.says("--check", "both.a", out="")
+    # GCC's own list doesn't have what assembly outside of functions defines, and the machine's table does
+    t.file("more.c", 'int f(void) { return 2; }\n__asm__(".globl one\\none: .long 1\\n");\n')
+    t.command(["gcc", "-flto", "-ffat-lto-objects", "-c", "more.c"])
+    t.command([*tools("llvm")[0], "rc", "more.a", "more.o"])
+    t.says("--check", "more.a", out="")
     t.command([*tools("llvm")[0], "rcs", "only.a", "only.o"])
     t.refused("--check", "only.a", about="couldn't read that", code="ARC-016")
 
@@ -206,7 +211,7 @@ def check_goes_on(t):
 @case(differs=NO_CHECK)
 def check_of_an_index_for_code_of_clang(t):
     """If an ELF object has LLVM's own code beside the machine's, the order of the names that assembly defines may be any."""
-    t.file("a.c", 'int f(void) { return 2; }\n__asm__(".globl one\\none: .long 1\\n.globl two\\n.set two, 7\\n");\n')
+    t.file("a.c", 'int tgt(void) { return 2; }\n__asm__(".globl asm_one\\nasm_one: .long 1\\n.globl asm_two\\n.set asm_two, 7\\n");\n')
     t.command([str(LLVM_BIN / "clang"), "-flto", "-ffat-lto-objects", "-c", "a.c"])
     t.command(["ar", "rc", "x.a", "a.o"])
     t.says("--check", "x.a", out="")
