@@ -66,6 +66,8 @@ class Job:
         self.thin = not self.kind and self.dice.random() < 0.25
         # What a thin archive opens. GNU ar can't read one that has another archive's member twice (doc 02 §9), so each comes once
         self.opened = self.dice.choice([["in.a"], ["./in.a"], ["dir/thin.a"], ["x.a", "x.a"], []])
+        # What the archive is called on the command line
+        self.path = self.dice.choice(["./x.a", "dir/../x.a", "dir/.././/x.a"]) if self.dice.random() < 0.2 else "x.a"
         self.stored = []  # in a job with a kind: the names that are in the archive
         self.scripts = not self.kind and not self.thin and self.dice.random() < 0.2
         self.commands = [self.kind_command() if self.kind else self.script() if self.scripts and self.dice.random() < 0.6 else self.command() for _ in range(self.dice.randrange(1, 13))]
@@ -161,6 +163,7 @@ class Job:
                 env["SOURCE_DATE_EPOCH"] = dice.choice(["1234567890", "0", "", "x"])
         elif operation in "dmx":
             some("vfsS" if operation != "x" else "vof", 0.2)
+            some("c", 0.1)
         elif operation in "tp":
             some("vOf" if operation == "t" else "vf", 0.3)
         if operation in "rqm" and dice.random() < 0.3:
@@ -176,7 +179,7 @@ class Job:
         # The text of l stands in a member that has the date of now with U, and a thin archive can't have one (doc 02 §9)
         libdeps = operation in "rqdmtp" and not self.thin and "U" not in letters and dice.random() < 0.05
         # With P a short path is read again as far as its first slash only (doc 02 §9)
-        if dice.random() < 0.15 and all("/" not in word or len(word) > 15 and "f" not in letters for word in words):
+        if dice.random() < 0.15 and all("/" not in word or self.thin or len(word) > 15 and "f" not in letters for word in words):
             letters.append("P")
         if self.thin:
             letters += ["T"] * (operation in "rqdms" and dice.random() < 0.97)
@@ -220,7 +223,7 @@ def goes_wrong(words, archive):
     called = lambda: subprocess.run([NPKAR, "t", archive.name], cwd=archive.parent, capture_output=True, text=True).stdout.splitlines()
     if {"P", "f"} <= set(letters) and any("/" in name for name in called()):
         return True
-    if words[0] != "ar" or "r" not in letters and ("q" not in letters or not set("sS") & set(letters)):
+    if words[0] != "ar" or "r" not in letters and not ("q" in letters and set("sS") & set(letters)) and not ("m" in letters and "c" in letters):
         return False
     short = lambda name: name.rsplit("/", 1)[-1][:15]
     files = [short(word) for word in words[words.index("x.a") + 1:]] + ["__.LIBDEP"] * ("l" in letters)
@@ -276,6 +279,9 @@ def one(number, verbose=False, commands=None):
                 continue
             done.append(" ".join([*(f"{k}={v}" for k, v in env.items()), *words, *([f"<<< {script!r}"] if script else [])]))
             ran, never_ends = {}, False
+            if script is None:
+                at = words.index("x.a")
+                words = [*words[:at], job.path, *words[at + 1:]]
             for tool, folder in folders.items():
                 program = (LLVM_AR if job.kind else words[0]) if tool == "gnu" else NPKAR if words[0] == "ar" else f"{name}/npkar-ranlib"
                 try:

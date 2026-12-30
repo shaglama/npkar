@@ -9,7 +9,7 @@ An archiver for static libraries, `ar` and `ranlib` in one program, written in [
 ## What it's going to be
 
 - **A stand-in for GNU `ar` and `ranlib` 2.46**: the same command line, the same output, and the same archives, byte for byte.
-- **Safe**: a library is replaced in one step when the new one is complete. GNU `ar` empties the old one first, and a full disk or Ctrl-C leaves you with half of it.
+- **Safe**: a library is replaced in one step when the new one is complete, unless it has a second name or an owner that can't be kept. GNU `ar` empties the old one first, and a full disk or Ctrl-C leaves you with half of it. When `make -j` adds objects to one library side by side, npkar loses none of them.
 - **Quick with many members**: GNU `ar` takes 18.9 seconds for 10,000 small objects here, and `llvm-ar` shows that 0.17 are enough.
 - **At home with other systems**: archives of the BSDs, macOS and Windows as `llvm-ar` writes them, with an index of ELF, COFF and Mach-O objects and of GCC's and LLVM's own code for link-time optimization.
 - **One static file** without any library, written from public descriptions and from what other archivers do, without a look at their source.
@@ -21,7 +21,7 @@ It's the fifth of a family: the C compiler [npkcee](https://github.com/shaglama/
 | | |
 | :--- | :--- |
 | [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and 36 packages of work with 8 checkpoints |
-| [The cases](docs/TESTING.md#the-cases) | 303 cases: small jobs with a known result, tried with GNU `ar` and `llvm-ar`. They found 85 places where npkar will differ from GNU `ar`, each [with its reason](roadmap/plan/02-COMMAND-LINE-AND-OPERATIONS-SPEC.md#9-where-npkar-differs-from-gnu-ar-246) |
+| [The cases](docs/TESTING.md#the-cases) | 317 cases: small jobs with a known result, tried with GNU `ar` and `llvm-ar`. They found 89 places where npkar will differ from GNU `ar`, each [with its reason](roadmap/plan/02-COMMAND-LINE-AND-OPERATIONS-SPEC.md#9-where-npkar-differs-from-gnu-ar-246) |
 | [The program](src/npkar.npk) | the command line, readers for all kinds of archives and objects, listing, extracting, and changing archives, in `src/` |
 | [Testing](docs/TESTING.md) | how to run all of it, and how to write a case |
 | [For agents](AGENTS.md) | the rules for whoever works on this, human or not |

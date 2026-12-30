@@ -29,6 +29,7 @@ use "./edit/moving.npk".*;
 use "./edit/plan.npk".*;
 use "./edit/reindex.npk".*;
 use "./edit/remove.npk".*;
+use "./edit/turns.npk".*;
 use "./list/contents.npk".*;
 use "./list/extract.npk".*;
 use "./list/table.npk".*;
@@ -40,6 +41,19 @@ fixed int64:STANDARD_ERROR  = 2i64;
 
 // r, q, d and m, on the archive that's there or a new one.
 func:change_archive = NIL(Session->:s, Out->:o) never fails {
+    int64:diags = s.diags.count;
+    int64:tries = 0i64;
+    while (true) unbounded { // `again` counts
+        int64:turn = raw take_turn(s);
+        drop change_once(s, o);
+        drop end_turn(turn);
+        tries = tries + 1i64;
+        if (!(raw again(s, diags, tries))) { break; }
+    }
+    pass NIL;
+};
+
+func:change_once = NIL(Session->:s, Out->:o) never fails {
     bool:is_new = (raw facts_of(raw name_text(s, s.opts.archive))).fault == ENOENT;
     Found:a = raw nothing_found();
     if (!is_new) {

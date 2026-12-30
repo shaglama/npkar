@@ -236,6 +236,18 @@ FAULTS = [
     ("cases", "list/extract.npk", "if (raw is_it(s, from, text)) {", "if (false) {"),
     ("cases", "edit/libraries.npk", " && s.opts.operation != Operation.Script;", ";"),
     ("cases", "driver/script.npk", "while (k != NOWHERE && !(raw same_name(s, d.p.items[k].called, name))) unbounded { k = d.p.items[k].next; }", "k = i;"),
+    # The review at CP-4
+    ("cases", "io/attributes.npk", "if (size < 0i64 && (raw remove_attribute(to, names, i)).fault != 0i64) { pass false; }", ""),
+    ("cases", "io/attributes.npk", "if (!same && (raw set_attribute(", "if (false && (raw set_attribute("),
+    ("cases", "io/paths.npk", "at = raw path_beside(at, raw text_of(room[0i64...PATH_ROOM], 0i64, a.value));", "at = raw text_of(room[0i64...PATH_ROOM], 0i64, a.value);"),
+    ("cases", "emit/commit.npk", "pass is ((mode & GROUP_RUNS) != 0i64) : kept & (MODE_BITS - SETGID) : kept;", "pass mode & MODE_BITS;"),
+    ("cases", "layout/thin_names.npk", "raw real_path(raw dir_of(archive))", "raw real_path(raw dir_of((raw final_path(archive)).path))"),
+    ("cases", "driver/cli.npk", "if (p.in_order) { p.options = false; }", ""),
+    ("cases", "driver/cli.npk", "if (s.opts.operation == Operation.Move && s.opts.quiet) { s.opts.operation = Operation.Replace; }", ""),
+    ("cases", "driver/usage.npk", "is (i < OPERATIONS) : \"\" : \"[\"", "\"\""),
+    ("stopping", "edit/turns.npk", "        int64:fault = (raw lock_file(a.value)).fault;\n", "        int64:fault = 0i64;\n"),
+    ("stopping", "edit/turns.npk", "&& there.inode == locked.inode", ""),
+    ("stopping", "edit/turns.npk", "    s.came_late = false;\n    if (tries", "    pass false;\n    if (tries"),
 ]
 
 

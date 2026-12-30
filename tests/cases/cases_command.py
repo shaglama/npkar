@@ -1,4 +1,5 @@
 """The command line. Doc 02 §1 and §2."""
+import os
 import json
 
 import model
@@ -246,6 +247,38 @@ def version_and_help(t):
         same((ran.code, ran.err, bool(ran.out)), (0, b"", True), f"how {words[0]} ends")
     if t.which != "llvm":  # configure scripts look for this word
         true(b"GNU ar" in t.ar("--version").out, "--version should have the words GNU ar in it")
+
+
+@case()
+def help_that_builds_read(t):
+    """Meson finds out by these three texts in the help what an archiver can do."""
+    out = t.ar("-h").out
+    for text in (b"[D]", b"[T]", b"@<"):
+        true(text in out, f"the help should have {text.decode()} in it")
+
+
+@case(differs={"llvm": "looks for options everywhere"})
+def options_with_POSIXLY_CORRECT(t):
+    """If this variable is there, even empty, the first word that's no option ends the options."""
+    t.files("a")
+    t.good("rc", "x.a", "a")
+    (t.path / "out").mkdir()
+    t.ar("x", "x.a", "--output", "out", POSIXLY_CORRECT="")
+    same(os.listdir(t.path / "out"), [], "the files in the directory")
+    t.good("x", "--output", "out", "x.a", POSIXLY_CORRECT="1")
+    same(os.listdir(t.path / "out"), ["a"], "the files in the directory")
+    t.file("-v", "x")
+    t.good("rc", "y.a", "-v", POSIXLY_CORRECT="1")
+    t.names("y.a", "-v")
+
+
+@case(differs={"llvm": "takes no such letters with s"})
+def letters_without_a_meaning_for_s(t):
+    """u and N mean nothing with s, and there's no NUMBER then."""
+    t.files("a")
+    t.good("rc", "x.a", "a")
+    t.good("su", "x.a")
+    t.good("sN", "x.a")
 
 
 @case(differs={"gnu": "waits for a script, for ever"})

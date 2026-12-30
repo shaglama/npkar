@@ -11,6 +11,7 @@ use "../contracts/diag_catalog.npk".*;
 use "../contracts/formats.npk".*;
 use "../contracts/session.npk".*;
 use "../io/bytes.npk".*;
+use "../io/environment.npk".*;
 use "../io/names.npk".*;
 use "./messages.npk".*;
 use "./ranlib.npk".*;
@@ -34,6 +35,7 @@ struct:Parser = {
     bool:has_letters;    // an operation was given, with a dash or without
     bool:index_too;      // s, which is an operation only if there's no other
     bool:by_number;      // N
+    bool:in_order;       // POSIXLY_CORRECT: the first word that's no option ends them
     Asked:asked;
 };
 
@@ -130,6 +132,7 @@ func:read_letters = NIL(Session->:s, Parser->:p, NameId:word, int64:from) never 
             else { value = raw name_add(s, string_concat("-", raw text_part(w, i + 1i64, 1i64))); }
         }
         drop do_option(s, p, p.table[row].does, value);
+        if (s.opts.as_ranlib && p.asked != Asked.Work) { pass NIL; }
         if (p.table[row].takes == Takes.Value && !is_last) {
             if (from > 0i64) { break; }
             taken = i + 1i64;
@@ -178,7 +181,11 @@ func:read_words = NIL(Session->:s, Parser->:p) never fails {
             if (raw same_text(w, "-")) { drop wrong(s, CLI_NO_OPERATION, "a dash alone"); }
             drop read_letters(s, p, word, is (raw same_text(w, "-")) : 1i64 : 0i64);
             p.has_letters = true;
-        } else { drop list_push(@p.rest, word); }
+        } else {
+            drop list_push(@p.rest, word);
+            if (p.in_order) { p.options = false; }
+        }
+        if (s.opts.as_ranlib && p.asked != Asked.Work) { pass NIL; } // -version is -v, and then it's over
     }
     pass NIL;
 };
@@ -232,6 +239,7 @@ func:share_out = NIL(Session->:s, Parser->:p) never fails {
 // Modifiers that mean something else than was meant with this operation. Others have no effect.
 func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
     if (s.opts.operation == Operation.Script) { pass NIL; }
+    if (s.opts.operation == Operation.Index) { p.by_number = false; s.opts.only_newer = false; } // they mean nothing there
     if (s.opts.open_archives && s.opts.operation != Operation.Append) { drop wrong(s, CLI_DOESNT_FIT, "L goes with q"); }
     bool:is_r = (s.opts.make_index || s.opts.no_index) && !s.opts.open_archives; // qs and qS are r
     if (s.opts.operation == Operation.Append && is_r) { s.opts.operation = Operation.Replace; }
@@ -239,6 +247,7 @@ func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
         drop wrong(s, CLI_DOESNT_FIT, "N goes with d and x");
     }
     if (s.opts.only_newer && s.opts.operation != Operation.Replace) { drop wrong(s, CLI_DOESNT_FIT, "u goes with r"); }
+    if (s.opts.operation == Operation.Move && s.opts.quiet) { s.opts.operation = Operation.Replace; } // mc is r too
     if (s.opts.thin && s.opts.kind_given && s.opts.kind != ArchiveKind.Gnu) { drop wrong(s, CLI_DOESNT_FIT, "T goes with the usual kind"); }
     if (s.opts.only_newer && !s.opts.real_data) { drop wrong(s, CLI_U_USELESS, "without `U' new members get no date"); }
     pass NIL;
@@ -248,7 +257,7 @@ func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
 pub func:read_command = Asked(Session->:s, cstring[]:argv) never fails {
     Parser:p = Parser{
         table: raw option_table(), words: raw list_init::<NameId>(16i64), at: 0i64, rest: raw list_init::<NameId>(16i64),
-        options: true, has_letters: false, index_too: false, by_number: false, asked: Asked.Work
+        options: true, has_letters: false, index_too: false, by_number: false, in_order: (raw variable("POSIXLY_CORRECT")).there, asked: Asked.Work
     };
     s.opts.as_ranlib = argv.len > 0i64 && raw names_ranlib(string_from_bytes(argv[0i64].ptr, argv[0i64].len));
     if (s.opts.as_ranlib) { // its options are others, and all words beside them are archives

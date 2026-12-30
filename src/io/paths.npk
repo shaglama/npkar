@@ -91,6 +91,21 @@ pub func:real_path = RealPath(string:path) never fails {
     pass RealPath{ fault: 0i64, path: is (done.len == 0i64) : "/" : move(done) };
 };
 
+// The file that a path means if links stand at its end: these are followed, and all that's in front stays as it was given, for the kernel to
+// find. So it does no harm if a directory above this one may not be looked into. What isn't there stays as it is.
+pub func:final_path = RealPath(string:path) never fails {
+    string:at = string_concat(path, "");
+    uint8[4096]:room = [];
+    int64:left = MOST_LINKS;
+    while (left > 0i64) decreases left {
+        Answer:a = raw read_link(at, room[0i64...PATH_ROOM]);
+        if (a.fault != 0i64) { pass RealPath{ fault: 0i64, path: move(at) }; }
+        at = raw path_beside(at, raw text_of(room[0i64...PATH_ROOM], 0i64, a.value));
+        left = left - 1i64;
+    }
+    pass RealPath{ fault: ELOOP, path: "" };
+};
+
 // The way from a directory to a file, both as real_path gives them: a ".." for each directory of the first
 // that the second isn't in, and then what's left of the second.
 pub func:way_from = string(string:dir, string:file) never fails {

@@ -18,6 +18,7 @@ npkar is a test of the language it's written in, as its sisters are. This page s
 3. **`"\xC7"` is a letter, not a byte**: U+00C7, which has two bytes. The reference says so. For bytes above 7F take numbers.
 4. **`error`, `end` and `with` are keywords everywhere**, also as the name of a field or a parameter. The message says so at once.
 5. **The kernel's errors have no numbers.** npkcee found it first ([its finding 7](https://github.com/shaglama/npkcee/blob/main/FINDINGS.md)), and `src/io/calls.npk` has its way around it.
+6. **A large array on the stack makes `opt` slow.** `uint8[N]:room = [];` becomes `store [N x i8] zeroinitializer`, which LLVM 20 takes apart byte by byte. A program with one such array takes 2 seconds to build at `-O2` for 4,096 bytes, 33 for 16,384, and longer than two minutes for 32,768. A call of `llvm.memset` wouldn't. npkar maps memory for what's larger ([src/io/attributes.npk](../src/io/attributes.npk)).
 
 What fitted well: the borrow checker refused a view of bytes in a `List` that could move, before it was a bug; `failsafe` names what can go wrong, so nothing is forgotten; and checked arithmetic, in a program that lives on lengths from files.
 

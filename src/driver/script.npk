@@ -15,6 +15,7 @@ use "../edit/change.npk".*;
 use "../edit/kinds.npk".*;
 use "../edit/libraries.npk".*;
 use "../edit/plan.npk".*;
+use "../edit/turns.npk".*;
 use "../io/bytes.npk".*;
 use "../io/calls.npk".*;
 use "../io/names.npk".*;
@@ -41,6 +42,7 @@ struct:Desk = {
     Ways:w;
     Dates:dates;
     int64:line;          // of the command at hand
+    int64:turn;          // the lock on the archive, or -1
 };
 
 func:mistake = bool(Session->:s, Desk->:d, int64:code, string:detail) never fails {
@@ -61,6 +63,8 @@ func:close_desk = NIL(Session->:s, Desk->:d) never fails {
     if (d.a.source.i != 0i64) { drop src_close(s, d.a.source); }
     d.a = raw nothing_found();
     d.is_open = false;
+    drop end_turn(d.turn);
+    d.turn = 0i64 - 1i64;
     pass NIL;
 };
 
@@ -73,6 +77,7 @@ func:begin = bool(Session->:s, Desk->:d, NameId:archive, bool:is_new, bool:thin)
     s.members = raw list_init::<Member>(16i64);
     if (is_new) { s.kind = raw kind_for_new(s); }
     else {
+        d.turn = raw take_turn(s);
         d.a = raw open_archive(s);
         if (d.a.source.i == 0i64) { pass false; }
         s.opts.thin = s.kind == ArchiveKind.GnuThin;
@@ -314,6 +319,7 @@ func:save = bool(Session->:s, Desk->:d) never fails {
         d.a.source = there;
     }
     bool:good = raw make_archive(s, @d.a, @d.p);
+    if (s.came_late) { drop say(s, FILE_CHANGED, s.opts.archive, ""); }
     drop close_desk(s, d);
     pass good;
 };
@@ -373,7 +379,7 @@ pub func:run_script = NIL(Session->:s, Out->:o) never fails {
     if (t.fault != 0i64) { pass raw say(s, FILE_READ, raw name_add(s, "standard input"), raw error_words(t.fault)); }
     Found:nothing = raw nothing_found();
     Desk:d = Desk{
-        is_open: false, is_new: false, a: raw nothing_found(), p: raw plan_for(s, @nothing), w: raw ways_from("/"), dates: raw dates_by_environment(), line: 0i64
+        is_open: false, is_new: false, a: raw nothing_found(), p: raw plan_for(s, @nothing), w: raw ways_from("/"), dates: raw dates_by_environment(), line: 0i64, turn: 0i64 - 1i64
     };
     List<NameId>:words = raw list_init::<NameId>(16i64);
     while (!(raw is_at_end(@t))) unbounded { // each command takes a part of the text

@@ -751,6 +751,7 @@ def try_commit(program):
                 (folder / "x.a").chmod(0o644)
             prepare(folder)
             inode = (folder / "x.a").stat().st_ino if (folder / "x.a").exists() else 0
+            attributes = set(os.listxattr(folder / "x.a")) if inode else set()
             files = set(os.listdir(folder))
             r = subprocess.run(["bash", "-c", f'umask 022; {shell} "$@"', "bash", program, "--at", at, lists / spec], cwd=folder, capture_output=True, text=True, timeout=60)
             folder.chmod(0o755)
@@ -761,6 +762,7 @@ def try_commit(program):
             more = {name for name in set(os.listdir(folder)) - files - {"x.a"} if (folder / name).stat().st_size}  # the shell makes empty ones
             faults += [f"these files are there too: {more}"] if more else []
             if inode and got is not None:
+                faults += ["it hasn't the attributes that it had"] if set(os.listxattr(folder / "x.a")) != attributes else []
                 faults += [f"the file is {'another' if same_file else 'the same'} one"] if ((folder / "x.a").stat().st_ino == inode) != same_file else []
             if mode is not None:
                 faults += [f"its mode is {(folder / 'x.a').stat().st_mode & 0o7777:o}"] if (folder / "x.a").stat().st_mode & 0o7777 != mode else []
@@ -773,11 +775,11 @@ def try_commit(program):
     job("a new archive without /proc", nothing, shell=hide, mode=0o644)
     job("another one", nothing, before=old, mode=0o644)
     job("another one without /proc", nothing, before=old, shell=hide)
-    job("its mode", lambda folder: (folder / "x.a").chmod(0o2751), before=old, mode=0o2751)
+    job("its mode", lambda folder: (folder / "x.a").chmod(0o2741), before=old, mode=0o2741)
     job("through a link", lambda folder: os.symlink("x.a", folder / "link"), before=old, at="link")
     job("through a link to nothing yet", lambda folder: os.symlink("x.a", folder / "link"), at="link")
     job("a second name", lambda folder: os.link(folder / "x.a", folder / "same.a"), before=old, same_file=True)
-    job("attributes", lambda folder: os.setxattr(folder / "x.a", "user.of_mine", b"1"), before=old, same_file=True)
+    job("attributes", lambda folder: os.setxattr(folder / "x.a", "user.of_mine", b"1"), before=old)
     job("a file that's mounted", nothing, before=old, shell=bind, same_file=True)
     job("a longer one before", lambda folder: os.link(folder / "x.a", folder / "same.a"), before=old + bytes(10 ** 6), same_file=True)
     if os.getuid():
@@ -859,11 +861,11 @@ PLANTED = [
     ("src/emit/writer.npk", "if (y.names.row[i] < at) { continue; }", "if (y.names.row[i] < 0i64) { continue; }"),
     ("src/emit/writer.npk", "if (e.inside > 0i64) { field", "if (false) { field"),
     ("src/emit/writer.npk", "if (!e.ends_in_slash || !y.traits.names_in_table", "if (!y.traits.names_in_table"),
-    ("src/emit/commit.npk", "if (was.links > 1i64 || raw has_attributes(old_file)) { pass false; }", "if (raw has_attributes(old_file)) { pass false; }"),
-    ("src/emit/commit.npk", "if (was.links > 1i64 || raw has_attributes(old_file)) { pass false; }", "if (was.links > 1i64) { pass false; }"),
+    ("src/emit/commit.npk", "if (was.links > 1i64) { pass false; }", ""),
+    ("src/emit/commit.npk", "if (!(raw take_attributes(old_file, d.file))) { pass false; }", ""),
     ("src/emit/commit.npk", "if (refused != 0i64) { pass raw cant_write(s, refused); }", ""),
     ("src/emit/commit.npk", "is (there.i == 0i64) : NEW_MODE : OWN_MODE", "OWN_MODE"),
-    ("src/emit/commit.npk", "pass (raw set_mode(d.file, was.mode & MODE_BITS)).fault == 0i64;", "pass true;"),
+    ("src/emit/commit.npk", "pass (raw set_mode(d.file, raw mode_after(was.mode))).fault == 0i64;", "pass true;"),
     ("src/emit/commit.npk", "if (d.name.len > 0i64) { discard(raw remove_file(d.name)); }", ""),
     ("src/emit/commit.npk", "if (fault == 0i64) { fault = (raw cut_file(opened.value, size)).fault; }", ""),
     ("src/emit/commit.npk", "if (replace && (raw rename_file(d.name, to)).fault == 0i64) {", "if ((raw rename_file(d.name, to)).fault == 0i64) {"),

@@ -9,6 +9,8 @@ Each scene is one command in a small folder. npkar runs under ptrace, so that th
 - let the call fail with each of some errors, or read and write less than was asked for;
 - change the archive, or a file that's to become a member, as another program might.
 
+And another npkar changes the archive at the same time, begun at any of these calls, and then many do at once.
+
 What's in the folder afterwards has to be what doc 02 §6 allows. A full disk and a file that's mounted by itself need a small file system
 of their own, which this mounts in a namespace of the user's.
 """
@@ -39,9 +41,9 @@ OLD_DATE = 1_000_000_000
 
 PTRACE_TRACEME, PTRACE_GETREGS, PTRACE_SETREGS, PTRACE_SYSCALL, PTRACE_SETOPTIONS = 0, 12, 13, 24, 0x4200
 OPTIONS = 1 | 0x100000  # a stop at a call can be told from others; if this dies, so does npkar
-CALLS = {0: "read", 1: "write", 3: "close", 9: "mmap", 10: "mprotect", 11: "munmap", 13: "rt_sigaction", 17: "pread64", 18: "pwrite64", 28: "madvise", 39: "getpid", 40: "sendfile",
-         59: "execve", 72: "fcntl", 77: "ftruncate", 79: "getcwd", 82: "rename", 87: "unlink", 89: "readlink", 91: "fchmod", 93: "fchown", 97: "getrlimit",
-         131: "sigaltstack", 158: "arch_prctl", 196: "flistxattr", 228: "clock_gettime", 231: "exit_group", 257: "openat", 265: "linkat", 280: "utimensat", 318: "getrandom", 326: "copy_file_range",
+CALLS = {0: "read", 1: "write", 3: "close", 9: "mmap", 10: "mprotect", 11: "munmap", 13: "rt_sigaction", 17: "pread64", 18: "pwrite64", 28: "madvise", 35: "nanosleep", 39: "getpid", 40: "sendfile",
+         59: "execve", 72: "fcntl", 77: "ftruncate", 79: "getcwd", 82: "rename", 86: "link", 87: "unlink", 89: "readlink", 91: "fchmod", 93: "fchown", 97: "getrlimit",
+         131: "sigaltstack", 158: "arch_prctl", 190: "fsetxattr", 193: "fgetxattr", 196: "flistxattr", 199: "fremovexattr", 228: "clock_gettime", 231: "exit_group", 257: "openat", 265: "linkat", 280: "utimensat", 318: "getrandom", 326: "copy_file_range",
          332: "statx", 439: "faccessat2"}
 NUMBERS = {name: number for number, name in CALLS.items()}
 LENGTH_IN = {"read": "rdx", "write": "rdx", "pread64": "rdx", "copy_file_range": "r8", "sendfile": "r10"}
@@ -150,6 +152,10 @@ def no_nameless(name, regs):
     return ("fail", errno.EOPNOTSUPP) if name == "openat" and regs.rdx & O_TMPFILE else None
 
 
+def no_attribute(name, regs):
+    return ("fail", errno.EPERM) if name == "fsetxattr" else None
+
+
 def no_owner(name, regs):
     return ("fail", errno.EPERM) if name == "fchown" else None
 
@@ -167,7 +173,8 @@ SCENES = {
     "named": Scene(small_archive, ["r", "x.a", "b.o"], no_nameless, named=True),
     "named-new": Scene(just_the_file, ["rc", "x.a", "b.o", "big"], no_nameless, named=True),
     "two-names": Scene(two_names, ["r", "x.a", "b.o"], fills=True),
-    "attribute": Scene(with_attribute, ["r", "x.a", "b.o"], fills=True),
+    "attribute": Scene(with_attribute, ["r", "x.a", "b.o"]),
+    "attribute-refused": Scene(with_attribute, ["r", "x.a", "b.o"], no_attribute, fills=True),
     "owner": Scene(other_group, ["r", "x.a", "b.o"], no_owner, fills=True),
 }
 DRAFT = re.compile(r"\.npkar-\d+-\d+$")
@@ -208,6 +215,10 @@ class Play:
     def expect(self):
         """What it does if nothing happens."""
         self.before, self.right, self.after = self.run(lambda *_: None)
+        with tempfile.TemporaryDirectory(prefix="npkar-stop-") as folder:
+            self.scene.make(pathlib.Path(folder))
+            subprocess.run(self.words, cwd=folder, capture_output=True)
+            self.members = subprocess.run([NPKAR, "t", "x.a"], cwd=folder, capture_output=True, text=True).stdout.split()
         if self.right.code != 0 or self.right.err:
             sys.exit(f"FAILED: {self.name} doesn't work even if nothing happens: it ends with {self.right.code} and says {self.right.err[:300]}")
         does_fill = ("ftruncate", 0) in self.right.calls
@@ -459,16 +470,70 @@ def in_a_namespace():
     return 1 if wrong else 0
 
 
+def beside(play, when, wait):
+    """What's wrong when another npkar changes the archive as well, begun in front of a call. If this one is to `wait`, the other one has done all
+    by then, or as much as it can while the archive is locked."""
+    other = []
+
+    def at_call(call, regs, folder):
+        if call == when:
+            (folder / "more").write_bytes(b"more")
+            other.append(subprocess.Popen([NPKAR, "rc", "x.a", "more"], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+            if wait:
+                try:
+                    other[0].wait(0.03)
+                except subprocess.TimeoutExpired:
+                    pass
+    with tempfile.TemporaryDirectory(prefix="npkar-stop-") as name:
+        folder = pathlib.Path(name)
+        play.scene.make(folder)
+        always = play.scene.always
+        ran = traced(play.words, folder, lambda call, regs: at_call(call, regs, folder) or (always and always(call[0], regs)))
+        err = other[0].communicate()[1] if other else b""
+        got = subprocess.run([NPKAR, "t", "x.a"], cwd=folder, capture_output=True, text=True).stdout.split()
+        left = drafts(files_named(folder))
+    if ran.code or not other or other[0].returncode:
+        return f"it ends with {ran.code} and says {ran.err[:200]}, and the other one says {err[:200]}"
+    want = [name.decode() if isinstance(name, bytes) else name for name in play.members] + ["more"]
+    return "" if sorted(got) == sorted(want) and not left else f"there's {sorted(got)} in the archive, and {sorted(left)} beside it"
+
+
+def together(at_once=12, files=60, rounds=4):
+    """What's lost when many npkars add a file each to one archive, which isn't there yet in half of the rounds."""
+    wrong = []
+    for turn in range(rounds):
+        with tempfile.TemporaryDirectory(prefix="npkar-stop-") as name:
+            folder = pathlib.Path(name)
+            names = [f"member{i}" for i in range(files)]
+            for file in names:
+                (folder / file).write_text(file)
+            if turn % 2:
+                (folder / "x.a").write_bytes(model.MAGIC)
+            add = lambda file: subprocess.run([NPKAR, "rc", "x.a", file], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL)
+            with concurrent.futures.ThreadPoolExecutor(at_once) as pool:
+                failed = [ran.stderr for ran in pool.map(add, names) if ran.returncode]
+            got = subprocess.run([NPKAR, "t", "x.a"], cwd=folder, capture_output=True, text=True).stdout.split()
+            if failed or sorted(got) != sorted(names) or drafts(files_named(folder)):
+                wrong.append(f"together: {len(failed)} of {files} npkars at one archive fail ({failed[:1]}), and {len(set(names) - set(got))} members are lost")
+    return wrong
+
+
+def files_named(folder):
+    return {path.name: None for path in folder.iterdir()}
+
+
 def one(job):
     """A job is (what to do, scene, call, ...). Gives what's wrong, or nothing."""
     kind, scene, call, *rest = job
     play = one.plays.get(scene) or one.plays.setdefault(scene, Play(scene).expect())
-    what = {"kill": killed, "fail": failed, "change": changed}[kind](play, call, *rest)
+    what = {"kill": killed, "fail": failed, "change": changed, "beside": beside}[kind](play, call, *rest)
     if not what:
         return ""
     where = f"{call[0]} {call[1] + 1}"
     if kind == "kill":
         return f"{scene}, killed at {where}: {what}"
+    if kind == "beside":
+        return f"{scene}, another npkar begun at {where}: {what}"
     if kind == "fail":
         way, value = rest[0]
         return f"{scene}, {where} " + (f"fails with {errno.errorcode[value]}" if way == "fail" else f"does {value} bytes") + f": {what}"
@@ -485,6 +550,8 @@ def jobs_of(scene):
     chosen = calls if scene == "replace" else calls[first:]
     yield from (("kill", scene, call) for call in chosen)
     yield from (("fail", scene, call, way) for call in chosen for way in ways_to_fail(call[0]))
+    if scene in ("replace", "new", "index", "two-names", "named-new"):
+        yield from (("beside", scene, call, wait) for call in chosen if call[0] not in MEMORY and call != ("exit_group", 0) for wait in (False, True))
     if scene in ("replace", "delete", "extract", "print", "named"):
         files_too = [call for call in calls[first:] if call[0] not in MEMORY]
         last_write = max(i for i, call in enumerate(files_too) if call[0] in LENGTH_IN)
@@ -495,25 +562,26 @@ def jobs_of(scene):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("scenes", nargs="*", metavar="SCENE", help=", ".join(SCENES) + " or disk; all if there's none")
+    parser.add_argument("scenes", nargs="*", metavar="SCENE", help=", ".join(SCENES) + ", together or disk; all if there's none")
     parser.add_argument("-j", type=int, default=max(2, min(8, os.cpu_count() or 2)))
     parser.add_argument("-v", action="store_true", help="show the calls of each scene")
     parser.add_argument("--in-a-namespace", action="store_true", help=argparse.SUPPRESS)
     a = parser.parse_args()
     if a.in_a_namespace:
         return in_a_namespace()
-    chosen = a.scenes or [*SCENES, "disk"]
-    if unknown := set(chosen) - {*SCENES, "disk"}:
+    chosen = a.scenes or [*SCENES, "together", "disk"]
+    if unknown := set(chosen) - {*SCENES, "together", "disk"}:
         parser.error(f"there's no scene {', '.join(sorted(unknown))}")
-    jobs = [job for scene in chosen if scene != "disk" for job in jobs_of(scene)]
+    jobs = [job for scene in chosen if scene in SCENES for job in jobs_of(scene)]
     if a.v:
         for scene in chosen:
-            if scene != "disk":
+            if scene in SCENES:
                 print(scene, *(name for name, _ in Play(scene).expect().right.calls))
     wrong = 0
     disk = "disk" in chosen and subprocess.Popen(["unshare", "-Urm", sys.executable, __file__, "--in-a-namespace"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     with concurrent.futures.ProcessPoolExecutor(a.j) as pool:
         said = [line for line in pool.map(one, jobs, chunksize=16) if line]
+    said += together() if "together" in chosen else []
     if disk:
         text = disk.communicate()[0].strip()
         said += [line for line in text.splitlines()[:-1] if line] if disk.returncode == 1 else [] if disk.returncode == 0 else [f"no file system could be mounted: {text[-300:]}"]

@@ -383,6 +383,18 @@ def ranlib_with_an_unknown_option(t):
     t.is_archive("x.a", before)
 
 
+@case(differs={"llvm": "wants whole words"})
+def ranlib_ends_with_the_first_such_letter(t):
+    """-v, -V, -h and -H end ranlib at once, so -version works as well."""
+    t.file("o.o", objects.elf("foo"))
+    t.good("rcS", "x.a", "o.o")
+    before = t.bytes("x.a")
+    for word in ("-version", "-vX", "-hX", "-DVX"):
+        ran = t.ranlib(word, "x.a")
+        same((ran.code, bool(ran.out)), (0, True), f"how ranlib {word} ends")
+    t.is_archive("x.a", before)
+
+
 @case(differs={"llvm": "has no -t"})
 def ranlib_gives_the_date_of_now(t):
     """-t sets the date of the file and leaves what's in it alone. Without an index it's an error."""

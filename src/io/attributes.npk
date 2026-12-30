@@ -1,0 +1,69 @@
+// Extended attributes, access lists among them, for a file that takes the place of another one (plan doc 02 §6).
+
+mod:attributes;
+
+use "./bytes.npk".*;
+use "./calls.npk".*;
+use "./region.npk".*;
+
+fixed int64:ROOM = 65536i64; // the kernel has no value that's longer, nor more names in all
+
+func:room = Region() never fails {
+    Region:r = raw region_reserve(ROOM + PAGE);
+    discard(raw region_room(@r, ROOM + 1i64));
+    pass r;
+};
+
+// How long the names of a file are, or -1 if they can't be had.
+func:list_names = int64(int64:file, Region->:into) never fails {
+    uint8[]:b = raw region_view(<-into);
+    Answer:a = raw names_of_attributes(file, b[0i64...ROOM]);
+    if (a.fault == EOPNOTSUPP) { pass 0i64; } // the file system has none
+    pass is (a.fault == 0i64) : a.value : 0i64 - 1i64;
+};
+
+// Whether both files have the same value of this name. How long it's in the first one is in `len`.
+func:is_same = bool(int64:from, int64:to, uint8[]:names, int64:name, uint8[]:value, uint8[]:other, int64->:len) never fails {
+    Answer:a = raw value_of_attribute(from, names, name, value[0i64...ROOM]);
+    Answer:b = raw value_of_attribute(to, names, name, other[0i64...ROOM]);
+    (<-len) = is (a.fault == 0i64) : a.value : 0i64 - 1i64;
+    if (a.fault != 0i64 || b.fault != 0i64 || a.value != b.value) { pass false; }
+    for (int64:k in 0i64...a.value) {
+        if (value[k] != other[k]) { pass false; }
+    }
+    pass true;
+};
+
+// Gives a new file the attributes that another one has, and takes from it what that one doesn't have, such as an access list that its directory
+// gave it. False if that can't be done.
+pub func:take_attributes = bool(int64:from, int64:to) never fails {
+    Region:first = raw room();
+    int64:len = raw list_names(from, @first);
+    Region:second = raw room();
+    int64:len_to = raw list_names(to, @second);
+    if (len < 0i64 || len_to < 0i64) { pass false; }
+    if (len == 0i64 && len_to == 0i64) { pass true; }
+    Region:third = raw room();
+    Region:fourth = raw room();
+    uint8[]:names = raw region_view(first);
+    uint8[]:value = raw region_view(third);
+    uint8[]:other = raw region_view(fourth);
+    int64:i = 0i64;
+    while (i < len) decreases len - i {
+        // Some can't be set by everybody, such as a label of SELinux, but a new file may have the same
+        int64:size = 0i64;
+        bool:same = raw is_same(from, to, names, i, value, other, @size);
+        if (size < 0i64) { pass false; }
+        if (!same && (raw set_attribute(to, names, i, value[0i64...(size + 1i64)])).fault != 0i64) { pass false; }
+        i = (raw zero_from(names, i, len)) + 1i64;
+    }
+    names = raw region_view(second);
+    i = 0i64;
+    while (i < len_to) decreases len_to - i {
+        int64:size = 0i64;
+        discard(raw is_same(from, to, names, i, value, other, @size));
+        if (size < 0i64 && (raw remove_attribute(to, names, i)).fault != 0i64) { pass false; }
+        i = (raw zero_from(names, i, len_to)) + 1i64;
+    }
+    pass true;
+};
