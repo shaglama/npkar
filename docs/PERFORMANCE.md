@@ -21,12 +21,12 @@ npkar makes a library of 10,000 objects in a fifth of a second, and changes one 
 - **100,000 members** take npkar ten times as long: 1.9 s and 75 MB to make the library, 0.13 s and 14 MB to list it. GNU `ar`'s time grows faster than the number of members, so few notice below a thousand: `rc` of 1,000 objects takes it 0.3 s, of 4,000 already 4 s.
 - **A member of 2 GB** takes less than 1 MB of memory. The kernel copies it, for which it needs 2.3 s here, and npkar's own time doesn't show.
 
-These are seconds of the processor, for the program and for the kernel's work on its behalf, and the most memory that was in use. Each is the least of three rounds, in which the tools took turns. They were measured in December 2026 on a virtual machine with 16 processors of a Xeon Gold 6146 at 3.2 GHz, with Linux Mint 27, `llvm-ar` 20.1.8 and GNU `ar` 2.46. Other programs used the machine as well, which is why the table doesn't have the elapsed time. How busy it is matters most for GNU `ar`: with ten times the load, its `rc` took 41 s, since its 190 MB don't stay in the processor's caches then. The files were in the page cache.
+These are seconds of the processor, for the program and for the kernel's work on its behalf, and the most memory that was in use. Each is the least of three rounds, in which the tools took turns. They were measured in December 2026 on a virtual machine with 16 processors of a Xeon Gold 6146 at 3.2 GHz, with Linux Mint 27, `llvm-ar` 20.1.8 and GNU `ar` 2.46. Other programs used the machine as well, which is why the table doesn't have the elapsed time. How busy it is matters most for GNU `ar`: when much more was going on, its `rc` took 41 s, and npkar's 0.23 s. The files were in the page cache.
 
 To measure on another machine:
 
 ```bash
-python3 tests/speed.py --table      # some ten minutes, nearly all of them for GNU ar
+python3 tests/speed.py --table      # some minutes, nearly all of them for GNU ar
 ```
 
 Without `--table` that's the gate `speed`: it asks whether npkar keeps the limits of [the plan](../roadmap/plan/04-VERIFICATION-ORACLES-AND-TARGET-LADDER.md#7-real-work), and takes a minute.
