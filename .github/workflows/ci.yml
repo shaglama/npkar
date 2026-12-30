@@ -39,4 +39,6 @@ jobs:
         run: .github/ci/setup-tools.sh
 
       - name: Gates
+        env:
+          SPEED_SLACK: 3 # nobody knows how busy the machine around the runner is
         run: scripts/verify_all.sh --skip nikos

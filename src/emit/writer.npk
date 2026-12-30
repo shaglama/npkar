@@ -63,6 +63,11 @@ func:name_field = string(Session->:s, int64:i, Layout->:y) never fails {
     pass string_concat(field, "/");
 };
 
+// Where the contents of an entry are, or NO_SOURCE for the text of l.
+func:source_of = SourceId(Session->:s, int64:i) never fails {
+    pass is (s.entries[i].origin == Origin.Old) : s.members[s.entries[i].member.i - 1i64].source : s.entries[i].source;
+};
+
 // Puts the contents of an entry: small ones among the headers, so that 10,000 members don't take 30,000 calls, and large ones
 // by the kernel. False after a message.
 func:put_contents_of = bool(Session->:s, Out->:o, int64:i) never fails {
@@ -72,12 +77,8 @@ func:put_contents_of = bool(Session->:s, Out->:o, int64:i) never fails {
         drop put_byte(o, 0u8);
         pass true;
     }
-    SourceId:src = e.source;
-    int64:at = e.contents;
-    if (e.origin == Origin.Old) {
-        src = s.members[e.member.i - 1i64].source;
-        at = s.members[e.member.i - 1i64].contents;
-    }
+    SourceId:src = raw source_of(s, i);
+    int64:at = is (e.origin == Origin.Old) : s.members[e.member.i - 1i64].contents : e.contents;
     int64:fault = raw src_open(s, src);
     if (fault == 0i64 && e.len > AT_ONCE) {
         drop out_flush(o);
@@ -87,9 +88,10 @@ func:put_contents_of = bool(Session->:s, Out->:o, int64:i) never fails {
             o.fault = c.write_fault;
         }
     } else if (fault == 0i64) { fault = raw put_contents(s, o, src, at, e.len); }
-    if (fault == 0i64) { fault = raw src_unchanged(s, src); }
-    // The archive that's there stays open for the next one, and so does another that several members come from
-    bool:goes_on = i + 1i64 < s.entries.count && s.entries[i + 1i64].source.i == src.i;
+    // Whether the source is still what it was is asked once behind the last member that comes from it, and a new file is closed then. The
+    // archive that's there stays open for later ones.
+    bool:goes_on = i + 1i64 < s.entries.count && (raw source_of(s, i + 1i64)).i == src.i;
+    if (fault == 0i64 && !goes_on) { fault = raw src_unchanged(s, src); }
     if (e.origin == Origin.File && !goes_on) { drop src_close(s, src); }
     if (fault == 0i64) { pass true; }
     bool:changed = fault == SRC_CHANGED || fault == SRC_TOO_SHORT;

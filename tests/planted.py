@@ -31,6 +31,7 @@ GATES = {
     "diff": [sys.executable, "tests/diff_ar.py", "300", "-j", "4"],
     "repeat": [sys.executable, "tests/repeat.py", "100", "-j", "4"],
     "reports": [sys.executable, "tests/reports.py", "500", "-j", "4", "--without-system"],
+    "speed": [sys.executable, "tests/speed.py", "--rounds", "1"],
 }
 
 # the gate that has to find it, the file below src/, what's there, what's put in its place
@@ -177,7 +178,7 @@ FAULTS = [
     ("cases", "npkar.npk", "if (s.opts.make_index) { pass raw index_archive(s); }", ""),
     # WP-23
     ("cases", "layout/name_places.npk", "raw same_text(raw text_part(name, 0i64, 9i64), \"__.SYMDEF\")", "false"),
-    ("cases", "layout/name_places.npk", " || raw same_text(raw text_part(name, 0i64, 3i64), \"#1/\")", ""),
+    ("cases", "layout/name_places.npk", "(35u8) { pass !(raw same_text(raw text_part(name, 0i64, 3i64), \"#1/\")) && !(raw same_text(name, \"#1\")); }", "(35u8) { pass true; }"),
     ("diff", "layout/name_places.npk", "pass raw stands_in_header(name.len) && raw is_plain(name);", "pass name.len < 15i64 && raw is_plain(name);"),
     ("diff", "edit/add.npk", "pass is (s.opts.cut_names) : raw cut_name(s, name, SHORT_NAME_MAX) : name;", "pass name;"),
     ("diff", "emit/writer.npk", "if (len > at) { drop put_byte(o, 10u8); }", "if (len > at) { drop put_byte(o, 0u8); }"),
@@ -267,6 +268,9 @@ FAULTS = [
     ("cases", "check/check_index.npk", "|| which[number - 1i64] != member) {", ") {"),
     ("cases", "check/check_index.npk", "if (before.i != 0i64 && !(raw is_before(raw name_text(s, before), text))) {", "if (false) {"),
     ("cases", "check/check_index.npk", "if (!in_order && !x.by_name && s.kind != ArchiveKind.Coff) {", "if (false) {"),
+    # WP-30
+    ("speed", "edit/by_name.npk", "pass h ^ (h >> 32u64);", "pass h & 7u64;"),
+    ("speed", "io/source.npk", "AHEAD = 65536i64", "AHEAD = 67108864i64"),
 ]
 
 
@@ -289,11 +293,14 @@ def plant(number, names):
         if text.count(there) != 1:
             return f"{path} has this {text.count(there)} times: {there!r}"
         source.write_text(text.replace(there, instead))
-        r = subprocess.run(["scripts/build.sh", "-O0", "src/npkar.npk", "build/npkar-O0"], cwd=copy, capture_output=True, text=True)
+        # At -O0 it's built four times as fast, but it isn't what anybody would measure
+        name = "npkar" if gate == "speed" else "npkar-O0"
+        r = subprocess.run(["scripts/build.sh", "-O2" if gate == "speed" else "-O0", "src/npkar.npk", f"build/{name}"], cwd=copy, capture_output=True, text=True)
         if r.returncode:
             return f"it can't be built: {(r.stdout + r.stderr)[:300]}"
-        os.symlink("npkar-O0", copy / "build/npkar")
-        r = subprocess.run(GATES[gate], cwd=copy, capture_output=True, text=True, env={**os.environ, "NPKAR": str(copy / "build/npkar-O0")})
+        if gate != "speed":
+            os.symlink(name, copy / "build/npkar")
+        r = subprocess.run(GATES[gate], cwd=copy, capture_output=True, text=True, env={**os.environ, "NPKAR": str(copy / f"build/{name}")})
         if r.returncode == 0:
             return f"`{gate}` doesn't find it"
         if r.returncode != 1 or "Traceback" in r.stderr:

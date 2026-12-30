@@ -434,6 +434,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** the limits of doc 04 §7 hold, or the owner has agreed to others.
 
+**As built.** All limits held from the start, since `WP-07` and `WP-18` had been written for many members. `speed` measures the time of the processor and not that of the clock, so that it says the same on a busy machine, and it runs when all other gates are done. A small program in C starts each command, since Python's own memory would count otherwise. `perf` isn't allowed on this machine, so a sampler with `ptrace` showed where the time goes: npkar asked the kernel about the archive once for each member, and made a table that nobody needed for each object. Both are repaired. The planted faults of this gate are built at `-O2`, as what's measured is.
+
 ### WP-31 — Real archives, and links
 
 **Read.** Doc 04 §7.
