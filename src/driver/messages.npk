@@ -8,6 +8,7 @@ mod:messages;
 use "../contracts/handles.npk".*;
 use "../contracts/diag_catalog.npk".*;
 use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
 use "../io/calls.npk".*;
 use "../io/json.npk".*;
 use "../io/names.npk".*;
@@ -122,13 +123,24 @@ func:put_report = NIL(Session->:s, Out->:o, string:version) never fails {
     pass NIL;
 };
 
+fixed string:REPORT = "{\"archiverVersion\": "; // how each of them begins
+
+// Whether a file may be written over by a report: if it's empty, an earlier report, or nothing that keeps what's written. Any other could be one of
+// the archives, an object, or somebody's work, and a word that stands in the wrong place on the command line mustn't cost that.
+func:may_be_written_over = bool(string:path) never fails {
+    Facts:f = raw facts_of(path);
+    if (f.fault != 0i64 || (f.mode & TYPE_BITS) != TYPE_FILE || f.size == 0i64) { pass true; } // if it can't be written, that's said below
+    Answer:a = raw open_without_waiting(path);
+    if (a.fault != 0i64) { pass false; }
+    uint8[32]:room = [];
+    Answer:n = raw read_at(a.value, room[0i64...REPORT.len], 0i64);
+    discard(raw close_file(a.value));
+    pass n.fault == 0i64 && n.value == REPORT.len && raw has_text(room[0i64...REPORT.len], 0i64, REPORT);
+};
+
 // Writes the report to the file that --json-diag names.
 func:report_to_file = NIL(Session->:s, string:version) never fails {
-    Facts:there = raw facts_of(raw name_text(s, s.opts.json_file));
-    Facts:archive = raw facts_of(raw name_text(s, s.opts.archive));
-    if (there.fault == 0i64 && archive.fault == 0i64 && there.device == archive.device && there.inode == archive.inode) {
-        pass raw say(s, FILE_WRITE, s.opts.json_file, "it's the archive itself");
-    }
+    if (!(raw may_be_written_over(raw name_text(s, s.opts.json_file)))) { pass raw say(s, FILE_WRITE, s.opts.json_file, "it's there, and it's no earlier report"); }
     Answer:a = raw open_to_fill(raw name_text(s, s.opts.json_file), 438i64); // 666, less the umask
     if (a.fault == 0i64) {
         Out:o = raw out_new(a.value);

@@ -41,7 +41,7 @@ func:entry_of_member = Entry(Session->:s, int64:i, NameId:called) never fails {
     NameId:known_as = is (m.inside > 0i64) : raw name_add(s, raw path_beside(raw name_text(s, s.opts.archive), raw name_text(s, m.name))) : called;
     pass Entry{
         origin: Origin.Old, member: MemberId{ i: i + 1i64 }, source: m.source, name: m.name, known_as: known_as, ends_in_slash: m.ends_in_slash, date: m.date, owner: m.owner, group: m.group,
-        mode: m.mode, len: m.len, contents: m.contents, inside: m.inside, is_object: false, first_symbol: 0i64, symbols: 0i64
+        mode: m.mode, len: m.len, contents: m.contents, inside: m.inside, is_object: false, processor: Processor.Unasked, first_symbol: 0i64, symbols: 0i64
     };
 };
 

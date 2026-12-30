@@ -8,7 +8,7 @@ There are five kinds. In all of them each member has a header of 60 bytes, but t
 | `GnuThin` | with `T` | Linux | in a table, as paths | the same |
 | `Bsd` | `bsd` | FreeBSD, NetBSD and OpenBSD | in front of the contents | `__.SYMDEF` |
 | `Darwin` | `darwin` | macOS and iOS | the same | the same, and contents begin and end at multiples of 8 |
-| `Coff` | `coff` | Windows | in a table | two, one of them sorted by name |
+| `Coff` | `coff` | Windows | in a table | two, one of them sorted by name, and a third one for ARM64EC |
 
 `npkar t --json` says of which kind an archive is, as far as that shows: see [below](#which-one-you-get). `tests/check_docs.py` runs the examples on this page.
 

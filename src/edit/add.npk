@@ -78,7 +78,7 @@ pub func:entry_of_file = Entry(Session->:s, Ways->:w, NameId:path, Dates:dates) 
     SourceId:id = raw src_add(s, path);
     Entry:e = Entry{
         origin: Origin.File, member: NO_MEMBER, source: NO_SOURCE, name: NO_NAME, known_as: path, ends_in_slash: false, date: 0i64, owner: 0i64, group: 0i64,
-        mode: PLAIN_MODE, len: 0i64, contents: 0i64, inside: 0i64, is_object: false, first_symbol: s.symbols.count, symbols: 0i64
+        mode: PLAIN_MODE, len: 0i64, contents: 0i64, inside: 0i64, is_object: false, processor: Processor.Unasked, first_symbol: s.symbols.count, symbols: 0i64
     };
     int64:fault = raw src_open(s, id);
     if (fault != 0i64) { drop say(s, FILE_READ, path, raw why(fault)); pass e; }
@@ -100,6 +100,7 @@ pub func:entry_of_file = Entry(Session->:s, Ways->:w, NameId:path, Dates:dates) 
     }
     if (!s.opts.no_index) {
         e.is_object = (raw symbols_of(s, id, 0i64, src.size, s.kind == ArchiveKind.Coff)) != ObjectKind.NoObject;
+        e.processor = s.processor;
         e.symbols = s.symbols.count - e.first_symbol;
     }
     drop src_close(s, id);
@@ -137,7 +138,7 @@ func:entry_of_text = Entry(Session->:s, Dates:dates) never fails {
     pass Entry{
         origin: Origin.Text, member: NO_MEMBER, source: NO_SOURCE, name: s.opts.words[s.opts.libdeps_at], known_as: s.opts.libdeps, ends_in_slash: false,
         date: is (!real) : 0i64 : is (dates.fixed_one) : dates.date : raw seconds_now(), owner: is (real) : raw own_user() : 0i64, group: is (real) : raw own_group() : 0i64,
-        mode: PLAIN_MODE, len: (raw name_len(s, s.opts.libdeps)) + 1i64, contents: 0i64, inside: 0i64, is_object: false, first_symbol: 0i64, symbols: 0i64
+        mode: PLAIN_MODE, len: (raw name_len(s, s.opts.libdeps)) + 1i64, contents: 0i64, inside: 0i64, is_object: false, processor: Processor.Unasked, first_symbol: 0i64, symbols: 0i64
     };
 };
 

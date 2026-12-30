@@ -46,7 +46,7 @@ GNU `ar` has 1 for nearly everything and 9 for some missing files.
 
 ## The JSON report
 
-`--json-diag` writes one report to standard error in the place of the text. `--json-diag=FILE` writes it to a file and leaves the text where it is.
+`--json-diag` writes one report to standard error in the place of the text. `--json-diag=FILE` writes it to a file and leaves the text where it is. If FILE is there already and is neither empty nor an earlier report, that's an error, so that a word in the wrong place costs nobody an archive.
 
 ```console
 $ npkar --json-diag t libmissing.a
@@ -70,7 +70,7 @@ There's a report also if all went well. The schema is `DiagnosticReportV1` in [n
 | `NPKAR-CLI-002` | Fatal | two operations given | Only `s` goes with another one. `mr`, for instance, are two. |
 | `NPKAR-CLI-003` | Fatal | unknown option | The first word is the operation, if it has no dash too: a file can't stand there. A long option that's cut has to be clear. |
 | `NPKAR-CLI-004` | Fatal | no archive given | The archive comes after the letters, and after PLACE and NUMBER if there are any. |
-| `NPKAR-CLI-005` | Fatal | this modifier doesn't go with this operation | `N` goes with `d` and `x`, `u` with `r`, `L` with `q`, `--json` with `t`, and `T` with the usual kind only, not with `--format bsd` and the like. |
+| `NPKAR-CLI-005` | Fatal | this modifier doesn't go with this operation | `N` goes with `d` and `x`, `u` with `r`, `L` with `q`, `--json` with `t` alone, `--check` with nothing but `v`, and `T` with the usual kind only, not with `--format bsd` and the like. |
 | `NPKAR-CLI-006` | Fatal | a word is missing | `a`, `b` and `i` want the name of a member in front of the archive, `N` a number, and `--output`, `--format` and `l` a value. |
 | `NPKAR-CLI-007` | Fatal | NUMBER must be a number from 1 | It counts members of one name, the first being 1. |
 | `NPKAR-CLI-008` | Fatal | unknown kind of archive | There are `gnu`, `bsd`, `darwin`, `coff` and `default`. |

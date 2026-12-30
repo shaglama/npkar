@@ -67,6 +67,18 @@ func:sorted_symbols = List<int64>(Session->:s, List<Listed>->:symbols) never fai
     pass from;
 };
 
+// The number of a member for each symbol, and the names, both in the order of the names.
+pub func:put_sorted = NIL(Session->:s, Out->:o, List<Listed>->:symbols) never fails {
+    int64:count = (<-symbols).count;
+    List<int64>:sorted = raw sorted_symbols(s, symbols);
+    for (int64:i in 0i64...count) { drop put_bytes_of(o, (<-symbols)[sorted[i]].entry + 1i64, 2i64, false); }
+    for (int64:i in 0i64...count) {
+        drop put(o, raw name_text(s, (<-symbols)[sorted[i]].name));
+        drop put_byte(o, 0u8);
+    }
+    pass NIL;
+};
+
 // The numbers are in the order of the names, the names sorted, and `len` is that of the member. `names_len` counts the 0 behind each.
 pub func:put_second = NIL(Session->:s, Out->:o, List<Listed>->:symbols, int64:names_len, int64:len, int64:date) never fails {
     drop put_header(o, NAME_INDEX, date, 0i64, 0i64, 0i64, len);
@@ -74,11 +86,6 @@ pub func:put_second = NIL(Session->:s, Out->:o, List<Listed>->:symbols, int64:na
     for (int64:i in 0i64...s.entries.count) { drop put_bytes_of(o, s.places[i].header, 4i64, false); }
     int64:count = (<-symbols).count;
     drop put_bytes_of(o, count, 4i64, false);
-    List<int64>:sorted = raw sorted_symbols(s, symbols);
-    for (int64:i in 0i64...count) { drop put_bytes_of(o, (<-symbols)[sorted[i]].entry + 1i64, 2i64, false); }
-    for (int64:i in 0i64...count) {
-        drop put(o, raw name_text(s, (<-symbols)[sorted[i]].name));
-        drop put_byte(o, 0u8);
-    }
+    drop put_sorted(s, o, symbols);
     pass raw put_zeros(o, len - (8i64 + (4i64 * s.entries.count) + (2i64 * count) + names_len));
 };

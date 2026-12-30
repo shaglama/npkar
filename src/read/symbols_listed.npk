@@ -40,7 +40,7 @@ func:number_at = int64(uint8[]:b, int64:at, bool:wide, bool:big) never fails {
 };
 
 // Zeros and nothing else, and not too many.
-func:only_zeros = bool(uint8[]:b, int64:at, int64:until) never fails {
+pub func:only_zeros = bool(uint8[]:b, int64:at, int64:until) never fails {
     if (until - at > MOST_FILL) { pass false; }
     for (int64:i in at...until) { if (b[i] != 0u8) { pass false; } }
     pass true;
@@ -77,12 +77,14 @@ func:read_bsd = NIL(Session->:s, SymbolsListed->:x, int64:at, int64:until) never
     int64:names_len = raw number_at(b, names - number, x.wide, false);
     if (names_len < 0i64 || names_len > until - names) { x.wrong = string_concat(NO_NAMES, ""); pass NIL; }
     int64:behind = 0i64; // the last name
+    int64:left = names_len; // if many pairs had one long name, a small file would take any amount of memory
     for (int64:i in 0i64...(pairs / (2i64 * number))) {
         int64:pair = at + number + (2i64 * number * i);
         int64:name = raw number_at(b, pair, x.wide, false);
         if (name < 0i64 || name >= names_len || (name != behind && !x.by_name)) { x.wrong = string_concat(ODD_NAMES, ""); pass NIL; }
         int64:zero = raw zero_from(b, names + name, names + names_len);
-        if (zero >= names + names_len) { x.wrong = string_concat(ODD_NAMES, ""); pass NIL; }
+        if (zero >= names + names_len || zero - (names + name) >= left) { x.wrong = string_concat(ODD_NAMES, ""); pass NIL; }
+        left = left - ((zero + 1i64) - (names + name));
         drop list_push(@x.places, raw number_at(b, pair + number, x.wide, false));
         drop list_push(@x.names, raw name_add_bytes(s, b, names + name, zero - (names + name)));
         behind = (zero + 1i64) - names;
@@ -92,12 +94,16 @@ func:read_bsd = NIL(Session->:s, SymbolsListed->:x, int64:at, int64:until) never
     pass NIL;
 };
 
-// Reads the index whose header is at `header` of an open archive, or none if that's 0.
-pub func:symbols_listed = SymbolsListed(Session->:s, SourceId:src, int64:header, bool:thin) never fails {
-    SymbolsListed:x = SymbolsListed{
+func:nothing_listed = SymbolsListed() never fails {
+    pass SymbolsListed{
         header: 0i64, next: 0i64, wide: false, role: Role.Member, by_name: false, places: raw list_init::<int64>(64i64),
         names: raw list_init::<NameId>(64i64), fault: 0i64, wrong: ""
     };
+};
+
+// Reads the index whose header is at `header` of an open archive, or none if that's 0.
+pub func:symbols_listed = SymbolsListed(Session->:s, SourceId:src, int64:header, bool:thin) never fails {
+    SymbolsListed:x = raw nothing_listed();
     if (header == 0i64) { pass x; }
     Head:h = raw new_head();
     if (!(raw read_head(s, src, header, raw no_table(), thin, @h))) { x.fault = h.fault; pass x; }
@@ -111,6 +117,37 @@ pub func:symbols_listed = SymbolsListed(Session->:s, SourceId:src, int64:header,
     x.by_name = (raw same_text(name, NAME_BSD_SORTED)) || raw same_text(name, NAME_BSD_64_SORTED);
     if (h.role == Role.Index) { drop read_usual(s, @x, l.at, l.at + h.len); }
     else if (h.role != Role.Other) { drop read_bsd(s, @x, l.at, l.at + h.len); }
+    pass x;
+};
+
+// Reads the third index of Windows, whose header is at `header`: how many symbols, the number of a member for each, and the sorted names. Gives
+// places as the others do, 0 for a number without a member.
+pub func:symbols_for_ec = SymbolsListed(Session->:s, SourceId:src, int64:header) never fails {
+    SymbolsListed:x = raw nothing_listed();
+    if (header == 0i64) { pass x; }
+    Head:h = raw new_head();
+    if (!(raw read_head(s, src, header, raw no_table(), false, @h))) { x.fault = h.fault; pass x; }
+    Loaded:l = raw src_load(s, src, h.contents, h.len);
+    if (l.fault != 0i64) { x.fault = l.fault; pass x; }
+    x.header = header;
+    x.next = h.next;
+    x.role = h.role;
+    x.by_name = true;
+    uint8[]:b = raw src_window(s);
+    int64:until = l.at + h.len;
+    if (h.len < 4i64) { x.wrong = string_concat(TOO_MANY, ""); pass x; }
+    int64:count = raw u32_at(b, l.at, false);
+    if (count > (h.len - 4i64) / 2i64) { x.wrong = string_concat(TOO_MANY, ""); pass x; }
+    int64:name = l.at + 4i64 + (2i64 * count);
+    for (int64:i in 0i64...count) {
+        int64:zero = raw zero_from(b, name, until);
+        if (zero >= until) { x.wrong = string_concat(NO_NAMES, ""); pass x; }
+        int64:number = raw u16_at(b, l.at + 4i64 + (2i64 * i), false);
+        drop list_push(@x.places, is (number >= 1i64 && number <= s.members.count) : s.members[number - 1i64].header : 0i64);
+        drop list_push(@x.names, raw name_add_bytes(s, b, name, zero - name));
+        name = zero + 1i64;
+    }
+    if (!(raw only_zeros(b, name, until))) { x.wrong = string_concat(ODD_REST, ""); }
     pass x;
 };
 

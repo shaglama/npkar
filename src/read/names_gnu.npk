@@ -42,19 +42,23 @@ pub func:table_of = Table(Session->:s, NameId:rows, bool:of_windows) never fails
 // A row of a table: where the name in it ends, and where the next row begins.
 #[derive(Copy)]
 pub struct:Row = {
-    int64:until;         // or -1 if there's no end, and so no row
+    int64:until;         // or -1 if there's nothing
     int64:next;
+    bool:ends;           // false for one that only the end of the table ends, as GNU ar takes it too
 };
 
 // The row that begins at `at` of the table `t`.
 pub func:row_from = Row(string:t, RowEnd:by, int64:at) never fails requires at >= 0i64 {
     int64:i = at;
     while (i < t.len) decreases t.len - i {
-        if (t.ptr[i] == 0u8 || (t.ptr[i] == 10u8 && by == RowEnd.Newline)) { pass Row{ until: i, next: i + 1i64 }; }
-        if (t.ptr[i] == 10u8 && by == RowEnd.Slash && i > at && t.ptr[i - 1i64] == 47u8) { pass Row{ until: i - 1i64, next: i + 1i64 }; }
+        if (t.ptr[i] == 0u8 || (t.ptr[i] == 10u8 && by == RowEnd.Newline)) { pass Row{ until: i, next: i + 1i64, ends: true }; }
+        if (t.ptr[i] == 10u8 && by == RowEnd.Slash && i > at && t.ptr[i - 1i64] == 47u8) { pass Row{ until: i - 1i64, next: i + 1i64, ends: true }; }
         i = i + 1i64;
     }
-    pass Row{ until: 0i64 - 1i64, next: t.len };
+    int64:until = t.len;
+    while (until > at && t.ptr[until - 1i64] == 10u8) decreases until { until = until - 1i64; }
+    if (by == RowEnd.Slash && until - at > 1i64 && t.ptr[until - 1i64] == 47u8) { until = until - 1i64; }
+    pass Row{ until: is (until > at) : until : 0i64 - 1i64, next: t.len, ends: false };
 };
 
 // The name in the row that begins at `at`. NO_NAME if there's none.

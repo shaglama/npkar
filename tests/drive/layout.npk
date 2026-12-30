@@ -4,7 +4,8 @@
 //   layout --at ARCHIVE LIST    puts the archive in the place of ARCHIVE, or where there's none
 //
 // Each LIST is a file. Its first line is `KIND WITH_INDEX DATE`. Each other line is a member: NAME PATH LEN DATE OWNER GROUP
-// MODE INSIDE OBJECT SYMBOL..., with names and symbols in base 16 behind a dot, OBJECT 1 or 0, and numbers in base 10. The
+// MODE INSIDE OBJECT SYMBOL..., with names and symbols in base 16 behind a dot and numbers in base 10. OBJECT is 0 for a file, 1 for an
+// object, and for one of Windows A, E or X: ARM64's own, for ARM64EC, or for another processor. The
 // archive goes to LIST.a, and with PATH `-` for all members only places are printed: `WIDE INDEX_LEN | HEADER...`.
 // What's refused gives the code of the first message.
 
@@ -63,6 +64,12 @@ func:words_of = List<string>(string:line) never fails {
     pass words;
 };
 
+func:processor_of = Processor(string:letter) never fails {
+    if (raw same_text(letter, "A")) { pass Processor.Arm64; }
+    if (raw same_text(letter, "E")) { pass Processor.Arm64ec; }
+    pass is (raw same_text(letter, "X")) : Processor.Another : Processor.Unasked;
+};
+
 func:add_member = NIL(Session->:s, string:line) never fails {
     List<string>:w = raw words_of(line);
     SourceId:src = NO_SOURCE;
@@ -73,7 +80,7 @@ func:add_member = NIL(Session->:s, string:line) never fails {
     drop list_push(@s.entries, Entry{
         origin: Origin.File, member: NO_MEMBER, source: src, name: name, known_as: name, ends_in_slash: (raw name_len(s, raw last_part(s, name))) == 15i64, date: raw number_of(w[3i64]), owner: raw number_of(w[4i64]),
         group: raw number_of(w[5i64]), mode: raw number_of(w[6i64]), len: raw number_of(w[2i64]), contents: 0i64, inside: raw number_of(w[7i64]),
-        is_object: raw same_text(w[8i64], "1"), first_symbol: first, symbols: s.symbols.count - first
+        is_object: !(raw same_text(w[8i64], "0")), processor: raw processor_of(w[8i64]), first_symbol: first, symbols: s.symbols.count - first
     });
     pass NIL;
 };

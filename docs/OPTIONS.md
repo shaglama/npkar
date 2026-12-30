@@ -73,13 +73,13 @@ npkar-ranlib [OPTIONS] ARCHIVE...
 | `--output DIR` | `x` | Write files to this directory. It has to be there. |
 | `--format KIND` | all that write | [The kind of archive](FORMATS.md): `gnu`, `bsd`, `darwin`, `coff`, or `default`, which says nothing. |
 | `--json` | `t` | List members and index as [JSON](#as-json). |
-| `--json-diag`, `--json-diag=FILE` | all | Write messages as [JSON](DIAGNOSTICS.md#the-json-report), to standard error or to a file. |
+| `--json-diag`, `--json-diag=FILE` | all | Write messages as [JSON](DIAGNOSTICS.md#the-json-report), to standard error or to a file. A file that's there is only written over if it's empty or an earlier report. |
 | `--plugin NAME` | all | No effect. npkar needs no plugin for the code of GCC and LLVM. |
 | `--target NAME` | all | No effect. npkar knows all kinds of objects anyway. |
 | `V`, `--version` | | Print the version, and end. |
 | `h`, `--help` | | Print all of this in short, and end. |
 
-An unknown letter or option is an error, and so are `N`, `L`, `u` and `--json` with an operation that they don't go with. Other modifiers that don't fit have no effect, as with GNU `ar`.
+An unknown letter or option is an error, and so are `N`, `L`, `u` and `--json` with an operation that they don't go with, and any modifier but `v` with `--check`. Other modifiers that don't fit have no effect, as with GNU `ar`.
 
 ## Names
 
@@ -216,7 +216,7 @@ $ npkar t --json libsmall.a
 | `header`, `contents` | where the member's header is in the file, and what it holds. A thin archive has no contents |
 | `path`, `inside` | in a thin archive: the path of the file from here, and if that's an archive, where the member's header is in it |
 | `size`, `date`, `owner`, `group`, `mode` | the fields of the header, the mode in octal |
-| `index` | `null` if there's none, or how many bits its numbers have, and its symbols with the number of their member in this list, from 0 |
+| `index` | `null` if there's none, or how many bits its numbers have, and its symbols with the number of their member in this list, from 0. An archive of Windows with code for ARM64EC has a list `ecSymbols` as well |
 
 The schema is `ArchiveListingV1` in [npkar-contracts.schema.json](../roadmap/plan/npkar-contracts.schema.json).
 

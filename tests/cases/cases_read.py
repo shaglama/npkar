@@ -14,6 +14,17 @@ def names_without_a_slash(t):
     t.names("x.a", "abc", "d e")
 
 
+@case(differs={"gnu": "ends the name at the space, and damages the archive with the next change"})
+def name_of_15_bytes_with_a_space(t):
+    """A name that fills its field but for the slash may have a space in it, and stays so when the archive is changed."""
+    t.file("fifteen by es_x", "1")
+    t.file("b", "2")
+    t.good("rc", "x.a", "fifteen by es_x")
+    t.good("r", "x.a", "b")
+    t.is_archive("x.a", model.gnu([Member("fifteen by es_x", b"1"), Member("b", b"2")]))
+    t.names("x.a", "fifteen by es_x", "b")
+
+
 @case(differs={"llvm": "prints it, and then calls it an error"})
 def last_member_without_its_padding(t):
     """At the end of the file, the newline behind an odd member may be missing."""
@@ -124,6 +135,23 @@ def table_with_other_row_ends(t):
         rows = b"one_long_name_here" + by + b"other_long_name_here" + by
         t.file("x.a", MAGIC + header("//", len(rows)) + rows + header("/0", 2) + b"1\n" + header("/19", 2) + b"2\n")
         t.names("x.a", "one_long_name_here", "other_long_name_here")
+
+
+@case(differs={"llvm": "refuses it"})
+def table_whose_last_row_has_no_end(t):
+    """The last name in the table of long names goes to the end of the table if nothing else ends it."""
+    for last in (b"another_name_that_is_long", b"another_name_that_is_long\n"):
+        rows = b"a_name_that_is_so_long/\n" + last
+        t.file("x.a", MAGIC + model.padded(header("//", len(rows), None, None, None, None) + rows) + header("/0", 2) + b"1\n" + header("/24", 2) + b"2\n")
+        t.names("x.a", "a_name_that_is_so_long", "another_name_that_is_long")
+
+
+@case(differs={"gnu": "takes the slash for a part of the name", "llvm": "refuses it"})
+def table_whose_last_row_ends_in_a_slash(t):
+    """If only the newline is missing there, the slash ends the name all the same."""
+    rows = b"a_name_that_is_so_long/\nanother_name_that_is_long/"
+    t.file("x.a", MAGIC + model.padded(header("//", len(rows), None, None, None, None) + rows) + header("/0", 2) + b"1\n" + header("/24", 2) + b"2\n")
+    t.names("x.a", "a_name_that_is_so_long", "another_name_that_is_long")
 
 
 @case(differs={"llvm": "takes it for a member, and finds no name"})

@@ -16,15 +16,21 @@ use "../io/calls.npk".*;
 use "../io/names.npk".*;
 use "../io/source.npk".*;
 use "../layout/second_index.npk".*;
+use "../layout/third_index.npk".*;
 use "../driver/messages.npk".*;
 use "../objects/elf.npk".*;
 use "../objects/symbols_of.npk".*;
 use "../read/found.npk".*;
+use "../read/head.npk".*;
 use "../read/kind.npk".*;
+use "../read/names_gnu.npk".*;
 use "../read/symbols_listed.npk".*;
 use "../read/thin.npk".*;
 
 fixed string:SLIM = "__gnu_lto_slim"; // the only symbol in the table of an object that has no code but GCC's own
+
+fixed string:USUAL = "the index";
+fixed string:THIRD = "the third index";
 
 func:quoted = string(string:before, string:name, string:behind) never fails {
     pass string_concat(before, string_concat("`", string_concat(name, string_concat("'", behind))));
@@ -74,8 +80,8 @@ func:by_member = ByMember(Session->:s, SymbolsListed->:x) never fails {
     pass m;
 };
 
-// How what the index has for a member differs from its symbols, which are those of s.symbols. "" if it doesn't.
-func:difference = string(Session->:s, SymbolsListed->:x, ByMember->:m, int64:i, bool:in_order) never fails {
+// How what an index has for a member differs from its symbols, which are those of s.symbols. "" if it doesn't. `index` says which one it is.
+func:difference = string(Session->:s, string:index, SymbolsListed->:x, ByMember->:m, int64:i, bool:in_order) never fails {
     int64:count = m.first[i + 1i64] - m.first[i];
     bool:same = count == s.symbols.count;
     for (int64:k in 0i64...count) {
@@ -91,11 +97,11 @@ func:difference = string(Session->:s, SymbolsListed->:x, ByMember->:m, int64:i, 
     for (int64:k in 0i64...count) {
         string:name = raw name_text(s, x.names[m.symbols[m.first[i] + k]]);
         int64:g = raw group_of(s, @offered, name);
-        if (g < 0i64 || offered.groups[g].first < 0i64) { pass raw quoted("the index has ", name, " for it once too often"); }
+        if (g < 0i64 || offered.groups[g].first < 0i64) { pass raw quoted(string_concat(index, " has "), name, " for it once too often"); }
         offered.groups[g].first = offered.behind[offered.groups[g].first];
     }
     for (int64:g in 0i64...offered.groups.count) {
-        if (offered.groups[g].first >= 0i64) { pass raw quoted("the index doesn't have its symbol ", raw name_text(s, offered.groups[g].name), ""); }
+        if (offered.groups[g].first >= 0i64) { pass raw quoted(string_concat(index, " doesn't have its symbol "), raw name_text(s, offered.groups[g].name), ""); }
     }
     pass is (in_order) : "the index has its symbols in another order" : "";
 };
@@ -130,17 +136,55 @@ func:has_machine_names = bool(Session->:s, SymbolsListed->:x, ByMember->:m, int6
     drop forget_symbols(s);
     if (!(raw elf_table_symbols(s, c.source, c.at, c.len)) || s.symbols.count == 0i64) { pass false; }
     if (raw same_text(raw name_text(s, s.symbols[0i64]), SLIM)) { pass false; }
-    pass (raw difference(s, x, m, i, true)).len == 0i64;
+    pass (raw difference(s, USUAL, x, m, i, true)).len == 0i64;
 };
 
 struct:Findings = {
     bool:good;               // everything could be read
     int64:objects;
     int64:with_symbols;      // members that have some
+    bool:has_third;          // it's an archive of Windows whose third index has what isn't ARM64's own code
+};
+
+// Whether a third index has to be there: if there's something for ARM64, and something that isn't its own. If that has names, it's said when
+// there's none.
+func:needs_third = bool(Session->:s, Found->:a) never fails {
+    if (s.kind != ArchiveKind.Coff) { pass false; }
+    bool:asked = false;
+    bool:others = false;
+    bool:named = false;
+    int64:said = s.diags.count;
+    for (int64:i in 0i64...s.members.count) {
+        Member:m = s.members[i];
+        if ((raw symbols_of(s, a.source, m.contents, m.len, true)) == ObjectKind.NoObject) { continue; }
+        asked = asked || raw asks_for_third(s.processor);
+        others = others || !(raw is_in_usual(s.processor));
+        named = named || (s.symbols.count > 0i64 && !(raw is_in_usual(s.processor)));
+        drop forget_symbols(s);
+    }
+    while (s.diags.count > said) decreases s.diags.count - said { discard(raw list_pop(@s.diags)); }
+    if (asked && named && a.third == 0i64 && a.index != 0i64) {
+        drop say(s, ARC_CHECK, s.opts.archive, "there's code for ARM64 beside other code, but no third index, so no linker finds the names of the other");
+    }
+    pass asked && others;
+};
+
+// The third index without the names that are for both kinds of programs. Which member they're taken from isn't looked at.
+func:own_names = SymbolsListed(Session->:s, SymbolsListed->:third) never fails {
+    SymbolsListed:x = SymbolsListed{
+        header: third.header, next: third.next, wide: false, role: third.role, by_name: true, places: raw list_init::<int64>(third.names.count + 1i64),
+        names: raw list_init::<NameId>(third.names.count + 1i64), fault: 0i64, wrong: string_concat(third.wrong, "")
+    };
+    for (int64:k in 0i64...third.names.count) {
+        if (raw is_for_both(raw name_text(s, third.names[k]))) { continue; }
+        drop list_push(@x.places, third.places[k]);
+        drop list_push(@x.names, third.names[k]);
+    }
+    pass x;
 };
 
 // Reads member `i`, and compares its symbols with what the index has for it.
-func:check_member = NIL(Session->:s, Found->:a, SymbolsListed->:x, ByMember->:m, int64:i, ByName->:seen, bool:once, Findings->:f) never fails {
+func:check_member = NIL(Session->:s, Found->:a, SymbolsListed->:x, ByMember->:m, SymbolsListed->:third, ByMember->:m_third, int64:i, ByName->:seen, ByName->:seen_there, bool:once, Findings->:f) never fails {
     if (s.members[i].contents < 0i64) { // whoever looked at the headers has said what's wrong with it
         Facts:there = raw facts_of(raw name_text(s, a.called[i]));
         if (s.members[i].inside > 0i64 || there.fault != 0i64 || (there.mode & TYPE_BITS) != TYPE_FILE) { pass NIL; }
@@ -159,16 +203,32 @@ func:check_member = NIL(Session->:s, Found->:a, SymbolsListed->:x, ByMember->:m,
         else { drop say(s, FILE_READ, s.sources[c.source.i - 1i64].path, raw why(fault)); }
     }
     if (kind != ObjectKind.NoObject) { f.objects = f.objects + 1i64; }
-    if (once) { drop keep_new_ones(s, seen); }
     if (s.symbols.count > 0i64) { f.with_symbols = f.with_symbols + 1i64; }
+    if (f.has_third && !(raw is_in_usual(s.processor))) { // the usual index has nothing of it, and the third one all
+        int64:kept = 0i64;
+        for (int64:k in 0i64...s.symbols.count) {
+            if (raw is_for_both(raw name_text(s, s.symbols[k]))) { continue; }
+            s.symbols[kept] = s.symbols[k];
+            kept = kept + 1i64;
+        }
+        while (s.symbols.count > kept) decreases s.symbols.count - kept { discard(raw list_pop(@s.symbols)); }
+        drop keep_new_ones(s, seen_there);
+        if (fault == 0i64 && third.header != 0i64 && third.wrong.len == 0i64) {
+            string:missing = raw difference(s, THIRD, third, m_third, i, false);
+            if (missing.len > 0i64 && !unsure) { drop say_member_at(s, ARC_CHECK, s.opts.archive, a.called[i], s.members[i].header, missing); }
+        }
+        drop forget_symbols(s);
+    }
+    if (once) { drop keep_new_ones(s, seen); }
     if (fault == 0i64 && x.header != 0i64 && x.wrong.len == 0i64 && !(raw is_webassembly(s, c))) {
-        string:wrong = raw difference(s, x, m, i, !x.by_name && kind != ObjectKind.Bitcode);
+        string:wrong = raw difference(s, USUAL, x, m, i, !x.by_name && kind != ObjectKind.Bitcode);
+        if (wrong.len > 0i64 && kind == ObjectKind.Elf && (raw difference(s, USUAL, x, m, i, false)).len == 0i64 && raw elf_has_own_code(s, c.source, c.at, c.len)) { wrong = ""; }
         if (wrong.len > 0i64 && unsure && m.first[i + 1i64] - m.first[i] > s.symbols.count) { wrong = ""; }
         if (wrong.len > 0i64 && kind == ObjectKind.Elf && raw has_machine_names(s, x, m, i, c)) { wrong = ""; }
         if (wrong.len > 0i64 && kind == ObjectKind.Coff && !for_windows) {
             drop forget_symbols(s);
             discard(raw symbols_of(s, c.source, c.at, c.len, true));
-            if ((raw difference(s, x, m, i, true)).len == 0i64) { wrong = ""; }
+            if ((raw difference(s, USUAL, x, m, i, true)).len == 0i64) { wrong = ""; }
         }
         if (wrong.len > 0i64) { drop say_member_at(s, ARC_CHECK, s.opts.archive, a.called[i], s.members[i].header, wrong); }
     }
@@ -181,8 +241,10 @@ func:check_member = NIL(Session->:s, Found->:a, SymbolsListed->:x, ByMember->:m,
 // The second index has the places of all members, in any order, and the names of the first one, sorted, with the number of a member for
 // each. Microsoft's own tools don't put the members in the order of their places, neither here nor in the first index.
 func:check_second = NIL(Session->:s, Found->:a, SymbolsListed->:x, int64:header) never fails {
-    int64:at = header + HEADER_LEN;
-    int64:until = is (s.members.count > 0i64) : s.members[0i64].header : s.sources[a.source.i - 1i64].size;
+    Head:h = raw new_head();
+    if (!(raw read_head(s, a.source, header, raw no_table(), false, @h))) { pass NIL; }
+    int64:at = h.contents;
+    int64:until = h.contents + h.len;
     Loaded:l = raw src_load(s, a.source, at, until - at);
     if (l.fault != 0i64) { pass NIL; }
     uint8[]:b = raw src_window(s);
@@ -224,10 +286,20 @@ func:check_second = NIL(Session->:s, Found->:a, SymbolsListed->:x, int64:header)
         before = id;
         name = zero + 1i64;
     }
+    if (!(raw only_zeros(b, name, over))) { drop about_index(s, header, "something else than zeros follows the names of the second index"); }
     pass NIL;
 };
 
 // ------------------------------------------------------------------------------------------------------------
+
+// A linker looks for a name by halves in an index that says that it's sorted.
+func:check_sorted = NIL(Session->:s, SymbolsListed->:x) never fails {
+    for (int64:k in 1i64...(is (x.names.count > 1i64) : x.names.count : 1i64)) {
+        string:name = raw name_text(s, x.names[k]);
+        if (raw is_before(name, raw name_text(s, x.names[k - 1i64]))) { pass raw about_index(s, x.header, raw quoted("its names aren't sorted: look at ", name, "")); }
+    }
+    pass NIL;
+};
 
 // Checks the index against the members. `second` is where the header of a second one is, or 0, and `rows_of_windows` says that the names
 // in the table end like those of Windows. False if something of the archive couldn't be read.
@@ -235,15 +307,19 @@ pub func:check_index = bool(Session->:s, Found->:a, int64:second, bool:rows_of_w
     SymbolsListed:x = raw symbols_listed(s, a.source, a.index, s.kind == ArchiveKind.GnuThin);
     if (x.fault != 0i64) { pass false; }
     if (x.wrong.len > 0i64) { drop about_index(s, x.header, x.wrong); }
-    for (int64:k in 1i64...(is (x.by_name && x.names.count > 1i64) : x.names.count : 1i64)) { // a linker looks for a name by halves
-        string:name = raw name_text(s, x.names[k]);
-        if (raw is_before(name, raw name_text(s, x.names[k - 1i64]))) { drop about_index(s, x.header, raw quoted("its names aren't sorted, though it says so: look at ", name, "")); break; }
-    }
+    if (x.by_name) { drop check_sorted(s, @x); }
     ByMember:m = raw by_member(s, @x);
+    SymbolsListed:all_third = raw symbols_for_ec(s, a.source, a.third);
+    if (all_third.fault != 0i64) { pass false; }
+    if (all_third.wrong.len > 0i64) { drop about_index(s, a.third, string_concat(all_third.wrong, ": the third index")); }
+    drop check_sorted(s, @all_third);
+    SymbolsListed:third = raw own_names(s, @all_third);
+    ByMember:m_third = raw by_member(s, @third);
     ByName:seen = raw by_name_new();
-    Findings:f = Findings{ good: true, objects: 0i64, with_symbols: 0i64 };
+    ByName:seen_there = raw by_name_new();
+    Findings:f = Findings{ good: true, objects: 0i64, with_symbols: 0i64, has_third: raw needs_third(s, a) };
     bool:once = s.kind == ArchiveKind.Coff || (rows_of_windows && x.wide); // which has no second index, and so nothing else that tells its kind
-    for (int64:i in 0i64...s.members.count) { drop check_member(s, a, @x, @m, i, @seen, once, @f); }
+    for (int64:i in 0i64...s.members.count) { drop check_member(s, a, @x, @m, @third, @m_third, i, @seen, @seen_there, once, @f); }
     drop forget_symbols(s);
     if (x.header == 0i64 && f.with_symbols > 0i64) {
         drop say(s, ARC_CHECK, s.opts.archive, string_concat("there's no index, though members have symbols: ", int_to_string(f.with_symbols)));

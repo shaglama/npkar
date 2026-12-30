@@ -7,6 +7,7 @@ mod:symbols_of;
 
 use "../contracts/handles.npk".*;
 use "../contracts/formats.npk".*;
+use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
 use "../io/bytes.npk".*;
 use "../io/source.npk".*;
@@ -53,14 +54,16 @@ pub func:looks_like = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len)
 };
 
 // Puts the names that the `len` bytes at `at` of an open source offer behind s.symbols, in the object's own order.
-// NoObject if it's none, or can't be read to its end. An archive of the kind of Windows lists a few more names.
+// NoObject if it's none, or can't be read to its end. An archive of the kind of Windows lists a few more names. s.processor says whose
+// code it is.
 pub func:symbols_of = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len, bool:for_windows) never fails {
     int64:before = s.symbols.count;
     ObjectKind:kind = raw looks_like(s, src, at, len);
     bool:good = false;
+    s.processor = Processor.Unasked;
     pick (kind) {
         (ObjectKind.NoObject) { },
-        (ObjectKind.Elf)      { good = raw elf_symbols(s, src, at, len); },
+        (ObjectKind.Elf)      { good = raw elf_symbols(s, src, at, len); s.processor = Processor.Unasked; }, // also with LLVM's code in it
         (ObjectKind.Bitcode)  { good = raw bitcode_symbols(s, src, at, len); },
         (ObjectKind.Macho)    { good = raw macho_symbols(s, src, at, len); },
         (ObjectKind.Import)   { good = raw import_symbols(s, src, at, len); },

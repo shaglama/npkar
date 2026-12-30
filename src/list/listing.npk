@@ -57,13 +57,8 @@ func:put_one = NIL(Session->:s, Found->:a, Out->:o, int64:i) never fails {
 func:next_line = NIL(Out->:o, bool:first) never fails { pass raw put(o, is (first) : "\n  " : ",\n  "); };
 
 // The symbols of the members that are listed. Those with a place where no member is are left out; --check speaks of them.
-func:put_symbols = NIL(Session->:s, Out->:o, SymbolsListed->:x, List<int64>->:row_of) never fails {
-    drop put_key(o, "index", true);
-    if (x.header == 0i64) { pass raw put(o, "null"); }
-    drop put(o, "{");
-    drop put_key(o, "bits", true);
-    drop put(o, is (x.wide) : "64" : "32");
-    drop put_key(o, "symbols", false);
+func:put_symbols = NIL(Session->:s, Out->:o, string:name, SymbolsListed->:x, List<int64>->:row_of) never fails {
+    drop put_key(o, name, false);
     drop put(o, "[");
     bool:first = true;
     for (int64:k in 0i64...x.names.count) {
@@ -77,13 +72,25 @@ func:put_symbols = NIL(Session->:s, Out->:o, SymbolsListed->:x, List<int64>->:ro
         drop put_count(o, "member", (<-row_of)[i]);
         drop put(o, "}");
     }
-    pass raw put(o, "]}");
+    pass raw put(o, "]");
+};
+
+func:put_index = NIL(Session->:s, Out->:o, SymbolsListed->:x, SymbolsListed->:third, List<int64>->:row_of) never fails {
+    drop put_key(o, "index", true);
+    if (x.header == 0i64) { pass raw put(o, "null"); }
+    drop put(o, "{");
+    drop put_key(o, "bits", true);
+    drop put(o, is (x.wide) : "64" : "32");
+    drop put_symbols(s, o, "symbols", x, row_of);
+    if (third.header != 0i64) { drop put_symbols(s, o, "ecSymbols", third, row_of); }
+    pass raw put(o, "}");
 };
 
 // Lists the members that the command line means, or all, and the symbols that the index has for them.
 pub func:list_as_json = NIL(Session->:s, Found->:a, Out->:o) never fails {
     SymbolsListed:x = raw symbols_listed(s, a.source, a.index, s.kind == ArchiveKind.GnuThin);
-    if (x.fault != 0i64) { pass raw say(s, FILE_READ, s.opts.archive, raw why(x.fault)); }
+    SymbolsListed:third = raw symbols_for_ec(s, a.source, a.third);
+    if (x.fault != 0i64 || third.fault != 0i64) { pass raw say(s, FILE_READ, s.opts.archive, raw why(is (x.fault != 0i64) : x.fault : third.fault)); }
     List<int64>:wanted = raw wanted_members(s, a);
     List<int64>:row_of = raw list_init::<int64>(is (s.members.count > 0i64) : s.members.count : 1i64);
     for (int64:i in 0i64...s.members.count) { drop list_push(@row_of, 0i64 - 1i64); }
@@ -102,6 +109,6 @@ pub func:list_as_json = NIL(Session->:s, Found->:a, Out->:o) never fails {
         row_of[wanted[k]] = k;
     }
     drop put(o, "],\n ");
-    drop put_symbols(s, o, @x, @row_of);
+    drop put_index(s, o, @x, @third, @row_of);
     pass raw put(o, "}\n");
 };

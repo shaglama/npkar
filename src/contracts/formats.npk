@@ -99,6 +99,10 @@ pub func:coff_machine_known = bool(int64:machine) pure never fails {
          machine == 0AA64hexi64 || machine == 0A641hexi64 || machine == 0A64Ehexi64;
 };
 
+pub fixed int64:MACHINE_ARM64   = 0AA64hexi64;
+pub fixed int64:MACHINE_ARM64EC = 0A641hexi64;
+pub fixed int64:MACHINE_ARM64X  = 0A64Ehexi64;
+
 // --- Mach-O ----------------------------------------------------------------------------------
 
 pub fixed int64:MH_MAGIC      = 0FEEDFACEhexi64;
@@ -123,6 +127,7 @@ pub fixed int64:BLOCK_INFO      = 0i64;
 pub fixed int64:BLOCK_MODULE    = 8i64;
 pub fixed int64:BLOCK_STRTAB    = 23i64;
 pub fixed int64:MODULE_VERSION    = 1i64;        // records of a module
+pub fixed int64:MODULE_TRIPLE     = 2i64;
 pub fixed int64:MODULE_DATALAYOUT = 3i64;
 pub fixed int64:MODULE_ASM        = 4i64;
 pub fixed int64:MODULE_GLOBALVAR  = 7i64;

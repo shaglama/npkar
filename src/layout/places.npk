@@ -45,6 +45,7 @@ func:place_all = int64(Session->:s, Layout->:y) never fails {
     int64:index_len = raw len_of_index(@y.index);
     int64:at = MAGIC_LEN + index_len;
     if (y.names.table_len > 0i64) { at = raw place_after(at, y.names.table_len); }
+    if (y.index.third_len > 0i64) { at = raw place_after(at, y.index.third_len); } // it stands behind the table
     int64:last = 0i64 - 1i64;
     for (int64:i in 0i64...s.entries.count) {
         drop list_push(@s.places, Place{ header: at, contents: at + HEADER_LEN + y.front[i] });

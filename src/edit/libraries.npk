@@ -46,6 +46,7 @@ func:read_contents = bool(Session->:s, Found->:a, int64:i, ArchiveKind:into, Ent
     if (!for_thin) { e.source = c.source; e.contents = c.at; e.len = c.len; }
     if (!s.opts.no_index) {
         e.is_object = (raw symbols_of(s, c.source, c.at, c.len, into == ArchiveKind.Coff)) != ObjectKind.NoObject;
+        e.processor = s.processor;
         e.symbols = s.symbols.count - e.first_symbol;
     }
     int64:fault = raw src_fault(s, c.source);
@@ -98,7 +99,7 @@ pub func:open_members = Opened(Session->:s, Ways->:w, NameId:path) never fails {
             Entry:e = Entry{
                 origin: Origin.File, member: NO_MEMBER, source: a.source, name: is (for_thin) : raw way_to(s, w, file) : file, known_as: file,
                 ends_in_slash: m.ends_in_slash, date: m.date, owner: m.owner, group: m.group, mode: m.mode, len: m.len, contents: 0i64,
-                inside: is (!for_thin) : 0i64 : is (thin) : m.inside : m.header, is_object: false, first_symbol: 0i64, symbols: 0i64
+                inside: is (!for_thin) : 0i64 : is (thin) : m.inside : m.header, is_object: false, processor: Processor.Unasked, first_symbol: 0i64, symbols: 0i64
             };
             if (plain) { e.date = 0i64; e.owner = 0i64; e.group = 0i64; e.mode = PLAIN_MODE; }
             o.good = raw read_contents(s, @a, i, into, @e);

@@ -65,6 +65,8 @@ CHANGES = [
     ("bsd_index_len", "is (wide) : 8i64 : 4i64", "4i64"),
     ("second_index_len", "(2i64 * symbols)", "(4i64 * symbols)"),
     ("second_index_len", "result <= 9i64 +", "result <= 8i64 +"),
+    ("third_index_len", "(2i64 * symbols)", "(4i64 * symbols)"),
+    ("third_index_len", "result <= 5i64 +", "result <= 4i64 +"),
     ("names_in_front_keep_their_places", "next % 8i64", "next % 16i64"),
     ("digits_are_read_as_written", "n <= DATE_MAX", "n <= DATE_MAX + 1i64"),
     ("digits_are_read_as_written", "int64:x7 = x6 / 10i64;", "int64:x7 = x6 / 100i64;"),

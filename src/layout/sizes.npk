@@ -32,6 +32,16 @@ pub func:bsd_index_len = int64(int64:symbols, int64:names_len, bool:wide) pure n
     pass (raw align_up(begins, 8i64)) - (MAGIC_LEN + HEADER_LEN);
 };
 
+// The length of the third index of Windows, for ARM64EC: how many symbols, the number of a member for each, and the names.
+pub func:third_index_len = int64(int64:symbols, int64:names_len) pure never fails
+    requires (symbols >= 0i64 && symbols <= COUNT_MAX)
+    requires (names_len >= 0i64 && names_len <= PLACE_MAX / 4i64)
+    ensures (result % 2i64) == 0i64
+    ensures result >= 4i64 + (2i64 * old(symbols)) + old(names_len)
+    ensures result <= 5i64 + (2i64 * old(symbols)) + old(names_len) {
+    pass raw padded_len(4i64 + (2i64 * symbols) + names_len);
+};
+
 // The length of the second index of Windows: two counts, a place for each member, the number of a member for each symbol, and the names.
 pub func:second_index_len = int64(int64:members, int64:symbols, int64:names_len) pure never fails
     requires (members >= 0i64 && members <= COUNT_MAX)

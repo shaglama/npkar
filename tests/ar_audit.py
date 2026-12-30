@@ -31,7 +31,7 @@ SORTED = {b"__.SYMDEF SORTED", b"__.SYMDEF_64 SORTED"}       # which neither ref
 INDEXES, WIDE = {b"/", b"/SYM64/", b"__.SYMDEF", b"__.SYMDEF_64"}, {b"/SYM64/", b"__.SYMDEF_64", b"__.SYMDEF_64 SORTED"}
 SPECIAL = INDEXES | SORTED | {b"//", b"/<ECSYMBOLS>/", b"/<HYBRIDMAP>/"}
 # The special members that a kind has, in this order. Each may be missing.
-PLACES = {"Gnu": [{b"/", b"/SYM64/"}, {b"//"}], "GnuThin": [{b"/", b"/SYM64/"}, {b"//"}], "Coff": [{b"/", b"/SYM64/"}, {b"/"}, {b"//"}],
+PLACES = {"Gnu": [{b"/", b"/SYM64/"}, {b"//"}], "GnuThin": [{b"/", b"/SYM64/"}, {b"//"}], "Coff": [{b"/", b"/SYM64/"}, {b"/"}, {b"//"}, {b"/<ECSYMBOLS>/"}],
           "Bsd": [{b"__.SYMDEF", b"/SYM64/"}], "Darwin": [{b"__.SYMDEF", b"__.SYMDEF_64"}]}
 FIELDS = {"date": (16, 28, rb"0|-?[1-9]\d*"), "owner": (28, 34, rb"0|[1-9]\d*"), "group": (34, 40, rb"0|[1-9]\d*"),
           "mode": (40, 48, rb"0|[1-7][0-7]*")}
@@ -164,7 +164,8 @@ def read(path, say, nested=False):
         macos = any(entry.name == b"__.SYMDEF_64" or data[entry.start:entry.start + 4] in MACH_O for entry in entries)
         archive.rules = archive.kind = "Darwin" if macos else "Bsd"
     else:
-        archive.kind = "Coff" if archive.kind == "Gnu" and fields == [b"/", b"/"] else archive.kind
+        of_windows = fields == [b"/", b"/"] or any(entry.field == b"/<ECSYMBOLS>/" for entry in entries)
+        archive.kind = "Coff" if archive.kind == "Gnu" and of_windows else archive.kind
         table = next((entry for entry in entries if entry.field == b"//"), None)
         archive.table_at, archive.table = (table.start, data[table.start:table.start + table.size]) if table else (None, b"")
         # What `llvm-ar --format=coff` writes with S or 64 bits is of the usual kind by doc 01 §7. Only the ends of the rows tell.
@@ -257,15 +258,68 @@ def find_symbols(archive):
     return found
 
 
+def read_third(entry, say):
+    """The pairs (number of a member from 1, name) in the index that Windows has for ARM64EC, whose names are sorted."""
+    body = entry.data[entry.start:entry.start + entry.length]
+    count = int.from_bytes(body[:4], "little")
+    if 4 + 2 * count > len(body):
+        say("Index", entry.start, f"{count} symbols are more than {len(body)} bytes can hold")
+        return []
+    *names, fill = body[4 + 2 * count:].split(b"\0", count)
+    if len(names) < count or fill not in (b"", b"\0") or len(body) % 2:
+        say("Index", entry.start, f"{count} symbols have {len(names)} names, and behind them is {show(fill[:20])}")
+    if names != sorted(set(names)):
+        say("Index", entry.start, "the names of the third index aren't sorted, or twice there")
+    return list(zip(struct.unpack_from(f"<{count}H", body, 4), names))
+
+
+def is_for_both(name):
+    return name.startswith(b"__IMPORT_DESCRIPTOR_") or name == b"__NULL_IMPORT_DESCRIPTOR" or name[:1] == b"\x7f" and name.endswith(b"_NULL_THUNK_DATA")
+
+
+def machine_of(member):
+    """The processor of an object of Windows, or 0 if it's another file."""
+    head = member.data[member.start:member.start + min(8, member.length)]
+    if head[:4] == b"\0\0\xff\xff" and len(head) == 8:  # with many sections, or of an import library
+        return int.from_bytes(head[6:8], "little")
+    return int.from_bytes(head[:2], "little") if head[:2] in COFF else 0
+
+
+def check_third(archive, found, say):
+    """The third index of Windows: beside code for ARM64, it has the names of all other code. Gives the numbers of the members with such code."""
+    entry = next((entry for entry in archive.entries if entry.name == b"/<ECSYMBOLS>/" and entry.special), None)
+    machines = {number: machine_of(archive.members[number]) for number in found}
+    foreign = {number for number, machine in machines.items() if machine not in (0, 0xAA64)}
+    if any(found[number] and found[number][0] == "LLVM" for number in found):
+        foreign = None  # only LLVM knows for whom its own code is
+    elif not any(machine in (0xAA64, 0xA641, 0xA64E) for machine in machines.values()):
+        foreign = set()
+    pairs = read_third(entry, say) if entry else []
+    if foreign is None:
+        return None
+    seen, wanted = set(), set()
+    for number in sorted(foreign):
+        for _, name in (found[number] or (None, []))[1]:
+            if not is_for_both(name) and name not in seen:
+                seen.add(name)
+                wanted.add((number + 1, name))
+    if {pair for pair in pairs if not is_for_both(pair[1])} != wanted:
+        say("Index", entry.place if entry else -1, f"the third index isn't right: look at {sorted({pair for pair in pairs if not is_for_both(pair[1])} ^ wanted)[:3]}")
+    return foreign
+
+
 def check_symbols(archive, rules, pairs, found, say):
     listed, seen = {}, set()
+    foreign = check_third(archive, found, say) if rules == "Coff" else set()
     for place, name in pairs:
         listed.setdefault(archive.numbers.get(place), []).append(name)
     if not found and rules in ("Gnu", "GnuThin", "Bsd"):
         say("Index", archive.index.place, "there's an index, but no member is an object")
     for number, member in enumerate(archive.members):
         names, (whose, symbols) = listed.get(number, []), found.get(number, ("any", [])) or (None, [])
-        expected = [name for _, name in symbols]
+        expected = [name for _, name in symbols] if number not in (foreign or ()) else []
+        if foreign is None:
+            whose = "LLVM"
         if rules == "Coff":
             expected = [name for name in dict.fromkeys(expected) if name not in seen]
         right = whose is None or names == expected
@@ -357,6 +411,10 @@ def audit(path, files=None, symbols=True):
         say = lambda *fault: results[-1].append(fault)
         check_headers(archive, rules, say)
         pairs = check_index(archive, rules, say) if archive.index else []
+        if rules == "Coff" and not archive.index:
+            for entry in archive.entries:
+                if entry.special and entry.name == b"/<ECSYMBOLS>/":
+                    read_third(entry, say)
         if found is not None:
             check_symbols(archive, rules, pairs, found, say)
         if files is not None:
@@ -377,6 +435,9 @@ def listing(path):
         members[-1] |= {"inside": member.inside} if member.inside else {}
     index = archive.index and {"bits": 64 if archive.index.name in WIDE else 32, "symbols": [
         {"name": text(name), "member": archive.numbers[place]} for place, name in read_index(archive.index, ignore) if place in archive.numbers]}
+    third = next((entry for entry in archive.entries if entry.special and entry.name == b"/<ECSYMBOLS>/"), None)
+    if index and third:
+        index["ecSymbols"] = [{"name": text(name), "member": number - 1} for number, name in read_third(third, ignore) if 0 < number <= len(members)]
     return {"archive": os.fsdecode(path), "kind": archive.kind, "size": len(archive.data), "members": members, "index": index}
 
 

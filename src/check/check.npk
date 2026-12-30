@@ -38,6 +38,7 @@ struct:Walk = {
     int64:first_member;      // where its header is, or 0
     int64:second_index;      // the header of the second one of Windows, or 0
     bool:wide;               // an index has 64 bits
+    bool:others;             // a special member of Windows was there that comes after the indexes
     int64:table_at;          // that of the table of long names, or 0
     Table:table;
     List<uint8>:rows;        // for each byte of the table: ROW_BEGINS, or ROW_USED if a member's name is there too, or 0
@@ -128,14 +129,16 @@ func:belongs = bool(Session->:s, Head->:h) never fails {
 
 func:check_order = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
     int64:rank = raw rank_of(w, h.role);
-    if (!(raw belongs(s, h)) || (h.role == Role.Other && rank == 0i64)) { drop report(s, h, at, "this special member belongs to another kind of archive"); }
+    bool:is_third = raw same_text(raw name_text(s, h.name), NAME_EC_SYMBOLS); // which may stand alone, if the usual index has nothing to list
+    if (!(raw belongs(s, h)) || (h.role == Role.Other && rank == 0i64 && !is_third)) { drop report(s, h, at, "this special member belongs to another kind of archive"); }
     else if (h.role != Role.Member && w.last_role == 5i64) { drop report(s, h, at, "this special member stands after ordinary members"); }
-    else if (h.role != Role.Member && h.role != Role.Other && (rank <= w.last_role || (rank == 2i64 && s.kind != ArchiveKind.Coff))) {
+    else if (h.role != Role.Member && h.role != Role.Other && (rank <= w.last_role || (rank == 2i64 && s.kind != ArchiveKind.Coff) || (h.role == Role.Index && w.others))) {
         drop report(s, h, at, "there's another special member of this name, or one that comes later");
     }
     if (h.role == Role.Index && raw same_text(raw name_text(s, h.name), NAME_INDEX_WIDE)) { w.wide = true; }
-    if (rank == 2i64 && w.wide) { drop report(s, h, at, "beside an index of 64 bits, there's no second one"); }
-    if (rank == 2i64) { w.second_index = at; }
+    if (rank == 2i64 && h.role == Role.Index && w.wide) { drop report(s, h, at, "beside an index of 64 bits, there's no second one"); }
+    if (rank == 2i64 && h.role == Role.Index) { w.second_index = at; }
+    w.others = w.others || h.role == Role.Other;
     w.last_role = rank;
     pass NIL;
 };
@@ -164,6 +167,8 @@ func:check_rows = NIL(Session->:s, Walk->:w) never fails {
     int64:row = 0i64;
     while (row < t.len && w.rows[row] != 0u8) decreases t.len - row {
         Row:r = raw row_from(t, w.table.by, row);
+        if (!r.ends && w.rows[row] == ROW_BEGINS) { break; } // it's nobody's name, but what fills the table
+        if (!r.ends) { drop say_member_at(s, ARC_CHECK, s.opts.archive, name, w.table_at, "its last name has no end, and not all programs read it then"); }
         if (w.rows[row] == ROW_BEGINS) {
             drop say_member_at(s, ARC_CHECK, s.opts.archive, name, w.table_at, raw quoted("no member has the name in it that", raw text_part(t, row, r.until - row)));
         }
@@ -195,17 +200,24 @@ func:check_reference = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fail
     pass NIL;
 };
 
+// Whether nothing but zeros stands between a name in front of the contents and these.
+func:check_zeros = bool(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
+    int64:name = at + HEADER_LEN + (raw name_len(s, h.name));
+    Loaded:l = raw src_load(s, w.source, name, h.contents - name);
+    if (l.fault != 0i64) { pass false; }
+    uint8[]:b = raw src_window(s);
+    for (int64:i in 0i64...(h.contents - name)) {
+        if (b[l.at + i] != 0u8) { drop report(s, h, at, "something else than zeros follows its name"); pass false; }
+    }
+    pass true;
+};
+
 // The name in front of the contents. If it has zeros behind it, there are as many as it takes for the contents to begin at a multiple of 8,
 // counted as if there were no index.
 func:check_front = NIL(Session->:s, Walk->:w, Head->:h, int64:at) never fails {
     int64:name = at + HEADER_LEN + (raw name_len(s, h.name));
     if (h.contents > name) {
-        Loaded:l = raw src_load(s, w.source, name, h.contents - name);
-        if (l.fault != 0i64) { pass NIL; }
-        uint8[]:b = raw src_window(s);
-        for (int64:i in 0i64...(h.contents - name)) {
-            if (b[l.at + i] != 0u8) { pass raw report(s, h, at, "something else than zeros follows its name"); }
-        }
+        if (!(raw check_zeros(s, w, h, at))) { pass NIL; }
         if ((h.contents - (w.first_member - MAGIC_LEN)) % 8i64 != 0i64) { drop report(s, h, at, "the zeros after its name don't fill it to a multiple of 8"); }
     }
     if (s.kind == ArchiveKind.Darwin && (h.contents % 8i64 != 0i64 || h.len % 8i64 != 0i64)) {
@@ -278,6 +290,7 @@ func:walk = bool(Session->:s, Found->:a, Walk->:w) never fails {
         drop check_order(s, w, @h, at);
         drop check_fields(s, w, @h, at);
         if (h.role == Role.Table) { drop find_rows(s, w, @h, at); }
+        if (h.form == Form.InFront && h.role != Role.Member) { discard(raw check_zeros(s, w, @h, at)); }
         if (h.role == Role.Member) {
             drop check_name(s, w, @h, at);
             if (h.contents < 0i64) { drop check_outside(s, a, w, @h, at); }
@@ -295,7 +308,7 @@ func:check_archive = NIL(Session->:s) never fails {
     Found:a = raw open_archive(s);
     if (a.source.i == 0i64) { pass NIL; }
     Walk:w = Walk{
-        source: a.source, size: s.sources[a.source.i - 1i64].size, last_role: 0i64, member: 0i64, first_member: 0i64, second_index: 0i64, wide: false,
+        source: a.source, size: s.sources[a.source.i - 1i64].size, last_role: 0i64, member: 0i64, first_member: 0i64, second_index: 0i64, wide: false, others: false,
         table_at: 0i64, table: raw no_table(), rows: raw list_init::<uint8>(64i64), slashes: false, plain: raw list_init::<int64>(1i64)
     };
     bool:good = raw walk(s, @a, @w);

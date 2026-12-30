@@ -21,6 +21,7 @@ class Member:
     mode: int = 0o644
     inside: int = 0  # in a thin archive: where in the archive `name` the member is
     called: str = ""  # and its name there
+    machine: int = 0  # of an object of Windows: its processor, if that matters
 
     def raw_name(self):
         return self.name.encode("utf-8", "surrogateescape")
@@ -124,11 +125,22 @@ def bsd(members, index=True, darwin=False, date=0, wide=False, by_name=False):
     return out + bodies
 
 
+ARM64, ARM64EC, ARM64X = 0xAA64, 0xA641, 0xA64E
+
+
+def is_for_both(name):
+    """Whether a name says which DLL is needed, which is for ARM64's own programs and for others."""
+    return name.startswith("__IMPORT_DESCRIPTOR_") or name == "__NULL_IMPORT_DESCRIPTOR" or name.startswith("\x7f") and name.endswith("_NULL_THUNK_DATA")
+
+
 def coff(members, index=True, date=0, wide=False):
     """The kind of Windows: two indexes, of which the second one is sorted, and long names that end in 0, each once. With 64 bits
-    there's only the usual index, and without any the archive is of the usual kind."""
+    there's only the usual index, and without any the archive is of the usual kind. If there's code for ARM64 beside other code, the other's names
+    are in a third index, behind the table of long names."""
     row_end = b"\0" if index else b"/\n"
-    index = index and (not wide or bool(names_of(members)))  # that of 64 bits is there only if there's a symbol
+    machines = [m.machine for m in members if m.symbols is not None]
+    has_third = index and any(machine in (ARM64, ARM64EC, ARM64X) for machine in machines) and any(machine not in (0, ARM64) for machine in machines)
+    others = {i for i, m in enumerate(members) if has_third and m.machine not in (0, ARM64)}
     table, fields, rows = b"", [], {}
     for m in members:
         name = m.raw_name()
@@ -137,9 +149,21 @@ def coff(members, index=True, date=0, wide=False):
             table += name + row_end
         fields.append(name + b"/" if in_header(name) else b"/%d" % rows[name])
     long = header("//", len(padded(table)), None, None, None, None) + padded(table) if table else b""
-    first_of = {}
+    first_of, third_of = {}, {}
     for name, i in names_of(members):
-        first_of.setdefault(name, i)  # a name is in these indexes once
+        if i in others:
+            third_of.setdefault(name, i)
+        elif name not in first_of:
+            first_of[name] = i  # a name is in these indexes once
+            if has_third and members[i].machine and is_for_both(name):
+                third_of[name] = i  # and here even if another one had it first
+    index = index and (not wide or bool(first_of))  # that of 64 bits is there only if there's a symbol
+    third = b""
+    if third_of:
+        rows = sorted((name.encode(), i + 1) for name, i in third_of.items())
+        third = struct.pack("<I", len(rows)) + b"".join(struct.pack("<H", i) for _, i in rows) + b"".join(name + b"\0" for name, _ in rows)
+        third = padded(third, by=b"\0")
+        long += header("/<ECSYMBOLS>/", len(third), date, 0, 0, 0) + third
     symbols = list(first_of.items())
     even = lambda n: n + n % 2
     texts = b"".join(name.encode() + b"\0" for name, _ in symbols)

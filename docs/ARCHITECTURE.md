@@ -136,7 +136,7 @@ Each is a row with a number from [`contracts/diag_catalog.npk`](../src/contracts
 | | `elf.npk`, `coff.npk`, `macho.npk` | objects of Linux and the BSDs, of Windows, of macOS |
 | | `gcc.npk`, `bitcode.npk`, `bit_stream.npk`, `assembly.npk` | the code of GCC and of LLVM, and assembly in it |
 | `layout` | `places.npk`, `sizes.npk`, `traits.npk` | where everything goes |
-| | `index.npk`, `second_index.npk` | the index |
+| | `index.npk`, `second_index.npk`, `third_index.npk` | the index, and the two that only Windows has |
 | | `name_places.npk`, `thin_names.npk` | names in headers and tables, and the way to a file |
 | `emit` | `writer.npk`, `header.npk`, `copy.npk` | the bytes of the new archive |
 | | `commit.npk` | the one step |

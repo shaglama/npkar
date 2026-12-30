@@ -236,8 +236,16 @@ func:share_out = NIL(Session->:s, Parser->:p) never fails {
     pass NIL;
 };
 
+// Whether a modifier was given that means something for any operation but --check.
+func:changes_something = bool(Options->:p) never fails {
+    pass p.position != Where.AtEnd || p.out_dir.i != 0i64 || p.quiet || p.real_data || p.cut_names || p.open_archives || p.keep_dates || p.show_places ||
+         p.whole_paths || p.make_index || p.no_index || p.thin || p.only_newer || p.has_libdeps || p.kind_given;
+};
+
 // Modifiers that mean something else than was meant with this operation. Others have no effect.
 func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
+    if (s.opts.json_list && (s.opts.operation != Operation.List || s.opts.make_index)) { pass raw wrong(s, CLI_DOESNT_FIT, "--json goes with t alone"); }
+    if (s.opts.operation == Operation.Check && raw changes_something(@s.opts)) { pass raw wrong(s, CLI_DOESNT_FIT, "--check looks at archives and takes no other letters than v"); }
     if (s.opts.operation == Operation.Script) { pass NIL; }
     if (s.opts.operation == Operation.Index) { p.by_number = false; s.opts.only_newer = false; } // they mean nothing there
     if (s.opts.open_archives && s.opts.operation != Operation.Append) { drop wrong(s, CLI_DOESNT_FIT, "L goes with q"); }
@@ -248,7 +256,6 @@ func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
     }
     if (s.opts.only_newer && s.opts.operation != Operation.Replace) { drop wrong(s, CLI_DOESNT_FIT, "u goes with r"); }
     if (s.opts.operation == Operation.Move && s.opts.quiet) { s.opts.operation = Operation.Replace; } // mc is r too
-    if (s.opts.json_list && s.opts.operation != Operation.List) { drop wrong(s, CLI_DOESNT_FIT, "--json goes with t"); }
     if (s.opts.thin && s.opts.kind_given && s.opts.kind != ArchiveKind.Gnu) { drop wrong(s, CLI_DOESNT_FIT, "T goes with the usual kind"); }
     if (s.opts.only_newer && !s.opts.real_data) { drop wrong(s, CLI_U_USELESS, "without `U' new members get no date"); }
     pass NIL;

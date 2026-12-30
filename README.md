@@ -92,9 +92,9 @@ $ npkar --check libwork.a
 
 | | npkar | llvm-ar | GNU ar |
 | :--- | ---: | ---: | ---: |
-| make it, `rc` | 0.23 s, 8 MB | 0.16 s, 79 MB | 40.7 s, 193 MB |
-| replace one member, `r` | 0.07 s, 8 MB | 0.07 s, 79 MB | 2.5 s, 151 MB |
-| list it, `t` | 0.02 s, 2 MB | 0.03 s, 72 MB | 0.10 s, 88 MB |
+| make it, `rc` | 0.21 s, 8 MB | 0.15 s, 79 MB | 17.2 s, 194 MB |
+| replace one member, `r` | 0.06 s, 8 MB | 0.07 s, 79 MB | 2.2 s, 151 MB |
+| list it, `t` | 0.02 s, 2 MB | 0.03 s, 72 MB | 0.09 s, 88 MB |
 
 [Performance](docs/PERFORMANCE.md) says how that was measured.
 
@@ -108,7 +108,7 @@ $ npkar --check libwork.a
 | [Messages and exit codes](docs/DIAGNOSTICS.md) | what each means and what helps, and the JSON report |
 | [Performance](docs/PERFORMANCE.md) | time and memory, and where they go |
 | [How npkar is built](docs/ARCHITECTURE.md) | for whoever wants to change it |
-| [Testing](docs/TESTING.md) | 330 cases, random jobs, damaged input, planted faults, and how to run all of it |
+| [Testing](docs/TESTING.md) | 341 cases, random jobs, damaged input, planted faults, and how to run all of it |
 | [What npkar found out](docs/FINDINGS.md) | about Nitpick and the tools around it |
 | [The plan](roadmap/plan/README.md) | what npkar does, down to single bytes, and the packages of work |
 | [For agents](AGENTS.md) | the rules for whoever works on this, human or not |
