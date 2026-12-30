@@ -38,7 +38,7 @@ Linux on x86-64 with the tools of [`tests/tools.toml`](../tests/tools.toml). Ubu
 | GCC 15.2 | objects with GCC's own code | `PATH` |
 | NASM 3.01 | objects of Windows and macOS | `PATH` |
 | Python 3.12 or later | all | `PATH` |
-| `unshare` with the right to make a user's namespace | `units` and `stopping`, for a file that's mounted, a small disk, and a system without `/proc` | `PATH` |
+| `unshare` with the right to make a user's namespace | `units`, `stopping` and `repeat`, for another user, a file that's mounted, a small disk, and a system without `/proc` | `PATH` |
 | `python3-jsonschema` | a part of `plan`, which says so if it's missing | |
 | Z3 4.16.0 | `proofs` | `Z3`, else `build/venv/bin/z3` (see below) |
 | NIKOS 2.5.2 | `nikos` | `NIKOS_BIN`, else `~/.local/nikos/bin` |
@@ -62,7 +62,9 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `cases`, `cases-O0` | AT-10 | npkar does what the cases say, but for those in [`tests/cases/pending.txt`](../tests/cases/pending.txt), which it can't do yet and mustn't pass. |
 | `audit` | AT-11 | `tests/ar_audit.py` reads archives of every kind, and was written from the plan's document alone. It passes those of GNU `ar` and `llvm-ar` and finds 67 planted faults. The cases let it look at each archive that npkar writes. |
 | `symbols` | AT-14 | npkar finds in objects what GNU `ar`, or `llvm-ar` where that can't read them, has in its index, in the same order: some 390 objects that GCC, Clang and NASM make for 20 systems, with and without link-time optimization, and 4,000 random ones. |
-| `malformed` | AT-12 | 10,000 damaged inputs do no harm: archives, thin ones too, are listed, printed and extracted without a crash, a hang, or a byte outside the directory, and objects get into an archive that `ar_audit.py` finds right. `python3 tests/malformed.py 100000` tries more. |
+| `malformed` | AT-12 | 10,000 damaged inputs do no harm: archives, thin ones too, are listed, printed, extracted and changed without a crash, a hang, or a byte outside the directory. What npkar makes of them, and of damaged objects, is an archive that `ar_audit.py` finds right. `python3 tests/malformed.py 100000` tries more. |
+| `diff` | AT-16 | 3,000 random jobs come out the same as with GNU `ar`: one to twelve commands on one directory, with files of odd sizes, dates and names, objects of all kinds that GNU `ar` can read, and any modifiers that go together. After each command both have the same archive, output and files, and both have succeeded or failed. If not, the gate shows the shortest job that shows it. `python3 tests/diff_ar.py 1 --from N -v` shows what job N does. |
+| `repeat` | AT-17 | The same command makes the same archive in another directory, for another user, with another umask, environment and limit of memory, from files with other dates, modes and owners, and with npkar built without optimization: 300 of the random jobs of `diff`, each done twice. |
 | `stopping` | AT-15 | Whatever stops npkar, the archive is the old one or the new one. `tests/stopping.py` runs it under `ptrace` in eleven scenes, 3,500 times: it kills it at every system call, lets each call fail with four errors or do half its work, and changes the files meanwhile as another program might. Then come 100 disks that are too small. |
 | `zones` | AT-13 | `tv` shows the dates that GNU `ar` shows: in all time zones of the machine, by as many random rules and made-up files, from 1900 to 2400 and around each change of the clocks. Broken files do no harm. |
 | `thin` | AT-07 | Archives that npkar makes are GNU `ar`'s, and `ld.lld` links a program from one that runs. |
@@ -73,7 +75,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 
 ## The cases
 
-A case is a small job whose result is known: 264 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
+A case is a small job whose result is known: 265 cases in `tests/cases/cases_*.py`. They're what npkar has to do, and the record of what the reference tools do. Doc 02 says `case:replaced_member_keeps_its_place` where it relies on one.
 
 Where one of the two tools does something else than the case says, the case names it in `differs`, with a reason. It then **has to** fail with that tool. So a reason can't stay when it no longer holds, and npkar can't be given an expectation that nobody else shares without a word about it.
 

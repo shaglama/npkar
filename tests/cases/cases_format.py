@@ -63,6 +63,22 @@ def each_long_name_has_a_row_of_its_own(t):
     t.is_archive("x.a", model.gnu([Member(name, name[0].encode()) for name in order]))
 
 
+@case(differs={"gnu": "can't read its own archive again", "llvm": "the same"})
+def names_that_look_like_something_else(t):
+    """A name that a reader would take for an index, a table, or the length of a name in front of the contents stands in the table of long names, however short it is."""
+    names = ["__.SYMDEF", "ARFILENAMES", "#1/5", "b"]
+    for name in names:
+        t.file(name, "x")
+    t.good("rcP", "x.a", *names)
+    t.names("x.a", *names)
+    t.is_archive("x.a", model.gnu([Member(name, b"x") for name in names]))
+    for name in names:
+        t.says("pP", "x.a", name, out="x")
+    t.file("some/#1", "x")
+    t.good("rc", "y.a", "some/#1")
+    t.is_archive("y.a", model.gnu([Member("#1", b"x")]))
+
+
 @case()
 def names_may_have_any_bytes(t):
     """Spaces, also at the end, a newline, and bytes that are no ASCII are part of a name."""
