@@ -4,6 +4,10 @@
 // them. NIKOS looks at all of it through the seed (gate AT-02), and Z3 decides what they promise
 // for every number (gate AT-08, doc 04 §8). Therefore no function has a loop: a field has at most
 // 12 characters, and a chain of comparisons is something that a solver can follow.
+//
+// In what's promised, a parameter is written old(n), its value at the call. A function may assign to
+// its parameters, so a plain n is what's in it at the end, which no caller knows. And nothing is said
+// by calling another function: what that promises isn't known inside of a promise.
 
 mod:ar_spec;
 
@@ -62,29 +66,17 @@ pub fixed int64:WIDE_FROM   = 4294967296i64;    // what begins here can't stand 
 pub fixed int64:PLACE_MAX   = 4000000000000000000i64; // no place in an archive comes near to it
 pub fixed int64:COUNT_MAX   = 1000000000000i64;       // nor any number of symbols or members to this
 
-// 10 to the power of `n`.
-pub func:power_of_ten = int64(int64:n) pure never fails
-    requires (n >= 0i64 && n <= 12i64)
-    ensures (result >= 1i64 && result <= 1000000000000i64) {
-    if (n == 0i64)  { pass 1i64; }
-    if (n == 1i64)  { pass 10i64; }
-    if (n == 2i64)  { pass 100i64; }
-    if (n == 3i64)  { pass 1000i64; }
-    if (n == 4i64)  { pass 10000i64; }
-    if (n == 5i64)  { pass 100000i64; }
-    if (n == 6i64)  { pass 1000000i64; }
-    if (n == 7i64)  { pass 10000000i64; }
-    if (n == 8i64)  { pass 100000000i64; }
-    if (n == 9i64)  { pass 1000000000i64; }
-    if (n == 10i64) { pass 10000000000i64; }
-    if (n == 11i64) { pass 100000000000i64; }
-    pass 1000000000000i64;
-};
-
 // How many decimal digits a number has. 13 stands for more than 12.
 pub func:digits_of = int64(int64:n) pure never fails
     requires n >= 0i64
-    ensures (result >= 1i64 && result <= 13i64) {
+    ensures (result >= 1i64 && result <= 13i64)
+    ensures ((result != 1i64 || (old(n) >= 0i64 && old(n) < 10i64)) && (result != 2i64 || (old(n) >= 10i64 && old(n) < 100i64)))
+    ensures ((result != 3i64 || (old(n) >= 100i64 && old(n) < 1000i64)) && (result != 4i64 || (old(n) >= 1000i64 && old(n) < 10000i64)))
+    ensures ((result != 5i64 || (old(n) >= 10000i64 && old(n) < 100000i64)) && (result != 6i64 || (old(n) >= 100000i64 && old(n) < 1000000i64)))
+    ensures ((result != 7i64 || (old(n) >= 1000000i64 && old(n) < 10000000i64)) && (result != 8i64 || (old(n) >= 10000000i64 && old(n) < 100000000i64)))
+    ensures ((result != 9i64 || (old(n) >= 100000000i64 && old(n) < 1000000000i64)) && (result != 10i64 || (old(n) >= 1000000000i64 && old(n) < 10000000000i64)))
+    ensures ((result != 11i64 || (old(n) >= 10000000000i64 && old(n) < 100000000000i64)) && (result != 12i64 || (old(n) >= 100000000000i64 && old(n) < 1000000000000i64)))
+    ensures (result != 13i64 || (old(n) >= 1000000000000i64)) {
     if (n < 10i64)            { pass 1i64; }
     if (n < 100i64)           { pass 2i64; }
     if (n < 1000i64)          { pass 3i64; }
@@ -103,7 +95,12 @@ pub func:digits_of = int64(int64:n) pure never fails
 // How many octal digits a mode has. 9 stands for more than 8.
 pub func:octal_digits_of = int64(int64:n) pure never fails
     requires n >= 0i64
-    ensures (result >= 1i64 && result <= 9i64) {
+    ensures (result >= 1i64 && result <= 9i64)
+    ensures ((result != 1i64 || (old(n) >= 0i64 && old(n) < 8i64)) && (result != 2i64 || (old(n) >= 8i64 && old(n) < 64i64)))
+    ensures ((result != 3i64 || (old(n) >= 64i64 && old(n) < 512i64)) && (result != 4i64 || (old(n) >= 512i64 && old(n) < 4096i64)))
+    ensures ((result != 5i64 || (old(n) >= 4096i64 && old(n) < 32768i64)) && (result != 6i64 || (old(n) >= 32768i64 && old(n) < 262144i64)))
+    ensures ((result != 7i64 || (old(n) >= 262144i64 && old(n) < 2097152i64)) && (result != 8i64 || (old(n) >= 2097152i64 && old(n) < 16777216i64)))
+    ensures (result == 9i64) == (old(n) > MODE_MAX) {
     if (n < 8i64)        { pass 1i64; }
     if (n < 64i64)       { pass 2i64; }
     if (n < 512i64)      { pass 3i64; }
@@ -116,19 +113,19 @@ pub func:octal_digits_of = int64(int64:n) pure never fails
 };
 
 pub func:fits_field = bool(int64:n, int64:width) pure never fails
-    requires (width >= 1i64 && width <= 12i64) {
+    requires (width >= 1i64 && width <= 12i64)
+    ensures result == (old(n) >= 0i64 && (
+        (old(width) == 1i64 && old(n) < 10i64) || (old(width) == 2i64 && old(n) < 100i64) ||
+        (old(width) == 3i64 && old(n) < 1000i64) || (old(width) == 4i64 && old(n) < 10000i64) ||
+        (old(width) == 5i64 && old(n) < 100000i64) || (old(width) == 6i64 && old(n) < 1000000i64) ||
+        (old(width) == 7i64 && old(n) < 10000000i64) || (old(width) == 8i64 && old(n) < 100000000i64) ||
+        (old(width) == 9i64 && old(n) < 1000000000i64) || (old(width) == 10i64 && old(n) < 10000000000i64) ||
+        (old(width) == 11i64 && old(n) < 100000000000i64) || (old(width) == 12i64 && old(n) < 1000000000000i64))) {
     if (n < 0i64) { pass false; }
     pass (raw digits_of(n)) <= width;
 };
 
 pub func:fits_date = bool(int64:n) pure never fails { pass n >= DATE_MIN && n <= DATE_MAX; };
-
-// The digit of `n` that has `behind` others behind it, as a number from 0 to 9.
-pub func:digit_at = int64(int64:n, int64:behind) pure never fails
-    requires (n >= 0i64 && behind >= 0i64 && behind <= 12i64)
-    ensures (result >= 0i64 && result <= 9i64) {
-    pass (n / (raw power_of_ten(behind))) % 10i64;
-};
 
 // A name and the slash behind it stand in the header if they fit, and else in the table.
 pub func:stands_in_header = bool(int64:name_len) pure never fails {
@@ -141,14 +138,15 @@ pub func:stands_in_header = bool(int64:name_len) pure never fails {
 pub func:align_up = int64(int64:n, int64:to) pure never fails
     requires (n >= 0i64 && n <= PLACE_MAX)
     requires (to == 1i64 || to == 2i64 || to == 4i64 || to == 8i64)
-    ensures (result >= n && result < n + to) {
+    ensures (result >= old(n) && result < old(n) + old(to))
+    ensures (result % old(to)) == 0i64 {
     pass ((n + (to - 1i64)) / to) * to;
 };
 
 // A length with the byte that may stand behind it.
 pub func:padded_len = int64(int64:n) pure never fails
     requires (n >= 0i64 && n <= PLACE_MAX)
-    ensures (result >= n && result <= n + 1i64)
+    ensures (result >= old(n) && result <= old(n) + 1i64)
     ensures (result % 2i64) == 0i64 {
     pass n + (n % 2i64);
 };
@@ -158,8 +156,9 @@ pub func:padded_len = int64(int64:n) pure never fails
 pub func:place_after = int64(int64:header, int64:stored_len) pure never fails
     requires (header >= 0i64 && header <= PLACE_MAX)
     requires (stored_len >= 0i64 && stored_len <= PLACE_MAX)
-    ensures result >= header + HEADER_LEN + stored_len
-    ensures result <= header + HEADER_LEN + stored_len + 1i64 {
+    ensures result >= old(header) + HEADER_LEN + old(stored_len)
+    ensures result <= old(header) + HEADER_LEN + old(stored_len) + 1i64
+    ensures (result % 2i64) == (old(header) % 2i64) {
     pass header + HEADER_LEN + (raw padded_len(stored_len));
 };
 
@@ -170,7 +169,9 @@ pub func:place_after = int64(int64:header, int64:stored_len) pure never fails
 pub func:index_len = int64(int64:symbols, int64:names_len, bool:wide) pure never fails
     requires (symbols >= 0i64 && symbols <= COUNT_MAX)
     requires (names_len >= 0i64 && names_len <= PLACE_MAX / 2i64)
-    ensures (result >= names_len && (result % 2i64) == 0i64) {
+    ensures (result % 2i64) == 0i64
+    ensures (old(wide) || (result >= 4i64 + (4i64 * old(symbols)) + old(names_len) && result <= 5i64 + (4i64 * old(symbols)) + old(names_len)))
+    ensures (!old(wide) || (result >= 8i64 + (8i64 * old(symbols)) + old(names_len) && result <= 9i64 + (8i64 * old(symbols)) + old(names_len))) {
     int64:number = is (wide) : 8i64 : 4i64;
     pass raw padded_len(number + (number * symbols) + names_len);
 };

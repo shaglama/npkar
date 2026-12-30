@@ -27,6 +27,7 @@ The language: `.nitpick/meta/specs/`, and the [guides](https://github.com/altern
 - A call of a function that `never fails` has `raw`, `drop` or `discard` in front.
 - `is (c) : a : b` needs brackets after an operator and in the range of a `for`.
 - Every `while` has `decreases` or `unbounded`; with the latter, a comment says why it ends.
+- In an `ensures`, write `old(n)` for a parameter, or a caller's proof learns nothing from it. [docs/FINDINGS.md](docs/FINDINGS.md) has more of this kind.
 - Numbers trap when they overflow. Check a length from a file against what's left (`len > end - at`) before you add to it.
 - `failsafe` names every error that can reach it. The compiler lists what's missing.
 - `error`, `end`, `with` and other keywords can't be names, not even of a field: `.nitpick/meta/specs/LEXICAL_REFERENCE.md` has them all. `"\xC7"` is a letter of two bytes, not a byte.

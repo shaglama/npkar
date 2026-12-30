@@ -44,9 +44,9 @@ def options_behind_the_archive(t):
 def wrong_command_lines(t):
     """No operation, two of them, an unknown letter or option, and a missing archive are errors."""
     t.files("a")
-    for words in ([], ["r"], ["rd", "x.a", "a"], ["z", "x.a"], ["rz", "x.a", "a"], ["c", "x.a", "a"], ["--nonsense", "x.a"]):
-        ran = t.ar(*words)
-        true(ran.code > 0 and ran.err, f"this should fail with a message:\n{ran}")
+    for words, code in (([], "CLI-001"), (["r"], "CLI-004"), (["rt", "x.a", "a"], "CLI-002"), (["pt", "x.a"], "CLI-002"), (["z", "x.a"], "CLI-003"),
+                        (["rz", "x.a", "a"], "CLI-003"), (["c", "x.a", "a"], ""), (["--nonsense", "x.a"], "CLI-003")):
+        t.refused(*words, code=code)
     true(not t.there("x.a"), "there should be no archive")
 
 

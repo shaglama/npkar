@@ -92,7 +92,7 @@ def printing_with_v(t):
 def archive_that_isnt_there(t):
     """To list, print or extract from an archive that isn't there is an error."""
     for operation in "tpx":
-        t.refused(operation, "missing.a", about="missing.a")
+        t.refused(operation, "missing.a", about="missing.a", code="FILE-005")
     true(not t.there("missing.a"), "it shouldn't be made")
 
 
@@ -104,7 +104,7 @@ def file_that_is_no_archive(t):
     t.file("half", "!<ar")
     t.file("dir/a")
     for name in ("text", "empty", "half", "dir", "/dev/null"):
-        t.refused("t", name, about=name)
+        t.refused("t", name, about=name, code="ARC-001")
 
 
 @case()

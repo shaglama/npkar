@@ -123,7 +123,7 @@ def analyse(root, folder):
 # file, what's there, what's put in its place
 PLANTED = [
     (SEED, "n > PLACE_MAX / 2i64 || ", ""),
-    (SEED, "raw digit_at(n, 12i64)", "raw digit_at(n, 13i64)"),
+    (SEED, "raw align_up(n, 8i64)", "raw align_up(n, 3i64)"),
     (SPEC, "COUNT_MAX   = 1000000000000i64", "COUNT_MAX   = 4000000000000000000i64"),
     (SPEC, "PLACE_MAX   = 4000000000000000000i64", "PLACE_MAX   = 9000000000000000000i64"),
     (SPEC, "int64:shift = 8i64 * (3i64 - i);", "int64:shift = 24i64 * (3i64 - i);"),

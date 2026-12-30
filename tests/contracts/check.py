@@ -121,14 +121,15 @@ def check_catalog(printed):
     return len(ours)
 
 
-# file, what's there, what's put in its place, and what has to be said about it
+# file, what's there, what's put in its place, and what has to be said about it. 93 is a promise that's broken: the
+# function itself notices.
 PLANTED = [
     ("src/contracts/ar_spec.npk", "OWNER_WIDTH = 6i64", "OWNER_WIDTH = 7i64", "OWNER_WIDTH is 7"),
-    ("src/contracts/ar_spec.npk", "if (n < 1000000i64)       { pass 6i64; }", "if (n <= 1000000i64)      { pass 6i64; }", "exits 1"),
-    ("src/contracts/ar_spec.npk", "if (n < 32768i64)    { pass 5i64; }", "if (n < 32767i64)    { pass 5i64; }", "exits 2"),
+    ("src/contracts/ar_spec.npk", "if (n < 1000000i64)       { pass 6i64; }", "if (n <= 1000000i64)      { pass 6i64; }", "exits 93"),
+    ("src/contracts/ar_spec.npk", "if (n < 32768i64)    { pass 5i64; }", "if (n < 32767i64)    { pass 5i64; }", "exits 93"),
     ("src/contracts/ar_spec.npk", "pub fixed int64:DATE_MIN    = -99999999999i64;", "pub fixed int64:DATE_MIN    = -999999999999i64;", "exits 3"),
-    ("src/contracts/ar_spec.npk", "pass header + HEADER_LEN + (raw padded_len(stored_len));", "pass header + HEADER_LEN + stored_len;", "exits 4"),
-    ("src/contracts/ar_spec.npk", "is (wide) : 8i64 : 4i64", "is (wide) : 4i64 : 4i64", "exits 5"),
+    ("src/contracts/ar_spec.npk", "pass header + HEADER_LEN + (raw padded_len(stored_len));", "pass header + HEADER_LEN + stored_len;", "exits 93"),
+    ("src/contracts/ar_spec.npk", "is (wide) : 8i64 : 4i64", "is (wide) : 4i64 : 4i64", "exits 93"),
     ("src/contracts/session.npk", "thin: false,", "thin: true,", "exits 6"),
     ("src/contracts/diag_catalog.npk", "if (a == EXIT_INPUT || b == EXIT_INPUT)   { pass EXIT_INPUT; }\n", "", "exits 7"),
     ("src/contracts/formats.npk", 'MAGIC      = "!<arch>\\n"', 'MAGIC      = "!<Arch>\\n"', "MAGIC is ARMAG"),

@@ -18,12 +18,11 @@ error:E9;
 // At each power of ten the number of digits goes up by one, and not before.
 func:digits_hold = bool() never fails {
     if ((raw digits_of(0i64)) != 1i64) { pass false; }
+    int64:n = 1i64;
     for (int64:k in 1i64..12i64) {
-        int64:n = raw power_of_ten(k);
+        n = n * 10i64;
         if ((raw digits_of(n)) != k + 1i64 || (raw digits_of(n - 1i64)) != k) { pass false; }
         if ((raw fits_field(n, k)) || !(raw fits_field(n - 1i64, k))) { pass false; }
-        if ((raw digit_at(n, k)) != 1i64 || (raw digit_at(n, k - 1i64)) != 0i64) { pass false; }
-        if ((raw digit_at(n - 1i64, k - 1i64)) != 9i64) { pass false; }
     }
     pass (raw digits_of(9223372036854775807i64)) == 13i64 && !(raw fits_field(0i64 - 1i64, 12i64));
 };

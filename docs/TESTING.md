@@ -38,7 +38,10 @@ Linux on x86-64 with the tools of [`tests/tools.toml`](../tests/tools.toml). Ubu
 | GCC 15.2 | objects with GCC's own code | `PATH` |
 | Python 3.12 or later | all | `PATH` |
 | `python3-jsonschema` | a part of `plan`, which says so if it's missing | |
+| Z3 4.16.0 | `proofs` | `Z3`, else `build/venv/bin/z3` (see below) |
 | NIKOS 2.5.2 | `nikos` | `NIKOS_BIN`, else `~/.local/nikos/bin` |
+
+Z3 comes with `python3 -m venv build/venv && build/venv/bin/pip install --no-deps --require-hashes -r .github/ci/requirements.txt`.
 
 `NITPICK_REPO=../nitpick` takes the compiler from a clone beside this repository instead of the net.
 
@@ -56,6 +59,8 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `plan` | AT-04 | The plan, the cases, the scripts and all documents agree with each other. |
 | `cases`, `cases-O0` | AT-10 | npkar does what the cases say, but for those in [`tests/cases/pending.txt`](../tests/cases/pending.txt), which it can't do yet and mustn't pass. |
 | `thin` | AT-07 | Archives that npkar makes are GNU `ar`'s, and `ld.lld` links a program from one that runs. |
+| `proofs` | AT-08 | What the arithmetic of `src/contracts/ar_spec.npk` promises holds for every number there is: Z3 decides it. Then each promise and each step is changed, and the proof has to fail. |
+| `planted` | AT-09 | Mistakes that somebody could make in npkar, put into a copy one at a time, are found by the gate that should find them. The gate takes some twenty of the list; `python3 tests/planted.py` takes all. |
 | `units` | AT-06 | The parts of npkar that can be called alone do what Python works out: paths through links, numbers of either byte order, files that are cut short or changed while they're read, output that nobody takes. |
 | `contracts` | AT-05 | The arithmetic in `src/contracts` holds at its limits. Its constants are those of the system's `ar.h` and `elf.h`, and its messages those of the plan. |
 
@@ -93,7 +98,7 @@ def table_of_some_members(t):
 | compare what it prints | `t.says("t", "x.a", out="a.txt\n")` |
 | compare the members | `t.names("x.a", "a.txt")` |
 | compare every byte | `t.is_archive("x.a", model.gnu([Member("a.txt", b"text")]))` |
-| have it fail, with a message that names something | `t.refused("r", "x.a", "missing", about="missing")` |
+| have it fail, with a message that names something, and for npkar with this code | `t.refused("r", "x.a", "missing", about="missing", code="FILE-001")` |
 | see what it does, whatever that is | `ran = t.ar("t", "x.a")`, then `ran.code`, `ran.out`, `ran.err` |
 
 Then run it with both tools. If one of them does otherwise, find out whether the case is wrong before you write `differs`: npkar follows GNU `ar` unless [doc 00 §2](../roadmap/plan/00-ARCHITECTURE-AND-NITPICK-STRESS-MATRIX.md#2-the-rule-for-differences) gives a reason. A difference from GNU `ar` also needs a row in doc 02 §9, and the gate `plan` asks for it.
