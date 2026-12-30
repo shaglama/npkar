@@ -63,6 +63,6 @@ A linker looks into the index and nowhere else, or says that there's none. `S` l
 
 ## Large archives
 
-If a member that has symbols begins beyond 4 GiB, the index gets numbers of 64 bits. That's called `/SYM64/`, or `__.SYMDEF_64` for macOS, and linkers of these systems read it. One member can have 9,999,999,999 bytes.
+If a member that has symbols begins beyond 4 GiB, the index gets numbers of 64 bits. That's called `/SYM64/`, or `__.SYMDEF_64` for macOS, and linkers of these systems read it. An archive of 4.4 GB was tried, and it's the one that GNU `ar` makes. One member can have 9,999,999,999 bytes.
 
 What every byte means is in [the plan](../roadmap/plan/01-ARCHIVE-FORMATS-SPEC.md).

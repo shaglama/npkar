@@ -107,7 +107,7 @@ In a build that works, nothing. Else, these:
 ## What npkar lacks
 
 - **Archives of AIX** (`<bigaf>`) aren't read or written. They're refused by name.
-- **WebAssembly** objects are members like any file, without symbols in the index, as with GNU `ar`.
+- **WebAssembly** objects are members like any file, without symbols in the index, as with GNU `ar`. `wasm-ld` 20 looks into the members itself then, and makes the same program.
 - **Plugins** aren't loaded. The code of GCC and LLVM for link-time optimization is read without them, that of GCC 15 and of LLVM up to 22, as far as it was tried. If a later version changes the format, its objects count as files, without symbols.
 - **A prompt** for scripts that are typed at a terminal. The script is read to its end first.
 - **Symbols from assembly in LLVM's code**, if macros or conditions make them. A [warning](DIAGNOSTICS.md) says so.

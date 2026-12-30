@@ -5,9 +5,9 @@
 
 Each program has a library or two that npkar makes. GNU ld, ld.lld and the sister linker npkld take from them what the program needs: a
 member for a strong, a common and a weak symbol, from libraries that need each other, from thin archives in other directories, from an
-archive changed by every operation, and from GCC's and LLVM's own code. Then the program has to say what it should. lld-link and ld64.lld
-make a program for Windows and a library for macOS, which have to be those that they make with llvm-ar's archives. At last each linker gets
-an archive of each kind, and takes those that docs/FORMATS.md says it takes.
+archive changed by every operation, and from GCC's and LLVM's own code. Then the program has to say what it should. lld-link, ld64.lld and
+wasm-ld make a program for Windows, a library for macOS and a module of WebAssembly, which have to be those that they make with llvm-ar's
+archives. At last each linker gets an archive of each kind, and takes those that docs/FORMATS.md says it takes.
 
 A member that nobody needs calls a function that isn't anywhere. A linker that takes it says so.
 
@@ -202,7 +202,20 @@ def of_macos(p):
     return made
 
 
-OTHERS = [of_windows, of_macos]
+def of_webassembly(p):
+    """wasm-ld makes the program with npkar's library that it makes with llvm-ar's, though npkar's has no index: like GNU ar, npkar doesn't read these
+    objects, and wasm-ld looks into the members itself then."""
+    p.compile("-target", "wasm32-unknown-unknown", compiler=LLVM_BIN / "clang")
+    made = []
+    for tool in (NPKAR, LLVM_BIN / "llvm-ar"):
+        (p.folder / "libparts.a").unlink(missing_ok=True)
+        p.run(tool, "rc", "libparts.a", "nobody.o", "one.o", "two.o")
+        p.run(LLVM_BIN / "wasm-ld", "--no-entry", "--export=main", "-o", "program.wasm", "main.o", "libparts.a")
+        made.append((p.folder / "program.wasm").read_bytes())
+    return made
+
+
+OTHERS = [of_windows, of_macos, of_webassembly]
 BARE = {"main.c": "int one(int); int main(void) { return one(1); }", **{name: text for name, text in code_of_gcc.sources.items() if name != "main.c"}}
 
 # Which linker takes which kind of archive, as docs/FORMATS.md has it
@@ -311,7 +324,7 @@ def main():
             wrong += more
     if wrong:
         print("\n".join(wrong))
-    print(f"{done} programs and libraries are linked from npkar's archives by {', '.join([*ways, 'lld-link and ld64.lld'])}, {tried} times one was tried with an archive of some kind, "
+    print(f"{done} programs and libraries are linked from npkar's archives by {', '.join([*ways, 'lld-link', 'ld64.lld and wasm-ld'])}, {tried} times one was tried with an archive of some kind, "
           f"and {len(wrong)} go wrong")
     return 1 if wrong or not done else 0
 
