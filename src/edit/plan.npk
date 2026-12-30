@@ -9,7 +9,9 @@ use "../contracts/handles.npk".*;
 use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
 use "../io/names.npk".*;
+use "../io/paths.npk".*;
 use "../read/found.npk".*;
+use "./by_name.npk".*;
 use "./select.npk".*;
 
 fixed int64:NOWHERE = -1i64;
@@ -18,6 +20,7 @@ fixed int64:NOWHERE = -1i64;
 pub struct:Item = {
     Entry:entry;
     NameId:called;       // what PLACE is compared with: as in Found.called
+    NameId:key;          // and what a word is
     int64:next;          // or NOWHERE
     int64:before;
     bool:gone;
@@ -25,17 +28,18 @@ pub struct:Item = {
 
 pub struct:Plan = {
     List<Item>:items;    // first those of the archive that's there, in its order
-    Picker:picker;       // finds one of these by its name
+    Picker:picker;       // finds an item by its name
     int64:first;
     int64:last;
     int64:place;         // the first item called PLACE, or NOWHERE
     bool:changed;
 };
 
-func:entry_of_member = Entry(Session->:s, int64:i) never fails {
+func:entry_of_member = Entry(Session->:s, int64:i, NameId:called) never fails {
     Member:m = s.members[i];
+    NameId:known_as = is (m.inside > 0i64) : raw name_add(s, raw path_beside(raw name_text(s, s.opts.archive), raw name_text(s, m.name))) : called;
     pass Entry{
-        origin: Origin.Old, member: MemberId{ i: i + 1i64 }, source: m.source, name: m.name, date: m.date, owner: m.owner, group: m.group,
+        origin: Origin.Old, member: MemberId{ i: i + 1i64 }, source: m.source, name: m.name, known_as: known_as, ends_in_slash: m.ends_in_slash, date: m.date, owner: m.owner, group: m.group,
         mode: m.mode, len: m.len, inside: m.inside, is_object: false, first_symbol: 0i64, symbols: 0i64
     };
 };
@@ -60,12 +64,14 @@ pub func:plan_for = Plan(Session->:s, Found->:a) never fails {
     };
     for (int64:i in 0i64...count) {
         drop list_push(@p.items, Item{
-            entry: raw entry_of_member(s, i), called: a.called[i], next: is (i + 1i64 < count) : i + 1i64 : NOWHERE, before: i - 1i64, gone: false
+            entry: raw entry_of_member(s, i, a.called[i]), called: a.called[i], key: raw key_of_member(s, a.called[i]), next: is (i + 1i64 < count) : i + 1i64 : NOWHERE, before: i - 1i64, gone: false
         });
     }
     drop find_place(s, @p);
     pass p;
 };
+
+pub func:is_empty = bool(Plan->:p) never fails { pass p.first == NOWHERE; };
 
 func:unlink = NIL(Plan->:p, int64:i) never fails {
     Item:x = p.items[i];
@@ -91,14 +97,27 @@ func:link_at_place = NIL(Session->:s, Plan->:p, int64:i) never fails {
     pass NIL;
 };
 
-// Adds an entry where the command says.
-pub func:plan_add = NIL(Session->:s, Plan->:p, Entry:e, NameId:called) never fails {
-    drop list_push(@p.items, Item{ entry: e, called: called, next: NOWHERE, before: NOWHERE, gone: false });
-    int64:i = p.items.count - 1i64;
+func:new_item = int64(Session->:s, Plan->:p, Entry:e, NameId:called, bool:gives_way) never fails {
+    NameId:key = raw key_of_member(s, called);
+    drop list_push(@p.items, Item{ entry: e, called: called, key: key, next: NOWHERE, before: NOWHERE, gone: false });
+    drop by_name_add(s, @p.picker.names, key);
+    drop list_push(@p.picker.taken, !gives_way);
+    p.changed = true;
+    pass p.items.count - 1i64;
+};
+
+// Adds an entry right behind item `last`.
+pub func:plan_add_behind = NIL(Session->:s, Plan->:p, int64:last, Entry:e, NameId:called, bool:gives_way) never fails {
+    int64:i = raw new_item(s, p, e, called, gives_way);
+    pass raw link_before(p, i, p.items[last].next);
+};
+
+// Adds an entry where the command says. A later file of its name takes its place only if it `gives_way`.
+pub func:plan_add = NIL(Session->:s, Plan->:p, Entry:e, NameId:called, bool:gives_way) never fails {
+    int64:i = raw new_item(s, p, e, called, gives_way);
     drop link_at_place(s, p, i);
     bool:is_first = p.place == NOWHERE || s.opts.position == Where.Before;
     if (is_first && s.opts.position != Where.AtEnd && raw same_name(s, called, s.opts.place)) { p.place = i; }
-    p.changed = true;
     pass NIL;
 };
 
@@ -113,7 +132,7 @@ pub func:plan_remove = NIL(Session->:s, Plan->:p, int64:i) never fails {
 // Puts an entry in the place of item `i`, or with a, b and i where these say. PLACE may be the item itself, and then nothing moves.
 pub func:plan_replace = NIL(Session->:s, Plan->:p, int64:i, Entry:e, NameId:called) never fails {
     if (s.opts.position != Where.AtEnd) {
-        drop plan_add(s, p, e, called);
+        drop plan_add(s, p, e, called, false);
         pass raw plan_remove(s, p, i);
     }
     p.items[i].entry = e;
@@ -121,20 +140,24 @@ pub func:plan_replace = NIL(Session->:s, Plan->:p, int64:i, Entry:e, NameId:call
     pass NIL;
 };
 
-// The item of the archive that's there which has the name of item `i` and stands first now.
-func:first_of_name = int64(Session->:s, Plan->:p, int64:i) never fails {
-    if (p.picker.names.behind[i] < 0i64) { pass i; } // no other one follows it
+// The item that a word means: the first one of its name in the list as it is now that no word has had yet, or with m the first one. -1
+// if there's none.
+pub func:plan_pick = int64(Session->:s, Plan->:p, NameId:word) never fails {
+    int64:i = raw pick_member(s, @p.picker, word);
+    // They stand as they came, as long as nothing is put between them
+    if (i < 0i64 || s.opts.position == Where.AtEnd && s.opts.operation != Operation.Move || p.picker.names.behind[i] < 0i64) { pass i; }
     int64:k = p.first;
     while (k != NOWHERE) unbounded { // the links lead through the list once
-        if (raw same_name(s, p.items[k].called, p.items[i].called)) { pass k; }
+        if ((k == i || !p.picker.taken[k]) && raw same_name(s, p.items[k].key, p.items[i].key)) { break; }
         k = p.items[k].next;
     }
-    pass i;
+    p.picker.taken[i] = false;
+    p.picker.taken[k] = s.opts.operation != Operation.Move;
+    pass k;
 };
 
-// Moves the first item of the name that item `named` has to where the command says. If it's PLACE itself, that's the end, unless another one has this name.
-pub func:plan_move = NIL(Session->:s, Plan->:p, int64:named) never fails {
-    int64:i = raw first_of_name(s, p, named);
+// Moves item `i` to where the command says. If it's PLACE itself, that's the end, unless another one has this name.
+pub func:plan_move = NIL(Session->:s, Plan->:p, int64:i) never fails {
     drop unlink(p, i);
     if (i == p.place) { drop find_place(s, p); }
     drop link_at_place(s, p, i);

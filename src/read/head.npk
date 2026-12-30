@@ -34,12 +34,13 @@ pub struct:Head = {
     int64:group;
     int64:mode;
     bool:odd_fields;     // one of these four is no number, and stands as 0 here
+    bool:ends_in_slash;  // the name's field, up to its last byte
 };
 
 pub func:new_head = Head() never fails {
     pass Head{
         fault: 0i64, code: 0i64, detail: "", role: Role.Member, form: Form.Plain, name: NO_NAME, inside: 0i64,
-        contents: 0i64, len: 0i64, next: 0i64, date: 0i64, owner: 0i64, group: 0i64, mode: 0i64, odd_fields: false
+        contents: 0i64, len: 0i64, next: 0i64, date: 0i64, owner: 0i64, group: 0i64, mode: 0i64, odd_fields: false, ends_in_slash: false
     };
 };
 
@@ -75,6 +76,7 @@ pub func:read_head = bool(Session->:s, SourceId:src, int64:at, Table:table, bool
     h.mode = raw easy_number(h, text, MODE_AT, MODE_WIDTH, 8i64);
     int64:n = NAME_WIDTH;
     while (n > 0i64 && text.ptr[n - 1i64] == 32u8) decreases n { n = n - 1i64; }
+    h.ends_in_slash = n == NAME_WIDTH && text.ptr[NAME_WIDTH - 1i64] == 47u8;
     NameId:field = raw name_add_bytes(s, raw src_window(s), l.at, n); // `text` isn't used below here
 
     h.name = field;

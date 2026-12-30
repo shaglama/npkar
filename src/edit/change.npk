@@ -19,6 +19,17 @@ use "../read/found.npk".*;
 use "../read/thin.npk".*;
 use "./plan.npk".*;
 
+// Whether T fits the archive that's there, and the other way round. A thin archive says so again where files are added, and an ordinary one
+// can't become thin: GNU ar throws all contents away for `sT`, `mT` and `dT`. False after a message.
+pub func:check_kind = bool(Session->:s) never fails {
+    bool:thin = s.kind == ArchiveKind.GnuThin;
+    bool:adds = s.opts.operation == Operation.Replace || s.opts.operation == Operation.Append;
+    if (s.members.count == 0i64 || thin == s.opts.thin || (thin && !adds)) { pass true; }
+    if (s.opts.operation != Operation.Index && !adds && s.opts.words.count == 0i64) { pass true; } // nothing is going to happen
+    drop say(s, ARC_THIN, s.opts.archive, "");
+    pass false;
+};
+
 // Reads the symbols of the members that stay. An index that's there is never believed. False after a message.
 func:read_old_symbols = bool(Session->:s, Found->:a) never fails {
     for (int64:i in 0i64...s.entries.count) {

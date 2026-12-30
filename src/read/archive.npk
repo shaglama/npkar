@@ -45,7 +45,8 @@ func:holds_macos = bool(Session->:s, SourceId:src, Head->:h) never fails {
 func:keep = NIL(Session->:s, SourceId:src, int64:at, Head->:h) never fails {
     drop list_push(@s.members, Member{
         name: h.name, header: at, contents: h.contents, len: h.len, date: h.date, owner: h.owner, group: h.group, mode: h.mode,
-        source: is (h.contents < 0i64) : NO_SOURCE : src, inside: h.inside, odd_fields: h.odd_fields
+        source: is (h.contents < 0i64) : NO_SOURCE : src, inside: h.inside, odd_fields: h.odd_fields,
+        ends_in_slash: h.ends_in_slash
     });
     pass NIL;
 };

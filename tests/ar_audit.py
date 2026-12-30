@@ -59,7 +59,7 @@ def read_headers(data, say):
                 if left < stored else f"the size and the end of the header are {show(raw[48:])}")
             break
         entries.append(SimpleNamespace(place=place, raw=raw, field=field, name=field, size=size, data=data, start=place + HEADER,
-                                       length=size, path=None, inside=None, origin=None))
+                                       length=size, path=None, inside=None, origin=None, slash=False))
         place += HEADER + stored
         if stored % 2:
             if data[place:place + 1] != b"\n":
@@ -100,7 +100,9 @@ def read_other_names(archive, say):
             if thin or entry.name == entry.field or is_taken_for_something(entry.name):
                 say("Names", entry.place, f"{show(entry.field)} is no name that this kind has in a header")
             continue
-        reference = re.fullmatch(rb"/(0|[1-9]\d*)(?::([1-9]\d*))?", entry.field)
+        field = re.sub(rb" +/$", b"", entry.field) if thin and len(entry.field) == 16 else entry.field
+        entry.slash = field != entry.field
+        reference = re.fullmatch(rb"/(0|[1-9]\d*)(?::([1-9]\d*))?", field)
         row = int(reference[1]) if reference else 0
         end = table.find(row_end, row) if reference and (thin or not reference[2]) else -1
         if end < 0:
@@ -143,6 +145,9 @@ def follow_thin(archive, say):
         member.name = inner.name if inner else member.name + b":%d" % member.inside
         if inner and inner.size == member.size:
             member.data, member.start, member.length = inner.data, inner.start, inner.length
+    for member in archive.members:  # doc 01 §5: GNU ar leaves the slash of a name of 15 bytes there, but for f. An archive that's gone doesn't tell
+        if member.name is not None and (member.inside is None or member.origin) and member.slash and len(member.name.rsplit(b"/", 1)[-1]) != 15:
+            say("Names", member.place, f"the header of {show(member.name)} has a slash at its end")
 
 
 def read(path, say, nested=False):

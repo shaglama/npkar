@@ -24,7 +24,7 @@ func:short_form = NameId(Session->:s, NameId:path) never fails {
 
 // What's compared of a member's name. With P it's the whole, even with f. Without, r compares it the way it's going to be stored, and so do t
 // and p with the names in a thin archive. For all others the whole of it counts.
-func:key_of_member = NameId(Session->:s, NameId:name) never fails {
+pub func:key_of_member = NameId(Session->:s, NameId:name) never fails {
     if (s.opts.whole_paths) { pass name; }
     Operation:op = s.opts.operation;
     bool:short = op == Operation.Replace || (s.kind == ArchiveKind.GnuThin && (op == Operation.List || op == Operation.Print));

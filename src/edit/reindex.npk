@@ -3,6 +3,7 @@
 mod:reindex;
 
 use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
 use "../contracts/diag_catalog.npk".*;
 use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
@@ -28,7 +29,8 @@ pub func:index_archive = NIL(Session->:s) never fails {
     Found:a = raw open_archive(s);
     if (a.source.i == 0i64) { pass NIL; }
     if (s.opts.touch) { drop touch_archive(s, @a); }
-    else {
+    else if (raw check_kind(s)) {
+        if (s.opts.thin) { s.kind = ArchiveKind.GnuThin; } // which matters if there's no member
         Plan:p = raw plan_for(s, @a);
         discard(raw make_archive(s, @a, @p));
     }

@@ -8,13 +8,12 @@ use "../io/names.npk".*;
 use "../io/text.npk".*;
 use "../driver/messages.npk".*;
 use "./plan.npk".*;
-use "./select.npk".*;
 
 // Moves the members that the command names, in its order. False after a message about one that isn't there: then nothing is
 // to be changed at all.
 pub func:move_members = bool(Session->:s, Plan->:p, Out->:o) never fails {
     for (int64:k in 0i64...s.opts.words.count) {
-        int64:i = raw pick_member(s, @p.picker, s.opts.words[k]);
+        int64:i = raw plan_pick(s, p, s.opts.words[k]);
         if (i < 0i64) {
             drop say_member(s, ARC_NOTHING_TO_MOVE, s.opts.archive, s.opts.words[k], "");
             pass false;
