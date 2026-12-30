@@ -12,6 +12,7 @@ import os
 import pathlib
 import random
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -433,9 +434,87 @@ def try_read(program):
         return [line for what, table in tables.items() for line in compare(what, program, folder, table)], sum(map(len, tables.values()))
 
 
+# --- src/objects ---------------------------------------------------------------------------------
+
+
+def said_of(name, kind, symbols):
+    """What the driver says of an object."""
+    return "\n".join([f"{name}: {kind}", *[". " + s.encode().hex() for s in (symbols if kind != "file" else [])]])
+
+
+def random_elf(dice, most=8):
+    """An ELF object of any width and order, and the names that it offers."""
+    rows = [(dice.choice(["foo", "bar", "a_longer_name", "", "ü", "g@@V1"]) + str(i), dice.choice([0, 1, 1, 2, 10]), dice.choice([0, 1, 1, 0xFFF1, 0xFFF2]),
+             dice.randrange(4), dice.randrange(11)) for i in range(dice.randrange(most))]
+    data = objects.elf(*rows, bits=dice.choice([32, 64]), order=dice.choice("<>"), machine=dice.randrange(300), extra=dice.randbytes(dice.randrange(100)),
+                       extended=dice.random() < 0.2)
+    return data, [name for name, binding, section, *_ in rows if binding and section]
+
+
+def elsewhere(data, section, by):
+    """An ELF object, lowest byte first, that says of a section that it's `by` bytes further on."""
+    wide = data[4] == 2
+    at = struct.unpack_from("<Q" if wide else "<I", data, 40 if wide else 32)[0] + section * (64 if wide else 40) + (24 if wide else 16)
+    form = "<Q" if wide else "<I"
+    data = bytearray(data)
+    struct.pack_into(form, data, at, struct.unpack_from(form, data, at)[0] + by)
+    return bytes(data)
+
+
+RANDOM_OBJECTS = {"ELF": random_elf}
+
+
+def try_symbols(program):
+    with tempfile.TemporaryDirectory(prefix="npkar-units-") as name:
+        folder = pathlib.Path(name)
+        dice = random.Random(2026)
+        made = {}  # name of a file: its contents, its kind and names
+        for kind, make in RANDOM_OBJECTS.items():
+            for i in range(200):
+                data, symbols = make(dice)
+                made[f"{kind}{i}"] = (data, kind, symbols)
+            data, symbols = make(dice, 70_000)
+            made[f"{kind}-large"] = (data, kind, symbols)
+            # Whatever is cut off behind the header, it isn't an object any more, or its names are all there still
+        for i, data in enumerate([b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
+            made[f"file{i}"] = (data, "file", [])
+        for name, (data, _, _) in made.items():
+            (folder / name).write_bytes(data)
+        wrong = []
+
+        def compare_all(words, want):
+            r = subprocess.run([program, *words], cwd=folder, capture_output=True, text=True, timeout=60)
+            got = ("\n" + r.stdout).split("\n" + words[-1])  # one piece for each object, or for each member of the last word
+            if r.returncode:
+                wrong.append(f"exit {r.returncode} with {words[:2]}")
+            elif r.stdout != "\n".join(want) + "\n":
+                there = r.stdout.splitlines()
+                line = next((i for i, (a, b) in enumerate(zip(there, "\n".join(want).splitlines())) if a != b), len(there))
+                wrong.append(f"{words[0]}... differs in line {line}: {there[line:line + 1]} for {' '.join(want).split()[line:line + 1]}, {len(got)} pieces")
+
+        compare_all(list(made), [said_of(name, kind, symbols) for name, (_, kind, symbols) in made.items()])
+        # The same in one archive, and cut to half: then the tables lie in the next member, and that's no place for them
+        members = [Member(name, data) for name, (data, _, _) in made.items()]
+        (folder / "x.a").write_bytes(model.gnu(members))
+        at = places((folder / "x.a").read_bytes())[1]
+        compare_all(["@", "x.a"], [said_of(f"x.a({p})", kind, symbols) for p, (_, kind, symbols) in zip(at, made.values())])
+        halves = [m for m in members if made[m.name][2] and len(m.data) < 5000]
+        (folder / "y.a").write_bytes(model.gnu([replace(m, data=m.data[:len(m.data) // 2]) for m in halves]))
+        at = places((folder / "y.a").read_bytes())[1]
+        compare_all(["@", "y.a"], [said_of(f"y.a({p})", "file", []) for p in at])
+        # Two equal objects, and the first one's tables are said to be where the second one has them
+        for bits in (32, 64):
+            one = objects.elf("foo", "bar", bits=bits)
+            for section in (2, 3):
+                (folder / "z.a").write_bytes(model.gnu([Member("a", elsewhere(one, section, 60 + len(one) + len(one) % 2)), Member("b", one)]))
+                compare_all(["@", "z.a"], [said_of("z.a(8)", "file", []), said_of(f"z.a({68 + len(one) + len(one) % 2})", "ELF", ["foo", "bar"])])
+        return wrong, 2 * len(made) + len(halves) + 4
+
+
 # --- running them ------------------------------------------------------------------------------------
 
-DRIVERS = {"try_io": try_io, "try_read": try_read}
+DRIVERS = {"units/try_io": try_io, "units/try_read": try_read, "drive/symbols": try_symbols}
+DRIVER_OF = {"src/io": "units/try_io", "src/read": "units/try_read", "src/objects": "drive/symbols"}
 
 # file, what's there, what's put in its place
 PLANTED = [
@@ -475,17 +554,24 @@ PLANTED = [
     ("src/read/thin.npk", "if (raw same_name(s, a.inner[k].path, path)) { pass k; }", "if (true) { pass k; }"),
     ("src/read/archive.npk", "h.role != Role.Table && a.index == 0i64", "h.role != Role.Table"),
     ("src/read/archive.npk", "if (size - at >= HEADER_LEN) { pass false; }", ""),
+    ("src/objects/elf.npk", "raw fits(texts.at, texts.len, 1i64, e.len)", "raw fits(texts.at, texts.len, 1i64, 1000000000i64)"),
+    ("src/objects/elf.npk", "raw fits(t.at, t.len, 1i64, e.len)", "raw fits(t.at, t.len, 1i64, 1000000000i64)"),
+    ("src/objects/elf.npk", "pass raw fits(e.sections, e.count, row, len);", "pass true;"),
+    ("src/objects/elf.npk", "int64:section = is (e.wide) : 6i64 : 14i64;", "int64:section = is (e.wide) : 6i64 : 12i64;"),
+    ("src/objects/elf.npk", "x.link = raw u32_at(b, l.at + 8i64 + (4i64 * size), e.big);", "x.link = raw u32_at(b, l.at + 40i64, e.big);"),
+    ("src/objects/elf.npk", "is (count == 0i64) : zero.len : count", "count"),
+
 ]
 
 
 def build(root, name, level, out):
-    r = subprocess.run([root / "scripts/build.sh", level, f"tests/units/{name}.npk", out], cwd=root, capture_output=True, text=True)
+    r = subprocess.run([root / "scripts/build.sh", level, f"tests/{name}.npk", out], cwd=root, capture_output=True, text=True)
     return "" if r.returncode == 0 else f"{name} can't be built at {level}: {(r.stdout + r.stderr)[-900:]}"
 
 
 def one(root, name, level):
     with tempfile.TemporaryDirectory(prefix="npkar-units-") as folder:
-        program = pathlib.Path(folder) / name
+        program = pathlib.Path(folder) / name.split("/")[1]
         failed = build(root, name, level, program)
         if failed:
             return [failed], 0
@@ -494,7 +580,7 @@ def one(root, name, level):
 
 
 def self_test():
-    names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "src", "tests/units", "tests/tools.toml", "scripts"],
+    names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "src", "tests/units", "tests/drive", "tests/tools.toml", "scripts"],
                            cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
 
     def planted(row):
@@ -508,7 +594,7 @@ def self_test():
             os.symlink(ROOT / ".nitpick", copy / ".nitpick")
             text = (copy / name).read_text()
             (copy / name).write_text(text.replace(there, instead))
-            wrong = one(copy, "try_read" if "/read/" in name else "try_io", "-O0")[0]
+            wrong = one(copy, DRIVER_OF[name.rsplit("/", 1)[0]], "-O0")[0]
             if text.count(there) != 1 or not wrong or "can't be built" in wrong[0]:
                 return f"planted in {name}, and not found: {instead!r} (there {text.count(there)} times) {wrong[:1]}"
         return ""
