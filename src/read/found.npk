@@ -1,0 +1,30 @@
+// What reading an archive gives beside Session.kind and Session.members (PORT-04, plan doc 01 §5, §7,
+// WP-06).
+
+mod:found;
+
+use "../contracts/handles.npk".*;
+use "./names_gnu.npk".*;
+
+// Another archive that members of a thin one are in.
+#[derive(Copy)]
+pub struct:Inner = {
+    NameId:path;         // from here
+    SourceId:source;
+    Table:table;
+    bool:thin;
+    int64:code;          // why nothing can be read from it, or 0
+    int64:fault;         // and the reason for FILE_READ
+};
+
+pub struct:Found = {
+    SourceId:source;     // the archive, which is open, or NO_SOURCE if it can't be read
+    int64:index;         // where the header of its first index is, or 0
+    List<NameId>:called; // what each member is listed as: its name; in a thin archive the path from here,
+                         // and for a member of another archive the name that it has there
+    List<Inner>:inner;
+};
+
+pub func:nothing_found = Found() never fails {
+    pass Found{ source: NO_SOURCE, index: 0i64, called: raw list_init::<NameId>(16i64), inner: raw list_init::<Inner>(4i64) };
+};

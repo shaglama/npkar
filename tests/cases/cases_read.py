@@ -1,4 +1,6 @@
 """Archives that others wrote, and damaged ones. Doc 01 §7."""
+import os
+
 import model
 import objects
 from harness import case, true
@@ -69,9 +71,25 @@ def header_without_its_end(t):
 @case(differs={"gnu": "reads the digits in front"})
 def size_that_is_no_number(t):
     """A size with anything but digits in it is refused."""
-    for size in (b"2x", b"-2", b"", b"0x2", b"0 2", b" 2"):
+    for size in (b"2x", b"-2", b"", b"0x2", b"0 2"):
         t.file("x.a", MAGIC + header("a/", 2).replace(b"2         ", size.ljust(10)) + b"1\n")
         t.refused("t", "x.a", about="x.a", code="ARC-004")
+
+
+@case(differs={"llvm": "refuses it"})
+def numbers_at_the_right_of_their_fields(t):
+    """Spaces in front of a number do no harm."""
+    line = header("a/", 2, date=0, uid=7, gid=8, mode=0o644)
+    for there, instead in ((b"2         ", b"         2"), (b"7     8     644     ", b"     7     8  644   ")):
+        t.file("x.a", MAGIC + line.replace(there, instead) + b"1\n")
+        t.says("tv", "x.a", out="rw-r--r-- 7/8      2 Jan  1 00:00 1970 a\n")
+
+
+@case(differs={"llvm": "refuses it"})
+def date_before_1970(t):
+    """A date may be negative, and only a date."""
+    t.file("x.a", MAGIC + header("a/", 2, date=-86400) + b"1\n")
+    t.says("tv", "x.a", out="rw-r--r-- 0/0      2 Dec 31 00:00 1969 a\n")
 
 
 @case(differs={"gnu": "lists it, and prints what there is", "llvm": "doesn't say which archive it is"})
@@ -90,6 +108,56 @@ def long_name_without_a_table(t):
     for name in ("/99", "/x"):
         t.file("y.a", MAGIC + header("//", 4) + b"xy/\n" + header(name, 2) + b"1\n")
         t.refused("t", "y.a", about="y.a", code="ARC-004")
+
+
+@case()
+def slash_left_behind_a_long_name(t):
+    """Old versions of GNU ar left the end of a short name in the field when a member moved."""
+    t.file("x.a", MAGIC + header("//", 22, None, None, None, None) + b"a_member_with_a_long/\n" + header("/0             /", 2) + b"1\n")
+    t.names("x.a", "a_member_with_a_long")
+
+
+@case(differs={"llvm": "refuses it"})
+def table_with_other_row_ends(t):
+    """In the table of long names, a 0 or a newline alone ends a row as well."""
+    for by in (b"\0", b"\n"):
+        rows = b"one_long_name_here" + by + b"other_long_name_here" + by
+        t.file("x.a", MAGIC + header("//", len(rows)) + rows + header("/0", 2) + b"1\n" + header("/19", 2) + b"2\n")
+        t.names("x.a", "one_long_name_here", "other_long_name_here")
+
+
+@case(differs={"gnu": "ends the name at the newline", "llvm": "refuses it"})
+def long_name_with_a_newline(t):
+    """In the table a row ends with a slash and a newline. A newline alone belongs to the name."""
+    names = ["two\nlines, and more than 15 bytes", "another_long_name_here"]
+    t.file("x.a", model.gnu([Member(name, b"x") for name in names]))
+    t.says("t", "x.a", out="".join(name + "\n" for name in names))
+
+
+@case(differs={"llvm": "finds no member in this one, and reads real ones"})
+def archive_of_aix(t):
+    """An archive of AIX is refused, and by name."""
+    t.file("x.a", b"<bigaf>\n" + b"0".ljust(20) * 6)
+    t.refused("t", "x.a", about="x.a", code="ARC-002")
+
+
+@case(differs={"gnu": "waits for somebody to write into the pipe", "llvm": "waits for that as well"})
+def pipe_in_the_place_of_a_file(t):
+    """A named pipe is neither an archive nor a member, and nobody waits for it."""
+    os.mkfifo(t.path / "pipe")
+    t.files("a")
+    t.refused("t", "pipe", about="pipe", code="ARC-001")
+    t.refused("rc", "x.a", "a", "pipe", about="pipe", code="FILE-003")
+
+
+@case()
+def files_that_are_no_archives(t):
+    """A file that's empty, too short, or something else is no archive."""
+    for data in (b"", b"!<arch>", b"!<arch>\r\n", b"\x7fELF" + bytes(60)):
+        t.file("x.a", data)
+        t.refused("t", "x.a", about="x.a", code="ARC-001")
+    t.refused("t", ".", about=".", code="ARC-001")
+    t.refused("t", "missing.a", about="missing.a", code="FILE-005")
 
 
 @case(differs={"gnu": "joins the owner's number with the group's when it fills its field"})

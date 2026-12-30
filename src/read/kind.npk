@@ -1,0 +1,95 @@
+// What the magic and the names in headers say about the kind of an archive (plan doc 01 §6, §7, WP-06).
+
+mod:kind;
+
+use "../contracts/ar_spec.npk".*;
+use "../contracts/formats.npk".*;
+use "../io/bytes.npk".*;
+
+// What a header stands for.
+#[derive(Copy)]
+pub enum:Role = {
+    Member;
+    Table;               // the long names
+    Index;               // the usual one, and both of Windows
+    IndexOfBsd;
+    IndexOfMacos;        // the one with 64 bits, which nobody else writes
+    Other;               // what only Windows's linker reads
+};
+
+// How a name is written.
+#[derive(Copy)]
+pub enum:Form = {
+    Plain;               // spaces behind it, as in old archives and with the BSDs' tools
+    Slash;               // a slash behind it
+    InTable;             // a place in the table of long names
+    InFront;             // in front of the contents
+};
+
+pub func:role_of = Role(string:name) never fails {
+    if (name.len == 0i64) { pass Role.Member; }
+    if (name.ptr[0i64] == 47u8) {
+        if ((raw same_text(name, NAME_INDEX)) || raw same_text(name, NAME_INDEX_WIDE)) { pass Role.Index; }
+        if (raw same_text(name, NAME_TABLE)) { pass Role.Table; }
+        if ((raw same_text(name, NAME_EC_SYMBOLS)) || raw same_text(name, NAME_HYBRID_MAP)) { pass Role.Other; }
+        pass Role.Member;
+    }
+    if (name.ptr[0i64] != 95u8) { pass Role.Member; }
+    if ((raw same_text(name, NAME_BSD)) || raw same_text(name, NAME_BSD_SORTED)) { pass Role.IndexOfBsd; }
+    if ((raw same_text(name, NAME_BSD_64)) || raw same_text(name, NAME_BSD_64_SORTED)) { pass Role.IndexOfMacos; }
+    pass Role.Member;
+};
+
+// What's known of the kind while the headers are read. The first thing that only one kind has decides.
+// The BSDs and macOS look alike until a member is an object of macOS.
+#[derive(Copy)]
+pub struct:Guess = {
+    bool:sure;
+    ArchiveKind:kind;
+    int64:indexes;       // of the usual form
+    bool:macos;          // there's an object of macOS
+};
+
+pub func:first_guess = Guess(bool:thin) never fails {
+    pass Guess{ sure: thin, kind: is (thin) : ArchiveKind.GnuThin : ArchiveKind.Gnu, indexes: 0i64, macos: false };
+};
+
+func:settle = NIL(Guess->:g, ArchiveKind:kind) never fails {
+    if (!g.sure) { g.kind = kind; }
+    g.sure = true;
+    pass NIL;
+};
+
+pub func:learn = NIL(Guess->:g, Role:role, Form:form) never fails {
+    pick (role) {
+        (Role.Index) {
+            g.indexes = g.indexes + 1i64;
+            if (g.indexes == 2i64) { drop settle(g, ArchiveKind.Coff); }
+        },
+        (Role.Table)        { drop settle(g, ArchiveKind.Gnu); },
+        (Role.IndexOfBsd)   { drop settle(g, ArchiveKind.Bsd); },
+        (Role.IndexOfMacos) { drop settle(g, ArchiveKind.Darwin); },
+        (Role.Other)        { drop settle(g, ArchiveKind.Coff); },
+        (Role.Member) {
+            pick (form) {
+                (Form.Plain)          { },
+                (Form.Slash, Form.InTable) { drop settle(g, ArchiveKind.Gnu); },
+                (Form.InFront)        { drop settle(g, ArchiveKind.Bsd); }
+            }
+        }
+    }
+    pass NIL;
+};
+
+// Whether it still matters what a member holds.
+pub func:asks_for_macos = bool(Guess:g) never fails {
+    pass !g.macos && (!g.sure || g.kind == ArchiveKind.Bsd);
+};
+
+pub func:is_macos_object = bool(int64:first_four) never fails {
+    pass first_four == MH_MAGIC || first_four == MH_CIGAM || first_four == MH_MAGIC_64 || first_four == MH_CIGAM_64;
+};
+
+pub func:last_guess = ArchiveKind(Guess:g) never fails {
+    pass is (g.macos && (!g.sure || g.kind == ArchiveKind.Bsd)) : ArchiveKind.Darwin : g.kind;
+};

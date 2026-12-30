@@ -86,6 +86,7 @@ Magic `!<thin>\n`. Index and table are as in §2, and then come headers only (`c
 - **Paths start at the archive.** A path from the root is stored as it is. Any other is stored as the way from the archive's directory to the file (`case:thin_names_start_at_the_archive`): both are made absolute with all symbolic links followed, that of the file itself too, what they share at the front goes, and each directory left on the archive's side is a `..` (`case:thin_names_look_through_links`).
 - **Reading** goes back: a relative name is added to the directory of the archive as it was given. `t` shows that path (`case:thin_list_leads_from_here`).
 - **An archive as a member is opened** (`case:archive_in_a_thin_archive_is_opened`). For each member of an ordinary archive there's a header `/ROW:PLACE`: the row has the archive's path, and PLACE is where the member's header begins in it. The members of a thin archive are taken over with paths from the new archive. All of these are added, also by `r`: they replace nothing.
+  Reading follows the header in the other archive: name, size and the other fields come from there. If that archive is gone, or no member begins at that place any more, the member is called `ARCHIVE:PLACE`, and only what needs its contents is an error (`case:thin_member_in_an_archive_that_has_changed`). A thin archive with a member in itself is refused (`NPKAR-ARC-009`, `case:thin_archive_that_contains_itself`).
 - **`x` is refused** (`case:thin_members_arent_extracted`).
 - **To make one of the other is refused**, both ways, if it has members (`case:ordinary_archive_doesnt_become_thin`, `case:thin_archive_needs_T_again`).
 - **A file that's gone** is no reason to refuse the archive: it can be listed, and the member deleted. To print it, or to make the index, is an error that names the file (`case:thin_member_whose_file_is_gone`).
@@ -124,24 +125,31 @@ Without `--format`, objects of Windows get the usual kind, as from GNU `ar` (`ca
 
 ### 6.4 AIX (`<bigaf>`)
 
-Not read and not written. It's refused by its name (`NPKAR-ARC-002`).
+Not read and not written. It's refused by its name (`NPKAR-ARC-002`, `case:archive_of_aix`).
 
 ## 7. Reading what others wrote
 
-The kind is found by looking, in this order: the magic; then the first special member or the first name that only one kind has (`#1/`, `__.SYMDEF`, a second `/`). BSD and macOS look alike until a member is Mach-O; then it's macOS.
+The kind is found by looking, in this order: the magic; then the first special member or the first name that only one kind has (`#1/`, `__.SYMDEF`, a second `/`; `//` and a slash behind a name belong to the usual kind). BSD and macOS look alike until a member is Mach-O, or the index is `__.SYMDEF_64`; then it's macOS. An archive that shows none of this is of the usual kind.
 
 **Special names, in every kind of archive**: `/`, `//`, `/SYM64/`, `/<ECSYMBOLS>/`, `/<HYBRIDMAP>/`, `__.SYMDEF`, `__.SYMDEF SORTED`, `__.SYMDEF_64`, `__.SYMDEF_64 SORTED`. They are never members (`case:index_of_the_bsds_is_no_member`, `case:windows_archive_has_three_special_members`).
 
 | What's there | What `npkar` does |
 | :--- | :--- |
+| a name in the table that ends in a 0, or in a newline alone if the table has neither a 0 nor a slash and a newline | takes it (`case:table_with_other_row_ends`) |
+| a newline in a long name | is part of the name (`case:long_name_with_a_newline`) |
+| `/0             /`: a long name, and the slash of another one that old versions of GNU `ar` left there | the long name (`case:slash_left_behind_a_long_name`) |
 | a short name without a slash | the name without the spaces at its end (`case:names_without_a_slash`) |
 | no padding behind the last member | takes it (`case:last_member_without_its_padding`) |
-| newlines behind the last member | ignores them (`case:newlines_behind_the_last_member`) |
+| newlines behind the last member | ignores them, up to 59 (`case:newlines_behind_the_last_member`) |
+| spaces in front of a number | passes over them (`case:numbers_at_the_right_of_their_fields`) |
 | an empty field for date, owner, group or mode | 0 (`case:empty_fields`) |
+| a minus sign in front of a date | a date before 1970 (`case:date_before_1970`) |
 | such a field with something else than a number | 0, and a warning when the field is shown or used (`NPKAR-ARC-008`, `case:fields_with_other_characters`) |
 | an index that makes no sense | ignores it; whatever changes the archive makes a new one (`case:damaged_index_leaves_the_members_readable`, `case:index_that_is_wrong_is_made_anew`) |
 | a header that's cut off, or whose end isn't `` ` `` and a newline | error (`case:header_that_is_cut_off`, `case:header_without_its_end`) |
 | a size that's no number, or beyond the end of the file | error (`case:size_that_is_no_number`, `case:member_longer_than_the_file`) |
 | a long name that's not in the table, or a table that isn't there | error (`case:long_name_without_a_table`) |
+
+A file without one of the magics of §1, §5 and §6.4 is no archive, and neither is a directory or a named pipe, which nobody waits for (`NPKAR-ARC-001`, `case:files_that_are_no_archives`, `case:pipe_in_the_place_of_a_file`).
 
 An error names the archive and the place in it, and nothing of the archive is listed, printed or extracted before all of its headers are read. Each header is 60 bytes further on at least, so every walk ends (`case:endless_archives_end`).

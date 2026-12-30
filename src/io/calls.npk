@@ -107,6 +107,9 @@ func:closing = int64(oflags:flags) never fails { pass ((flags | O_CLOEXEC) => in
 
 pub func:open_to_read = Answer(string:path) never fails { pass raw open_at(path, raw closing(O_RDONLY), 0i64); };
 
+// The same, but a named pipe is opened at once and not when somebody writes to it.
+pub func:open_without_waiting = Answer(string:path) never fails { pass raw open_at(path, raw closing(O_RDONLY | O_NONBLOCK), 0i64); };
+
 // Opens a file and empties it, or makes it. The umask takes from `mode`.
 pub func:open_to_fill = Answer(string:path, int64:mode) never fails {
     pass raw open_at(path, raw closing((O_WRONLY | O_CREAT) | O_TRUNC), mode);
@@ -209,6 +212,7 @@ pub struct:Facts = {
 pub fixed int64:TYPE_BITS = 0F000hexi64;
 pub fixed int64:TYPE_FILE = 08000hexi64;
 pub fixed int64:TYPE_DIRECTORY = 04000hexi64;
+pub fixed int64:TYPE_PIPE = 01000hexi64;
 
 func:ask = Facts(int64:directory, string:path, int64:flags) never fails {
     Facts:f = Facts{

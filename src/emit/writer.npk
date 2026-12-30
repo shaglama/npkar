@@ -15,7 +15,7 @@ use "../io/source.npk".*;
 use "../io/text.npk".*;
 use "../driver/messages.npk".*;
 use "../layout/places.npk".*;
-use "../read/archive.npk".*;
+use "../read/thin.npk".*;
 use "./header.npk".*;
 
 fixed int64:AT_ONCE = 65536i64;

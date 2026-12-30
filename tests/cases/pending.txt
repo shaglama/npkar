@@ -2,17 +2,14 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-06 — Reading every kind of archive
-index_of_the_bsds_is_no_member
-newlines_behind_the_last_member
-windows_archive_has_three_special_members
-
 # WP-07 — Listing and printing
+date_before_1970
 empty_fields
 fields_that_are_full
 fields_with_other_characters
 names_are_compared_without_their_directory
 names_of_the_bsds
+numbers_at_the_right_of_their_fields
 printing
 printing_with_v
 table_of_some_members
@@ -133,6 +130,7 @@ thin_archive_stays_thin
 thin_archive_with_T
 thin_archive_without_members
 thin_list_leads_from_here
+thin_member_in_an_archive_that_has_changed
 thin_member_keeps_the_size_it_had
 thin_member_whose_file_is_gone
 thin_members_arent_extracted
