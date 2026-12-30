@@ -41,7 +41,7 @@ STRIP = r'''strip_index() {
 
 
 def failures(program, *more):
-    r = subprocess.run([sys.executable, HERE / "run.py", "-j", "8", *more], env={**os.environ, "NPKAR": str(program)}, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, HERE / "run.py", "-j", "8", *more], env={**os.environ, "NPKAR": str(program), "NPKAR_HAS_NO_CODES": "1"}, capture_output=True, text=True)
     if "cases as they should be" not in r.stdout:
         sys.exit(f"run.py didn't get to its end:\n{r.stdout[-1500:]}{r.stderr[-1500:]}")
     return set(re.findall(r"^FAIL (\w+):", r.stdout, re.M)), r

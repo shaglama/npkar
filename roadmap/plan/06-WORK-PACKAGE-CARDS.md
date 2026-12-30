@@ -78,11 +78,13 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 **Read.** Doc 04 §8. `../npkmake/tests/proofs.py` and `planted.py`, `../npkasm/tests/proofs.py`. `npkc --obligations` in `.nitpick/meta/specs/VERIFICATION_REFERENCE.md`.
 
 **Do.**
-1. `tests/proofs.py`: let the compiler write down what has to hold in `ar_spec.npk`, let Z3 decide it, and count what was decided, so that nothing goes missing. Then change each contract, and one line of each function, and see the proof fail. Z3 goes into `.github/ci/requirements.txt` with its checksum. Gate `proofs`.
-2. `tests/planted.py`: copies the source, puts one change in, runs the gate that should find it. At least 20 for Stage 1. In CI ten of them run, those with a gate that takes seconds.
+1. `tests/proofs/`: let the compiler write down what has to hold in `ar_spec.npk`, let Z3 decide it, and count what was decided, so that nothing goes missing. Then change each contract, and one line of each function, and see the proof fail. Z3 goes into `.github/ci/requirements.txt` with its checksum. Gate `proofs`.
+2. `tests/planted.py`: copies the source, puts one change in, runs the gate that should find it. At least 20 for Stage 1. In CI some twenty of the list run.
 3. `docs/FINDINGS.md`: what was learned about the compiler so far, or that there's nothing yet.
 
 **Done when** both gates have been red for a contract that was weakened by hand.
+
+**As built.** 165 statements about 13 functions are proved, and 32 changes refused. In a promise, a parameter is written `old(n)`, and no function is called: see `docs/FINDINGS.md`. Two functions of which one calls the other are never changed at once: the weakened promise of the one contradicted itself, and then everything was proved about the other. Of the first 30 planted faults 22 were found. That showed two checks in `read/archive.npk` that did nothing, and that no case looked at which error npkar gives: `t.refused(…, code="ARC-004")` does now. Two faults wait for a gate that can find them: leaving a file behind (`WP-22`), and a table beyond the end of an object that's inside an archive (`WP-11`).
 
 **Checkpoint CP-1.** Follow doc 05 §5.5.
 

@@ -20,7 +20,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 | | After | What there is then | State |
 | :---: | :--- | :--- | :---: |
 | **CP-0** | `WP-00` | the plan, CI, 202 cases that hold for both reference tools | `done` |
-| **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `open` |
+| **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `done` |
 | **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `open` |
 | **CP-3** | `WP-16` | the symbols of every kind of object | `open` |
 | **CP-4** | `WP-23` | `npkar` replaces `ar` and `ranlib` in ordinary builds; tag `v0.0.4` | `open` |
@@ -38,7 +38,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-01` | 1 | `done` | `src/contracts/handles.npk`, `src/contracts/ar_spec.npk`, `src/contracts/formats.npk`, `src/contracts/diag_catalog.npk`, `src/contracts/session.npk`, `src/contracts/rows.npk`, `tests/contracts/` | `NONE -> PORT-01, PORT-02` | `WP-00` | `AT-01`, `AT-02`, `AT-05` |
 | `WP-02` | 1 | `done` | `src/io/region.npk`, `src/io/calls.npk`, `src/io/source.npk`, `src/io/bytes.npk`, `src/io/names.npk`, `src/io/text.npk`, `src/io/paths.npk`, `tests/units/` | `PORT-01, PORT-02 -> PORT-03` | `WP-01` | `AT-06` |
 | `WP-03` | 1 | `done` | `src/npkar.npk`, `tests/thin/`, `tests/cases/pending.txt` | `PORT-01, PORT-02, PORT-03 -> NONE` | `WP-02` | `AT-07`, `AT-10` |
-| `WP-04` | 1 | `open` | `tests/proofs.py`, `tests/planted.py`, `docs/FINDINGS.md` | `PORT-01 -> NONE` | `WP-03` | `AT-08`, `AT-09` |
+| `WP-04` | 1 | `done` | `tests/proofs/`, `tests/planted.py`, `docs/FINDINGS.md` | `PORT-01 -> NONE` | `WP-03` | `AT-08`, `AT-09` |
 | `WP-05` | 2 | `open` | `src/driver/cli.npk`, `src/driver/words_file.npk`, `src/driver/usage.npk`, `src/driver/messages.npk` | `PORT-02, PORT-03 -> NONE` | `WP-03` | `AT-10` |
 | `WP-06` | 2 | `open` | `src/read/archive.npk`, `src/read/kind.npk`, `src/read/names_gnu.npk`, `src/read/names_bsd.npk`, `src/read/thin.npk` | `PORT-01, PORT-02, PORT-03 -> PORT-04` | `WP-05` | `AT-10` |
 | `WP-07` | 2 | `open` | `src/list/table.npk`, `src/list/contents.npk`, `src/edit/select.npk` | `PORT-04 -> NONE` | `WP-06` | `AT-10` |
@@ -87,7 +87,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `AT-06` | `units` | `WP-02` | the parts of the program that can be called alone do what their tables say, at `-O0` and `-O2` | by hand |
 | `AT-07` | `thin` | `WP-03` | the archive of doc 01 §2's example, and one of a C program's parts, are those of GNU `ar`; `ld.lld` links from it, and the program exits 7 | GNU `ar`; by hand |
 | `AT-08` | `proofs` | `WP-04` | Z3 decides the contracts of doc 04 §8, and each changed one fails | Z3 |
-| `AT-09` | `planted` | `WP-04` | a gate finds each planted fault. Not in CI, but for ten | the list |
+| `AT-09` | `planted` | `WP-04` | a gate finds each planted fault. The gate takes some twenty of them, `tests/planted.py` alone all | the list |
 | `AT-10` | `cases`, `cases-O0` | `WP-03` | the cases hold for `npkar`, but those of `pending.txt`, which must fail | doc 04 §2 |
 | `AT-11` | `audit` | `WP-10` | doc 04 §3, with 40 planted faults | doc 01 |
 | `AT-12` | `malformed` | `WP-10` | doc 04 §5 | the rules there |
@@ -141,7 +141,7 @@ Then: push, open the pull request, wait for CI. **Merge only when it's green**, 
 In the pull request of its last package, or in one of its own right after it:
 
 1. All of `scripts/verify_all.sh`, and `python3 tests/planted.py` for all faults.
-2. Let somebody read who hasn't built it, such as a fresh agent with nothing but this repository and the tools: where do program, cases, README.md, docs/ and plan disagree, and what does GNU `ar` do that none of them says? Try each finding before you believe it, make a case of it, and repair it.
+2. At CP-2, CP-4, CP-6 and CP-7, let somebody read who hasn't built it, such as a fresh agent with nothing but this repository and the tools: where do program, cases, README.md, docs/ and plan disagree, and what does GNU `ar` do that none of them says? Try each finding before you believe it, make a case of it, and repair it.
 3. Set the state in §2 to `done`.
 4. After the merge: set the description and topics of the repository to what's true then (§6), and set the tag if §2 names one.
 5. Stop, and tell the owner what there is, what was left out and what comes next. Go on when they say so.
@@ -157,6 +157,7 @@ They say what there is, not what's planned.
 | From | Description | Topics |
 | :---: | :--- | :--- |
 | CP-0 | Archiver (ar and ranlib) for static libraries, in Nitpick. In development: the plan, the tests and CI are there, the program isn't yet. | `ar`, `ranlib`, `archiver`, `static-library`, `binutils`, `nitpick`, `linux`, `x86-64` |
+| CP-1 | Archiver (ar and ranlib) for static libraries, in Nitpick. In development: makes, lists and prints new archives, byte for byte GNU ar's, and can't change one yet. | the same |
 | CP-2 | Archiver (ar and ranlib) for static libraries, in Nitpick. In development: reads, lists and extracts archives, doesn't change them yet. | the same |
 | CP-4 | Archiver in Nitpick: takes the place of GNU ar and ranlib, with the same archives byte for byte, and never leaves half of one. In development. | and `elf`, `toolchain` |
 | CP-5 | Archiver in Nitpick: takes the place of GNU ar and ranlib, with the same archives byte for byte, for ELF, COFF, Mach-O and LTO objects. | and `coff`, `mach-o` |

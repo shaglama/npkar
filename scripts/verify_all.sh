@@ -21,6 +21,8 @@ LOGS=build/verify
 
 # Name, command, and what it stands for. The slowest come first, so that none is waited for at the end.
 gates=(
+    "proofs|python3 tests/proofs/run.py|AT-08: what the arithmetic promises holds for every number"
+    "planted|python3 tests/planted.py --some|AT-09: the gates find mistakes in npkar, some of the list"
     "self-test|python3 tests/cases/self_test.py|AT-03: the cases find a wrong archiver"
     "cases-gnu|python3 tests/cases/run.py --tool gnu|AT-03: what the cases say of GNU ar is so"
     "cases-llvm|python3 tests/cases/run.py --tool llvm|AT-03: what they say of llvm-ar is so"
@@ -33,7 +35,7 @@ gates=(
     "nikos|python3 tests/at02_nikos.py --self-test|AT-02: no number stops the arithmetic of the formats"
     "plan|python3 tests/check_plan.py --self-test|AT-04: plan, cases, scripts and documents agree"
 )
-long=(self-test)
+long=(proofs planted self-test)
 
 list=0 only=() skip=()
 while [ $# -gt 0 ]; do

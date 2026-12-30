@@ -1,0 +1,97 @@
+// What follows from the contracts of src/contracts/ar_spec.npk and is nowhere a function of the
+// program (gate AT-08, plan doc 04 §8). tests/proofs/run.py lets Z3 decide each `ensures` for every
+// number.
+
+mod:lemmas;
+
+use "../../src/contracts/ar_spec.npk".*;
+
+// The digits of a number are written by dividing it down, and read by multiplying up. What's read is
+// what was written, for all that fits into the longest field, the date's.
+pub func:digits_are_read_as_written = int64(int64:n) pure never fails
+    requires (n >= 0i64 && n <= DATE_MAX)
+    ensures result == old(n) {
+    int64:x1 = n / 10i64;
+    int64:x2 = x1 / 10i64;
+    int64:x3 = x2 / 10i64;
+    int64:x4 = x3 / 10i64;
+    int64:x5 = x4 / 10i64;
+    int64:x6 = x5 / 10i64;
+    int64:x7 = x6 / 10i64;
+    int64:x8 = x7 / 10i64;
+    int64:x9 = x8 / 10i64;
+    int64:x10 = x9 / 10i64;
+    int64:x11 = x10 / 10i64;
+    int64:y = x11 % 10i64;
+    int64:y10 = (y * 10i64) + (x10 % 10i64);
+    int64:y9 = (y10 * 10i64) + (x9 % 10i64);
+    int64:y8 = (y9 * 10i64) + (x8 % 10i64);
+    int64:y7 = (y8 * 10i64) + (x7 % 10i64);
+    int64:y6 = (y7 * 10i64) + (x6 % 10i64);
+    int64:y5 = (y6 * 10i64) + (x5 % 10i64);
+    int64:y4 = (y5 * 10i64) + (x4 % 10i64);
+    int64:y3 = (y4 * 10i64) + (x3 % 10i64);
+    int64:y2 = (y3 * 10i64) + (x2 % 10i64);
+    int64:y1 = (y2 * 10i64) + (x1 % 10i64);
+    pass (y1 * 10i64) + (n % 10i64);
+};
+
+// The limits that have names are those of their fields.
+pub func:limits_are_those_of_fields = bool(int64:n) pure never fails
+    ensures result {
+    pass (raw fits_field(n, SIZE_WIDTH)) == (n >= 0i64 && n <= SIZE_MAX) &&
+         (raw fits_field(n, OWNER_WIDTH)) == (n >= 0i64 && n <= OWNER_MAX) &&
+         (raw fits_field(n, DATE_WIDTH)) == (n >= 0i64 && n <= DATE_MAX);
+};
+
+// With an index of 64 bits every place comes later. So if it's needed for one of 32, it's needed
+// for itself as well, and the places are worked out twice at most (doc 01 §3).
+pub func:wide_index_is_longer = bool(int64:symbols, int64:names_len) pure never fails
+    requires (symbols >= 0i64 && symbols <= COUNT_MAX)
+    requires (names_len >= 0i64 && names_len <= PLACE_MAX / 2i64)
+    ensures result {
+    pass (raw index_len(symbols, names_len, true)) > (raw index_len(symbols, names_len, false));
+};
+
+// Headers stand one behind the other, at even places if the first one does.
+pub func:places_go_up = bool(int64:header, int64:len) pure never fails
+    requires (header >= 0i64 && header <= PLACE_MAX && (header % 2i64) == 0i64)
+    requires (len >= 0i64 && len <= SIZE_MAX)
+    ensures result {
+    int64:next = raw place_after(header, len);
+    pass next > header && (next % 2i64) == 0i64;
+};
+
+// A size that fits into its field, padding and all, is nowhere near the end of what int64 holds: a hundred
+// million members of that size stand before PLACE_MAX.
+pub func:room_for_all = bool(int64:len) pure never fails
+    requires (len >= 0i64 && len <= SIZE_MAX)
+    ensures result {
+    pass (HEADER_LEN + (raw padded_len(len))) * 100000000i64 <= PLACE_MAX;
+};
+
+func:main = int32(cstring[]:_~argv) {
+    bool:all = (raw digits_are_read_as_written(DATE_MAX)) == DATE_MAX && (raw limits_are_those_of_fields(SIZE_MAX)) &&
+               (raw wide_index_is_longer(0i64, 0i64)) &&
+               (raw places_go_up(8i64, 1i64)) && (raw room_for_all(SIZE_MAX));
+    exit is (all) : 0i32 : 1i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (RequiresViolated)  { exit 91i32; },
+        (EnsuresViolated)   { exit 92i32; },
+        (IntOverflow)       { exit 93i32; },
+        (DivByZero)         { exit 94i32; },
+        (DivOverflow)       { exit 94i32; },
+        (ShiftRange)        { exit 95i32; },
+        (Unreachable)       { exit 95i32; },
+        (HeapOom)           { exit 95i32; },
+        (HeapBadRequest)    { exit 95i32; },
+        (WildLeak)          { exit 95i32; },
+        (StackExhausted)    { exit 95i32; },
+        (MachineFault)      { exit 95i32; },
+        (*)                 { exit 99i32; }
+    }
+    exit 99i32;
+};
