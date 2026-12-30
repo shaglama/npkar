@@ -271,6 +271,11 @@ def index_of_several_lists_of_gcc(t):
     t.file("o.o", data)
     t.good("rc", "x.a", "o.o")
     t.is_archive("x.a", model.gnu([Member("o.o", data, ["one", "two", "three", "four"])]))
+    for more, names in (([], ["one", "two", "one"]), ([(".gnu.lto_.ext_symtab.1", 1, 0, b"")], ["one", "two"])):  # and one of another kind has the same effect
+        data = objects.elf("slim", more=[*more, objects.gcc_list("one", "two", "one", part="1")])
+        t.file("o.o", data)
+        t.good("r", "x.a", "o.o")
+        t.is_archive("x.a", model.gnu([Member("o.o", data, names)]))
 
 
 @case()

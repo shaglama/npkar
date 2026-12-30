@@ -158,6 +158,7 @@ FAULTS = [
     ("cases", "npkar.npk", "if (good && (p.changed || is_new))", "if (good)"),
     ("cases", "objects/gcc.npk", "if (defined) { g.defined[g.known.groups[group].first] = true; }", ""),
     ("cases", "driver/cli.npk", "(s.opts.make_index || s.opts.no_index)", "s.opts.make_index"),
+    ("cases", "objects/elf.npk", "gcc_names(f.gcc.count + f.more_of_gcc)", "gcc_names(f.gcc.count)"),
     # WP-20
     ("cases", "edit/remove.npk", "drop put(o, is (i >= 0i64) : \"\\n\" : \"'\\n\");", "drop put(o, \"\\n\");"),
     ("cases", "edit/moving.npk", "pass false;", "continue;"),
