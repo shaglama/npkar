@@ -811,7 +811,7 @@ PLANTED = [
     ("src/io/source.npk", "&& a.nanoseconds == b.nanoseconds", ""),
     ("src/io/source.npk", "a.device == b.device && a.inode == b.inode && a.size == b.size", "a.device == b.device && a.inode == b.inode"),
     ("src/io/source.npk", "at - s.window.from <= have - len", "at - s.window.from <= have"),
-    ("src/io/source.npk", "if (got < len) { pass Loaded{ at: 0i64, fault: SRC_TOO_SHORT }; }", ""),
+    ("src/io/source.npk", "if (got < len) { pass raw no_bytes(s, id, SRC_TOO_SHORT); }", ""),
     ("src/io/source.npk", "len <= size && at <= size - len", "at + len <= size"),
     ("src/io/text.npk", "at, text);\n    if (o.mem.used >= PIECE) { drop out_flush(o); }", "at, text);\n    if (o.mem.used >= PIECE) { drop region_cut(@o.mem, 0i64); }"),
     ("src/io/text.npk", "if (at + size - i > digits) { b[i] = pad; continue; }", "if (at + size - i >= digits && n > 9i64) { b[i] = pad; continue; }"),

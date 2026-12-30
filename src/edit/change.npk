@@ -28,6 +28,10 @@ func:read_old_symbols = bool(Session->:s, Found->:a) never fails {
         e.first_symbol = s.symbols.count;
         e.is_object = (raw symbols_of(s, c.source, c.at, c.len, s.kind == ArchiveKind.Coff)) != ObjectKind.NoObject;
         e.symbols = s.symbols.count - e.first_symbol;
+        if ((raw src_fault(s, c.source)) != 0i64) {
+            drop say(s, FILE_READ, s.sources[c.source.i - 1i64].path, raw why(raw src_fault(s, c.source)));
+            pass false;
+        }
         if (c.source.i != a.source.i) { drop src_close(s, c.source); }
         s.entries[i] = e;
     }

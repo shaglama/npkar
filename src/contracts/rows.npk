@@ -26,6 +26,7 @@ pub struct:Source = {
     int64:group;
     int64:mode;          // with the file's type
     Stamp:stamp;
+    int64:fault;         // why something of it couldn't be read, or 0
 };
 
 // A member of an archive that's there.

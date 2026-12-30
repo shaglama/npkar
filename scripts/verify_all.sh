@@ -30,6 +30,7 @@ gates=(
     "cases|python3 tests/cases/run.py --pending tests/cases/pending.txt|AT-10: npkar does what the cases say, but for those that are pending"
     "symbols|python3 tests/symbols.py|AT-14: npkar finds in objects what GNU ar and llvm-ar have in their indexes"
     "malformed|python3 tests/malformed.py|AT-12: damaged input does no harm"
+    "stopping|python3 tests/stopping.py|AT-15: whatever stops npkar, the archive is the old one or the new one"
     "zones|python3 tests/zones.py|AT-13: tv shows the dates that GNU ar shows, in every time zone"
     "thin|python3 tests/thin/run.py|AT-07: the shortest way through, up to a program that runs"
     "contracts|python3 tests/contracts/check.py --self-test|AT-05: the constants and messages are those of the plan"

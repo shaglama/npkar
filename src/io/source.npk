@@ -39,7 +39,7 @@ func:same_stamp = bool(Stamp:a, Stamp:b) never fails {
 // A row for a file, which isn't looked at yet.
 pub func:src_add = SourceId(Session->:s, NameId:path) never fails {
     drop list_push(@s.sources, Source{
-        path: path, file: 0i64 - 1i64, size: 0i64, date: 0i64, owner: 0i64, group: 0i64, mode: 0i64, stamp: raw no_stamp()
+        path: path, file: 0i64 - 1i64, size: 0i64, date: 0i64, owner: 0i64, group: 0i64, mode: 0i64, stamp: raw no_stamp(), fault: 0i64
     });
     pass SourceId{ i: s.sources.count };
 };
@@ -86,6 +86,18 @@ pub func:src_unchanged = int64(Session->:s, SourceId:id) never fails {
     pass is (raw same_stamp(raw stamp_of(f), src.stamp)) : 0i64 : SRC_CHANGED;
 };
 
+// Whether these are the facts of what was read.
+pub func:src_is = bool(Session->:s, SourceId:id, Facts:f) never fails { pass raw same_stamp(raw stamp_of(f), s.sources[id.i - 1i64].stamp); };
+
+// Why something of a source couldn't be read, or 0. For whoever asked for nothing by itself: a file that can't be read isn't the same
+// as one that is no object.
+pub func:src_fault = int64(Session->:s, SourceId:id) never fails { pass s.sources[id.i - 1i64].fault; };
+
+func:no_bytes = Loaded(Session->:s, SourceId:id, int64:fault) never fails {
+    s.sources[id.i - 1i64].fault = fault;
+    pass Loaded{ at: 0i64, fault: fault };
+};
+
 // Whether the `len` bytes at `at` are in the file, as far as its size tells.
 pub func:src_has = bool(Session->:s, SourceId:id, int64:at, int64:len) never fails {
     int64:size = s.sources[id.i - 1i64].size;
@@ -118,11 +130,11 @@ pub func:src_load = Loaded(Session->:s, SourceId:id, int64:at, int64:len) never 
     int64:got = 0i64;
     while (got < want) decreases want - got {
         Answer:a = raw read_at(src.file, room[got...want], at + got);
-        if (a.fault != 0i64) { pass Loaded{ at: 0i64, fault: a.fault }; }
-        if (a.value <= 0i64) { break; }
+        if (a.fault != 0i64 && got < len) { pass raw no_bytes(s, id, a.fault); }
+        if (a.fault != 0i64 || a.value <= 0i64) { break; }
         got = got + a.value;
     }
-    if (got < len) { pass Loaded{ at: 0i64, fault: SRC_TOO_SHORT }; }
+    if (got < len) { pass raw no_bytes(s, id, SRC_TOO_SHORT); }
     drop region_cut(@s.window.mem, got);
     s.window.source = id;
     s.window.from = at;
