@@ -110,7 +110,7 @@ pub func:diag_text = string(int64:code) pure never fails {
     if (code == ARC_CHECK)        { pass "--check found a fault"; }
     if (code == ARC_OWNER_WIDE)   { pass "the owner or group doesn't fit into its field and is stored as 0"; }
 
-    if (code == OBJ_ASSEMBLY)     { pass "holds assembly whose symbols aren't in the index"; }
+    if (code == OBJ_ASSEMBLY)     { pass "holds assembly with macros or conditions, so symbols may be missing in the index"; }
 
     if (code == SCR_COMMAND)      { pass "unknown command"; }
     if (code == SCR_WORD_MISSING) { pass "a name is missing, or a bracket"; }

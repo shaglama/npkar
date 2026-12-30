@@ -118,3 +118,137 @@ def macho(*symbols, bits=64, order="<"):
                         0, len(text), start, 0, 0, 0, 0x80000000, 0, 0, *([0] if wide else []))
     head += struct.pack(order + "IIIIII", 2, 24, start + len(text), len(rows), start + len(text) + len(table), len(strings))
     return head + text + table + strings
+
+
+class Bits:
+    """Writes LLVM's stream of bits: llvm.org/docs/BitCodeFormat.html."""
+
+    def __init__(self):
+        self.value, self.count = 0, 0
+        self.words = bytearray()
+
+    def fixed(self, value, width):
+        self.value |= value << self.count
+        self.count += width
+        while self.count >= 32:
+            self.words += struct.pack("<I", self.value & 0xFFFFFFFF)
+            self.value >>= 32
+            self.count -= 32
+
+    def varied(self, value, width):
+        while value >> (width - 1):
+            self.fixed(value & ((1 << (width - 1)) - 1) | 1 << (width - 1), width)
+            value >>= width - 1
+        self.fixed(value, width)
+
+    def align(self):
+        self.fixed(0, -self.count % 32)
+
+    def block(self, number, contents, outer=2, width=4):
+        """A block: `contents` writes what's in it."""
+        self.fixed(1, outer)
+        self.varied(number, 8)
+        self.varied(width, 4)
+        self.align()
+        at = len(self.words)
+        self.words += bytes(4)
+        contents()
+        self.fixed(0, width)
+        self.align()
+        self.words[at:at + 4] = struct.pack("<I", (len(self.words) - at - 4) // 4)
+
+    def record(self, code, numbers, width=4):
+        self.fixed(3, width)
+        self.varied(code, 6)
+        self.varied(len(numbers), 6)
+        for number in numbers:
+            self.varied(number, 6)
+
+    def form(self, *operands, width=4):
+        """DEFINE_ABBREV. An operand: a number that's always the same, or (coding,) or (coding, value). Codings: 1 fixed, 2 varied, 3 array,
+        4 six bits for a letter, 5 bytes."""
+        self.fixed(2, width)
+        self.varied(len(operands), 5)
+        for operand in operands:
+            if isinstance(operand, int):
+                self.fixed(1, 1)
+                self.varied(operand, 8)
+                continue
+            self.fixed(0, 1)
+            self.fixed(operand[0], 3)
+            if operand[0] <= 2:
+                self.varied(operand[1], 5)
+
+
+FUNCTION, VARIABLE, ALIAS, IFUNC = 8, 7, 14, 18
+INTERNAL_LINKAGE, PRIVATE_LINKAGE, AVAILABLE_ELSEWHERE = 3, 9, 12
+
+
+def bitcode(*modules, wrapper=False, forms=False, version=2, short=0):
+    """LLVM's own code. A module: (symbols, layout of data, assembly). A symbol: (name, record=FUNCTION, linkage=0, defined=True).
+    With `forms` records have forms of their own instead of the plain one. The table of names is `short` of so many bytes."""
+    bits, table = Bits(), bytearray()
+    bits.words += b"BC\xc0\xde"
+    bits.block(13, lambda: bits.record(1, list(b"LLVM20.1.8"), width=5), width=5)
+
+    def module(symbols, layout, assembly):
+        bits.record(1, [version])
+        if forms:
+            bits.form(3, (3,), (1, 8))                                    # 4: the layout, a letter in 8 bits
+            bits.form(8, (2, 8), (1, 10), 7, (1, 0), (1, 1), (2, 4), (3,), (2, 6))   # 5: a function
+            bits.fixed(4, 4)
+            bits.varied(len(layout), 6)
+            for letter in layout.encode():
+                bits.fixed(letter, 8)
+            bits.form(99, (5,))                                           # 6: three bytes, which don't fill a word
+            bits.fixed(6, 4)
+            bits.varied(3, 6)
+            bits.align()
+            bits.fixed(0x434241, 24)
+            bits.align()
+        else:
+            bits.record(3, list(layout.encode()))
+        bits.block(17, lambda: bits.record(1, [3, 4]), outer=4)           # one that's to be skipped
+        if assembly:
+            bits.record(4, list(assembly.encode()))
+        for name, record, linkage, defined in symbols:
+            at, size = len(table), len(name.encode())
+            table.extend(name.encode())
+            if record == FUNCTION and forms:
+                bits.fixed(5, 4)
+                bits.varied(at, 8)
+                bits.fixed(size, 10)
+                bits.fixed(int(not defined), 1)
+                bits.varied(linkage, 4)
+                bits.varied(2, 6)
+                bits.varied(0, 6)
+                bits.varied(1234, 6)
+            elif record == FUNCTION:
+                bits.record(record, [at, size, 1, 0, int(not defined), linkage, 0, 0])
+            elif record == VARIABLE:
+                bits.record(record, [at, size, 1, 3, int(defined) * 5, linkage, 0])
+            else:
+                bits.record(record, [at, size, 1, 0, 1, linkage, 0])
+
+    def strings():
+        del table[len(table) - short:]
+        if forms:
+            bits.form(1, (5,))
+            bits.fixed(4, 4)
+        else:
+            bits.form((1, 3), (5,))
+            bits.fixed(4, 4)
+            bits.fixed(1, 3)
+        bits.varied(len(table), 6)
+        bits.align()
+        for byte in table:
+            bits.fixed(byte, 8)
+        bits.align()
+
+    for symbols, layout, assembly in modules:
+        rows = [(s,) if isinstance(s, str) else s for s in symbols]
+        rows = [(*r, *(FUNCTION, 0, True)[len(r) - 1:]) for r in rows]
+        bits.block(8, lambda: module(rows, layout, assembly))
+    bits.block(23, strings)
+    data = bytes(bits.words)  # with whole words, as every block has
+    return struct.pack("<IIIII", 0x0B17C0DE, 0, 20, len(data), 7) + data + bytes(8) if wrapper else data

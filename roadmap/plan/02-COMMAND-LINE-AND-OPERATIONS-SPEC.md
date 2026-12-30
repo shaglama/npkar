@@ -305,7 +305,7 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-ARC-015` | Error | nothing is left of the member's name |
 | `NPKAR-ARC-016` | Error | `--check` found a fault |
 | `NPKAR-ARC-017` | Warning | the owner or group doesn't fit into its field and is stored as 0 |
-| `NPKAR-OBJ-001` | Warning | holds assembly whose symbols aren't in the index |
+| `NPKAR-OBJ-001` | Warning | holds assembly with macros or conditions, so symbols may be missing in the index |
 | `NPKAR-SCR-001` | Error | unknown command |
 | `NPKAR-SCR-002` | Error | a name is missing, or a bracket |
 | `NPKAR-SCR-003` | Error | no archive is open |

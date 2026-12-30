@@ -10,6 +10,7 @@ use "../contracts/formats.npk".*;
 use "../contracts/session.npk".*;
 use "../io/bytes.npk".*;
 use "../io/source.npk".*;
+use "./bitcode.npk".*;
 use "./coff.npk".*;
 use "./elf.npk".*;
 use "./macho.npk".*;
@@ -18,6 +19,7 @@ use "./macho.npk".*;
 pub enum:ObjectKind = {
     NoObject;
     Elf;
+    Bitcode;             // LLVM's own code
     Macho;
     Import;              // a short object of an import library
     Coff;
@@ -27,6 +29,7 @@ pub func:object_kind_name = string(ObjectKind:k) never fails {
     pick (k) {
         (ObjectKind.NoObject) { pass "file"; },
         (ObjectKind.Elf)      { pass "ELF"; },
+        (ObjectKind.Bitcode)  { pass "bitcode"; },
         (ObjectKind.Macho)    { pass "Mach-O"; },
         (ObjectKind.Import)   { pass "import"; },
         (ObjectKind.Coff)     { pass "COFF"; }
@@ -41,6 +44,7 @@ pub func:looks_like = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len)
     if (l.fault != 0i64) { pass ObjectKind.NoObject; }
     uint8[]:b = raw src_window(s);
     if (len >= ELFMAG.len && raw has_text(b, l.at, ELFMAG)) { pass ObjectKind.Elf; }
+    if (raw begins_bitcode(b, l.at, len)) { pass ObjectKind.Bitcode; }
     if (raw begins_macho(b, l.at, len)) { pass ObjectKind.Macho; }
     if (raw begins_import(b, l.at, len)) { pass ObjectKind.Import; }
     if (raw begins_coff(b, l.at, len)) { pass ObjectKind.Coff; } // last, since it has no magic
@@ -56,6 +60,7 @@ pub func:symbols_of = ObjectKind(Session->:s, SourceId:src, int64:at, int64:len,
     pick (kind) {
         (ObjectKind.NoObject) { },
         (ObjectKind.Elf)      { good = raw elf_symbols(s, src, at, len); },
+        (ObjectKind.Bitcode)  { good = raw bitcode_symbols(s, src, at, len); },
         (ObjectKind.Macho)    { good = raw macho_symbols(s, src, at, len); },
         (ObjectKind.Import)   { good = raw import_symbols(s, src, at, len); },
         (ObjectKind.Coff)     { good = raw coff_symbols(s, src, at, len, for_windows); }

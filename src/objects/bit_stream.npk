@@ -1,0 +1,253 @@
+// Reads LLVM's stream of bits (plan doc 03 §5, WP-15), as the LLVM Bitcode File Format describes it at
+// llvm.org/docs/BitCodeFormat.html: blocks inside of blocks, and in them records, whose forms the stream defines itself.
+//
+// Nothing goes beyond the end. What isn't there, or makes no sense, sets `broken`, and every number is 0 from then on;
+// so whoever reads asks for `broken` in each round of a loop, and needs no other check.
+
+mod:bit_stream;
+
+use "../io/bytes.npk".*;
+
+pub struct:Bits = {
+    uint8[]:b;
+    int64:base;          // where the stream begins in `b`: all alignment counts from here
+    int64:at;            // the next bit
+    int64:until;
+    bool:broken;
+};
+
+pub func:bits_of = Bits(uint8[]:b, int64:base, int64:len) never fails requires base >= 0i64 && len >= 0i64 {
+    pass Bits{ b: b, base: base, at: 0i64, until: len * 8i64, broken: false };
+};
+
+func:give_up = int64(Bits->:s) never fails {
+    s.broken = true;
+    s.at = s.until;
+    pass 0i64;
+};
+
+// The next `n` bits, the lowest first. 64 of them may come out negative.
+pub func:fixed_bits = int64(Bits->:s, int64:n) never fails requires n >= 0i64 && n <= 64i64 {
+    if (n > s.until - s.at) { pass raw give_up(s); }
+    uint64:value = 0u64;
+    int64:got = 0i64;
+    while (got < n) decreases n - got {
+        int64:skip = s.at & 7i64;
+        int64:take = is (n - got < 8i64 - skip) : n - got : 8i64 - skip;
+        uint64:byte = (s.b[s.base + (s.at >> 3i64)]) => uint64;
+        uint64:part = (byte >> (skip =>! uint64)) & ((1u64 << (take =>! uint64)) - 1u64);
+        value = value | (part << (got =>! uint64));
+        s.at = s.at + take;
+        got = got + take;
+    }
+    pass value =>! int64;
+};
+
+// A number in pieces of `n` bits, the highest of which says whether another one follows.
+pub func:varied_bits = int64(Bits->:s, int64:n) never fails requires n >= 2i64 && n <= 32i64 {
+    uint64:more = 1u64 << ((n - 1i64) =>! uint64);
+    uint64:value = 0u64;
+    int64:shift = 0i64;
+    while (shift < 64i64) decreases 64i64 - shift {
+        uint64:piece = (raw fixed_bits(s, n)) =>! uint64;
+        value = value | ((piece & (more - 1u64)) << (shift =>! uint64));
+        if ((piece & more) == 0u64) { pass value =>! int64; }
+        shift = shift + (n - 1i64);
+    }
+    pass raw give_up(s);
+};
+
+pub func:align_32 = NIL(Bits->:s) never fails {
+    int64:to = (s.at + 31i64) & (~31i64);
+    if (to > s.until) { discard(raw give_up(s)); pass NIL; }
+    s.at = to;
+    pass NIL;
+};
+
+// --- forms of records ----------------------------------------------------------------------------------
+
+#[derive(Copy)]
+pub enum:Coding = {
+    Literal;             // always `value`
+    Fixed;               // `value` bits
+    Varied;              // pieces of `value` bits
+    Array;               // a length, and so many of the next one
+    Char6;               // a letter in 6 bits
+    Blob;                // a length, and so many bytes
+};
+
+#[derive(Copy)]
+pub struct:Operand = {
+    Coding:coding;
+    int64:value;
+};
+
+#[derive(Copy)]
+struct:FormRow = { int64:first; int64:count; };
+
+// The forms that a block defines. They're numbered from 4.
+pub struct:Forms = {
+    List<Operand>:operands;
+    List<FormRow>:rows;
+};
+
+pub func:no_forms = Forms() never fails {
+    pass Forms{ operands: raw list_init::<Operand>(16i64), rows: raw list_init::<FormRow>(4i64) };
+};
+
+// DEFINE_ABBREV, behind its number.
+pub func:read_form = NIL(Bits->:s, Forms->:f) never fails {
+    int64:count = raw varied_bits(s, 5i64);
+    int64:first = f.operands.count;
+    int64:i = 0i64;
+    while (i < count && !s.broken) decreases count - i {
+        Operand:o = Operand{ coding: Coding.Literal, value: 0i64 };
+        if ((raw fixed_bits(s, 1i64)) == 1i64) { o.value = raw varied_bits(s, 8i64); }
+        else {
+            int64:coding = raw fixed_bits(s, 3i64);
+            if (coding == 1i64) { o.coding = Coding.Fixed; o.value = raw varied_bits(s, 5i64); }
+            else if (coding == 2i64) { o.coding = Coding.Varied; o.value = raw varied_bits(s, 5i64); }
+            else if (coding == 3i64) { o.coding = Coding.Array; }
+            else if (coding == 4i64) { o.coding = Coding.Char6; }
+            else if (coding == 5i64) { o.coding = Coding.Blob; }
+            else { discard(raw give_up(s)); }
+            // A field without any bits is 0
+            if ((o.coding == Coding.Fixed || o.coding == Coding.Varied) && o.value == 0i64) { o.coding = Coding.Literal; }
+            if ((o.coding == Coding.Fixed && (o.value < 0i64 || o.value > 64i64)) || (o.coding == Coding.Varied && (o.value < 2i64 || o.value > 32i64))) {
+                discard(raw give_up(s));
+            }
+        }
+        drop list_push(@f.operands, o);
+        i = i + 1i64;
+    }
+    drop list_push(@f.rows, FormRow{ first: first, count: f.operands.count - first });
+    pass NIL;
+};
+
+fixed string:LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._";
+
+func:single = int64(Bits->:s, Operand:o) never fails {
+    pick (o.coding) {
+        (Coding.Literal) { pass o.value; },
+        (Coding.Fixed)   { pass is (o.value >= 0i64 && o.value <= 64i64) : raw fixed_bits(s, o.value) : 0i64; },
+        (Coding.Varied)  { pass is (o.value >= 2i64 && o.value <= 32i64) : raw varied_bits(s, o.value) : 0i64; },
+        (Coding.Char6)   { pass (LETTERS.ptr[raw fixed_bits(s, 6i64)]) => int64; },
+        (*)              { pass raw give_up(s); }
+    }
+};
+
+// A record: its code, its numbers, and where its bytes are in Bits.b if it has some.
+pub struct:Record = {
+    int64:code;
+    List<int64>:numbers;
+    int64:blob;
+    int64:blob_len;
+};
+
+pub func:new_record = Record() never fails { pass Record{ code: 0i64, numbers: raw list_init::<int64>(32i64), blob: 0i64, blob_len: 0i64 }; };
+
+func:clear = NIL(Record->:r) never fails {
+    r.code = 0i64;
+    r.blob = 0i64;
+    r.blob_len = 0i64;
+    while (r.numbers.count > 0i64) decreases r.numbers.count { discard(raw list_pop(@r.numbers)); }
+    pass NIL;
+};
+
+// UNABBREV_RECORD, behind its number.
+func:read_plain = NIL(Bits->:s, Record->:r) never fails {
+    r.code = raw varied_bits(s, 6i64);
+    int64:left = raw varied_bits(s, 6i64);
+    while (left > 0i64 && !s.broken) decreases left {
+        drop list_push(@r.numbers, raw varied_bits(s, 6i64));
+        left = left - 1i64;
+    }
+    pass NIL;
+};
+
+func:read_blob = NIL(Bits->:s, Record->:r) never fails {
+    int64:len = raw varied_bits(s, 6i64);
+    drop align_32(s);
+    if (len < 0i64 || len > (s.until - s.at) / 8i64) { discard(raw give_up(s)); pass NIL; }
+    r.blob = s.base + (s.at >> 3i64);
+    r.blob_len = len;
+    s.at = s.at + (len * 8i64);
+    pass raw align_32(s);
+};
+
+// A record in the form with this number.
+func:read_formed = NIL(Bits->:s, Forms->:f, int64:number, Record->:r) never fails {
+    int64:n = number - 4i64;
+    if (n < 0i64 || n >= f.rows.count || f.rows[n].count == 0i64) { discard(raw give_up(s)); pass NIL; }
+    FormRow:row = f.rows[n];
+    r.code = raw single(s, f.operands[row.first]); // which is no array and no blob
+    int64:i = 1i64;
+    while (i < row.count && !s.broken) decreases row.count - i {
+        Operand:o = f.operands[row.first + i];
+        i = i + 1i64;
+        if (o.coding == Coding.Blob) { drop read_blob(s, r); }
+        else if (o.coding != Coding.Array) { drop list_push(@r.numbers, raw single(s, o)); }
+        else {
+            // An element without any bits would be there as often as a number can say
+            if (i >= row.count || f.operands[row.first + i].coding == Coding.Literal) { discard(raw give_up(s)); pass NIL; }
+            int64:left = raw varied_bits(s, 6i64);
+            while (left > 0i64 && !s.broken) decreases left {
+                drop list_push(@r.numbers, raw single(s, f.operands[row.first + i]));
+                left = left - 1i64;
+            }
+            i = i + 1i64;
+        }
+    }
+    pass NIL;
+};
+
+// --- going through a block ------------------------------------------------------------------------------
+
+pub fixed int64:TOP_WIDTH = 2i64;        // the numbers have so many bits outside of all blocks
+
+fixed int64:END_BLOCK    = 0i64;
+fixed int64:ENTER_BLOCK  = 1i64;
+fixed int64:DEFINE_FORM  = 2i64;
+fixed int64:PLAIN_RECORD = 3i64;
+
+#[derive(Copy)]
+pub enum:Step = {
+    TheEnd;              // of the block, or something's broken
+    Block;               // one begins: Block has what's known of it
+    ARecord;
+};
+
+#[derive(Copy)]
+pub struct:Block = {
+    int64:id;
+    int64:width;         // of the numbers in it
+    int64:behind;        // the first bit behind it
+};
+
+// The next thing in a block whose numbers have `width` bits. Forms are taken note of on the way.
+pub func:next_step = Step(Bits->:s, int64:width, Forms->:f, Record->:r, Block->:inner) never fails requires width >= 2i64 && width <= 32i64 {
+    while (!s.broken) unbounded { // each round takes at least two bits
+        int64:number = raw fixed_bits(s, width);
+        if (s.broken || number == END_BLOCK) { drop align_32(s); pass Step.TheEnd; }
+        if (number == ENTER_BLOCK) {
+            inner.id = raw varied_bits(s, 8i64);
+            inner.width = raw varied_bits(s, 4i64);
+            drop align_32(s);
+            int64:words = raw fixed_bits(s, 32i64);
+            if (s.broken || inner.width < 2i64 || inner.width > 32i64 || words > (s.until - s.at) / 32i64) { discard(raw give_up(s)); pass Step.TheEnd; }
+            inner.behind = s.at + (words * 32i64);
+            pass Step.Block;
+        }
+        if (number == DEFINE_FORM) { drop read_form(s, f); continue; }
+        drop clear(r);
+        if (number == PLAIN_RECORD) { drop read_plain(s, r); } else { drop read_formed(s, f, number, r); }
+        if (s.broken) { pass Step.TheEnd; }
+        pass Step.ARecord;
+    }
+    pass Step.TheEnd;
+};
+
+pub func:skip_block = NIL(Bits->:s, Block:inner) never fails {
+    s.at = inner.behind;
+    pass NIL;
+};

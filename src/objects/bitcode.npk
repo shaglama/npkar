@@ -1,0 +1,189 @@
+// The names in LLVM's own code (plan doc 03 §5, WP-15): what `clang -flto` writes instead of an object. The blocks and
+// records are those of the LLVM Bitcode File Format, llvm.org/docs/BitCodeFormat.html.
+//
+// A module has a record for each function and variable. Their names stand in one table behind all modules,
+// so what's found is noted first and named at the end.
+
+mod:bitcode;
+
+use "../contracts/handles.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/formats.npk".*;
+use "../contracts/rows.npk".*;
+use "../contracts/session.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+use "../io/region.npk".*;
+use "../io/source.npk".*;
+use "../driver/messages.npk".*;
+use "./assembly.npk".*;
+use "./bit_stream.npk".*;
+
+// Where a name is in the table.
+#[derive(Copy)]
+struct:Named = { int64:at; int64:len; };
+
+// How far the lists of Noted were when a module began.
+#[derive(Copy)]
+struct:Module = {
+    int64:functions;
+    int64:variables;
+    int64:aliases;
+    int64:ifuncs;
+    int64:texts;
+    bool:underscore;     // the machine has one in front of every name of C
+    bool:for_x86_windows;
+};
+
+// What the modules offer, by kind, since that's the order of an index.
+struct:Noted = {
+    List<Module>:modules;
+    List<Named>:functions;
+    List<Named>:variables;
+    List<Named>:aliases;
+    List<Named>:ifuncs;
+    List<NameId>:texts;  // of assembly outside of functions
+};
+
+func:nothing_noted = Noted() never fails {
+    pass Noted{
+        modules: raw list_init::<Module>(1i64), functions: raw list_init::<Named>(16i64), variables: raw list_init::<Named>(16i64),
+        aliases: raw list_init::<Named>(1i64), ifuncs: raw list_init::<Named>(1i64), texts: raw list_init::<NameId>(1i64)
+    };
+};
+
+// Whether others can use what has this linkage. `available_externally` is only a copy of something elsewhere.
+func:is_for_others = bool(int64:linkage) never fails {
+    pass linkage != 3i64 && linkage != 9i64 && linkage != 13i64 && linkage != 14i64 && linkage != 12i64; // internal, private in three forms, and that
+};
+
+// A record that begins with a name and has its linkage at `place`.
+func:note = NIL(List<Named>->:list, Record->:r, bool:is_there, int64:place) never fails {
+    if (!is_there || !(raw is_for_others(r.numbers[place])) || r.numbers[1i64] == 0i64) { pass NIL; }
+    drop list_push(list, Named{ at: r.numbers[0i64], len: r.numbers[1i64] });
+    pass NIL;
+};
+
+// Of the layout of data, only what's in front of names matters here: `m:o` for macOS, `m:x` for Windows on x86.
+func:read_layout = NIL(Module->:m, Record->:r) never fails {
+    for (int64:i in 0i64...(is (r.numbers.count > 2i64) : r.numbers.count - 2i64 : 0i64)) {
+        if (r.numbers[i] != 109i64 || r.numbers[i + 1i64] != 58i64 || (i > 0i64 && r.numbers[i - 1i64] != 45i64)) { continue; }
+        m.for_x86_windows = r.numbers[i + 2i64] == 120i64;
+        m.underscore = m.for_x86_windows || r.numbers[i + 2i64] == 111i64;
+    }
+    pass NIL;
+};
+
+func:read_module = bool(Session->:s, Bits->:bits, Block:block, Record->:r, Noted->:n) never fails {
+    Module:m = Module{
+        functions: n.functions.count, variables: n.variables.count, aliases: n.aliases.count, ifuncs: n.ifuncs.count, texts: n.texts.count,
+        underscore: false, for_x86_windows: false
+    };
+    Forms:forms = raw no_forms();
+    Block:inner = Block{ id: 0i64, width: 0i64, behind: 0i64 };
+    bool:named = false; // by the table behind the modules, as since 2017
+    while (true) unbounded { // each step takes some bits, and at the end there's TheEnd
+        Step:step = raw next_step(bits, block.width, @forms, r, @inner);
+        if (step == Step.TheEnd) { break; }
+        if (step == Step.Block) { drop skip_block(bits, inner); continue; }
+        int64:count = r.numbers.count;
+        if (r.code == MODULE_VERSION) { named = count > 0i64 && r.numbers[0i64] >= 2i64; }
+        if (r.code == MODULE_DATALAYOUT) { drop read_layout(@m, r); }
+        if (r.code == MODULE_ASM) { drop list_push(@n.texts, raw text_of_record(s, r)); }
+        if (count < 6i64) { continue; }
+        if (r.code == MODULE_FUNCTION)  { drop note(@n.functions, r, r.numbers[4i64] == 0i64, 5i64); } // else it's only declared
+        if (r.code == MODULE_GLOBALVAR) { drop note(@n.variables, r, r.numbers[4i64] != 0i64, 5i64); } // the number of its first value
+        if (r.code == MODULE_ALIAS)     { drop note(@n.aliases, r, true, 5i64); }
+        if (r.code == MODULE_IFUNC)     { drop note(@n.ifuncs, r, true, 5i64); }
+    }
+    drop list_push(@n.modules, m);
+    pass named && !bits.broken;
+};
+
+// A record whose numbers are letters, as a name.
+func:text_of_record = NameId(Session->:s, Record->:r) never fails {
+    int64:at = raw region_room(@s.name_bytes, r.numbers.count);
+    uint8[]:to = raw region_view(s.name_bytes);
+    for (int64:i in 0i64...r.numbers.count) { to[at + i] = (r.numbers[i] & 255i64) =>! uint8; }
+    pass raw name_at(s, at, r.numbers.count);
+};
+
+// Puts the names of a part of a list behind s.symbols, as the machine has them.
+func:name_these = bool(Session->:s, Module:m, List<Named>->:list, int64:from, int64:to, Record->:table, uint8[]:b) never fails {
+    for (int64:i in from...to) {
+        Named:x = (<-list)[i];
+        if (x.at < 0i64 || x.len < 0i64 || x.len > table.blob_len || x.at > table.blob_len - x.len) { pass false; }
+        int64:at = table.blob + x.at;
+        if (raw has_text(b[at...(at + x.len)], 0i64, "llvm.")) { continue; } // those are for LLVM itself
+        if (b[at] == 1u8) { drop list_push(@s.symbols, raw name_add_bytes(s, b, at + 1i64, x.len - 1i64)); continue; }
+        if (!m.underscore || (m.for_x86_windows && b[at] == 63u8)) { drop list_push(@s.symbols, raw name_add_bytes(s, b, at, x.len)); continue; }
+        int64:room = raw region_room(@s.name_bytes, x.len + 1i64);
+        uint8[]:to = raw region_view(s.name_bytes);
+        to[room] = 95u8;
+        drop bytes_copy(to, room + 1i64, b, at, x.len);
+        drop list_push(@s.symbols, raw name_at(s, room, x.len + 1i64));
+    }
+    pass true;
+};
+
+// Names all that was noted, once the table is there.
+func:name_all = bool(Session->:s, NameId:path, Noted->:n, Record->:table, uint8[]:b) never fails {
+    for (int64:i in 0i64...n.modules.count) {
+        int64:first = s.symbols.count;
+        Module:m = n.modules[i];
+        bool:last = i + 1i64 == n.modules.count;
+        Module:next = is (last) : m : n.modules[i + 1i64];
+        if (!(raw name_these(s, m, @n.functions, m.functions, is (last) : n.functions.count : next.functions, table, b))) { pass false; }
+        if (!(raw name_these(s, m, @n.variables, m.variables, is (last) : n.variables.count : next.variables, table, b))) { pass false; }
+        if (!(raw name_these(s, m, @n.aliases, m.aliases, is (last) : n.aliases.count : next.aliases, table, b))) { pass false; }
+        if (!(raw name_these(s, m, @n.ifuncs, m.ifuncs, is (last) : n.ifuncs.count : next.ifuncs, table, b))) { pass false; }
+        for (int64:k in m.texts...(is (last) : n.texts.count : next.texts)) {
+            if (raw assembly_symbols(s, raw name_text(s, n.texts[k]), first)) { drop say(s, OBJ_ASSEMBLY, path, ""); }
+        }
+    }
+    pass true;
+};
+
+pub func:begins_bitcode = bool(uint8[]:b, int64:at, int64:len) never fails {
+    if (len < 4i64) { pass false; }
+    int64:magic = raw u32_at(b, at, false);
+    pass magic == BITCODE_MAGIC || magic == BITCODE_WRAPPER;
+};
+
+// Whether the `len` bytes at `base` of an open source are such code. If so, its names are put behind s.symbols.
+pub func:bitcode_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) never fails {
+    Loaded:l = raw src_load(s, src, base, len);
+    if (l.fault != 0i64 || len < 4i64) { pass false; }
+    uint8[]:b = raw src_window(s);
+    int64:from = l.at;
+    int64:size = len;
+    if ((raw u32_at(b, from, false)) == BITCODE_WRAPPER) { // which says where the code is
+        if (len < 20i64) { pass false; }
+        int64:offset = raw u32_at(b, from + 8i64, false);
+        size = raw u32_at(b, from + 12i64, false);
+        if (offset > len || size > len - offset || size < 4i64) { pass false; }
+        from = from + offset;
+    } else if ((len % 4i64) != 0i64) { pass false; } // the stream has whole words
+    Bits:bits = raw bits_of(b, from, size);
+    if ((raw fixed_bits(@bits, 32i64)) != BITCODE_MAGIC) { pass false; }
+    Noted:n = raw nothing_noted();
+    Record:r = raw new_record();
+    Block:block = Block{ id: 0i64, width: 0i64, behind: 0i64 };
+    Forms:none = raw no_forms();
+    bool:named = false;
+    while (bits.until - bits.at >= 64i64) unbounded { // each block goes on by so much at least, and less can only be there to fill the end
+        if ((raw next_step(@bits, TOP_WIDTH, @none, @r, @block)) != Step.Block) { pass false; }
+        if (block.id == BLOCK_MODULE) {
+            if (!(raw read_module(s, @bits, block, @r, @n))) { pass false; }
+        } else if (block.id == BLOCK_STRTAB && n.modules.count > 0i64 && !named) {
+            Forms:forms = raw no_forms();
+            Block:inner = block;
+            Record:table = raw new_record();
+            if ((raw next_step(@bits, block.width, @forms, @table, @inner)) != Step.ARecord || table.code != 1i64) { pass false; }
+            if (!(raw name_all(s, s.sources[src.i - 1i64].path, @n, @table, b))) { pass false; }
+            named = true;
+        }
+        drop skip_block(@bits, block);
+    }
+    pass named;
+};

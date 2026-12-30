@@ -1,0 +1,188 @@
+// The names that assembly outside of functions offers (plan doc 03 §5, WP-15). LLVM's code has such assembly as text.
+//
+// To read all of it takes an assembler. What's found here is what plain text defines: a name counts if one statement
+// makes it global and another one defines it. Macros and conditions aren't carried out; whoever asks is told of them.
+
+mod:assembly;
+
+use "../contracts/handles.npk".*;
+use "../contracts/session.npk".*;
+use "../edit/by_name.npk".*;
+use "../io/bytes.npk".*;
+use "../io/names.npk".*;
+
+// What's known of all names, by the number of their group in `names`.
+struct:Known = {
+    ByName:names;
+    List<bool>:offered;  // made global or weak
+    List<bool>:defined;
+    List<NameId>:plain;  // of .symver: a name,
+    List<NameId>:full;   // and the one with a version
+    bool:unclear;        // there's something that isn't carried out
+};
+
+#[derive(Copy)]
+struct:Word = { int64:from; int64:to; int64:behind; };  // the word itself, and where the text goes on
+
+func:is_letter = bool(uint8:c) never fails {
+    pass (c >= 97u8 && c <= 122u8) || (c >= 65u8 && c <= 90u8) || (c >= 48u8 && c <= 57u8) || c == 95u8 || c == 46u8 || c == 36u8 || c == 64u8 || c == 63u8 || c >= 128u8;
+};
+
+func:skip_blanks = int64(string:t, int64:at, int64:until) never fails {
+    int64:i = at;
+    while (i < until && (t.ptr[i] == 32u8 || t.ptr[i] == 9u8 || t.ptr[i] == 13u8)) decreases until - i { i = i + 1i64; }
+    pass i;
+};
+
+// The word at `at`, which may stand in quotes. It's empty if something else is there.
+func:word_at = Word(string:t, int64:at, int64:until) never fails {
+    int64:from = raw skip_blanks(t, at, until);
+    int64:i = from;
+    if (from < until && t.ptr[from] == 34u8) {
+        i = from + 1i64;
+        while (i < until && t.ptr[i] != 34u8) decreases until - i { i = i + 1i64; }
+        pass Word{ from: from + 1i64, to: i, behind: is (i < until) : i + 1i64 : until };
+    }
+    while (i < until && raw is_letter(t.ptr[i])) decreases until - i { i = i + 1i64; }
+    pass Word{ from: from, to: i, behind: i };
+};
+
+// The statement at `at` ends here: at a newline, a semicolon or a comment that aren't in quotes.
+func:statement_end = int64(string:t, int64:at) never fails {
+    bool:quoted = false;
+    int64:i = at;
+    while (i < t.len) decreases t.len - i {
+        uint8:c = t.ptr[i];
+        if (c == 10u8) { pass i; }
+        if (quoted && c == 92u8) { i = i + 1i64; }
+        else if (c == 34u8) { quoted = !quoted; }
+        else if (!quoted && (c == 59u8 || c == 35u8)) { pass i; }
+        else if (!quoted && c == 47u8 && i + 1i64 < t.len && (t.ptr[i + 1i64] == 47u8 || t.ptr[i + 1i64] == 42u8)) { pass i; }
+        i = i + 1i64;
+    }
+    pass t.len;
+};
+
+// Where the text goes on behind a statement: behind its newline or semicolon, or the comment there.
+func:next_statement = int64(string:t, int64:at) never fails {
+    if (at >= t.len) { pass t.len; }
+    uint8:c = t.ptr[at];
+    if (c == 10u8 || c == 59u8) { pass at + 1i64; }
+    int64:i = at;
+    if (c == 47u8 && t.ptr[at + 1i64] == 42u8) {
+        i = at + 2i64;
+        while (i < t.len) decreases t.len - i {
+            if (t.ptr[i] == 42u8 && i + 1i64 < t.len && t.ptr[i + 1i64] == 47u8) { pass i + 2i64; }
+            i = i + 1i64;
+        }
+        pass t.len;
+    }
+    while (i < t.len && t.ptr[i] != 10u8) decreases t.len - i { i = i + 1i64; }
+    pass i;
+};
+
+func:number_of = int64(Session->:s, Known->:k, string:name) never fails {
+    int64:g = raw group_of(s, @k.names, name);
+    if (g >= 0i64) { pass g; }
+    drop by_name_add(s, @k.names, raw name_add(s, name));
+    drop list_push(@k.offered, false);
+    drop list_push(@k.defined, false);
+    pass k.offered.count - 1i64;
+};
+
+func:define = NIL(Session->:s, Known->:k, string:t, Word:w) never fails {
+    if (w.to > w.from) { k.defined[raw number_of(s, k, raw text_part(t, w.from, w.to - w.from))] = true; }
+    pass NIL;
+};
+
+func:is_directive = bool(string:word, string:name) never fails { pass raw same_text(word, name); };
+
+// `.globl a, b`
+func:offer_all = NIL(Session->:s, Known->:k, string:t, int64:at, int64:until) never fails {
+    int64:i = at;
+    while (i < until) unbounded { // each round takes a word or ends
+        Word:w = raw word_at(t, i, until);
+        if (w.to <= w.from) { pass NIL; }
+        k.offered[raw number_of(s, k, raw text_part(t, w.from, w.to - w.from))] = true;
+        i = raw skip_blanks(t, w.behind, until);
+        if (i >= until || t.ptr[i] != 44u8) { pass NIL; }
+        i = i + 1i64;
+    }
+    pass NIL;
+};
+
+// The word behind the first `commas` commas.
+func:argument = Word(string:t, int64:at, int64:until, int64:commas) never fails {
+    int64:i = at;
+    int64:left = commas;
+    while (i < until && left > 0i64) decreases until - i {
+        if (t.ptr[i] == 44u8) { left = left - 1i64; }
+        i = i + 1i64;
+    }
+    pass raw word_at(t, i, until);
+};
+
+func:directive = NIL(Session->:s, Known->:k, string:word, string:t, int64:at, int64:until) never fails {
+    if ((raw is_directive(word, ".globl")) || (raw is_directive(word, ".global")) || raw is_directive(word, ".weak")) { pass raw offer_all(s, k, t, at, until); }
+    if ((raw is_directive(word, ".set")) || (raw is_directive(word, ".equ")) || (raw is_directive(word, ".equiv")) || raw is_directive(word, ".comm")) {
+        pass raw define(s, k, t, raw word_at(t, at, until));
+    }
+    if (raw is_directive(word, ".zerofill")) { pass raw define(s, k, t, raw argument(t, at, until, 2i64)); }
+    if (raw is_directive(word, ".symver")) {
+        Word:plain = raw word_at(t, at, until);
+        Word:full = raw argument(t, at, until, 1i64);
+        if (plain.to > plain.from && full.to > full.from) {
+            drop list_push(@k.plain, raw name_add(s, raw text_part(t, plain.from, plain.to - plain.from)));
+            drop list_push(@k.full, raw name_add(s, raw text_part(t, full.from, full.to - full.from)));
+        }
+        pass NIL;
+    }
+    if ((raw is_directive(word, ".macro")) || (raw is_directive(word, ".include")) || (raw is_directive(word, ".rept")) || (raw is_directive(word, ".irp")) ||
+        (raw is_directive(word, ".irpc")) || raw is_directive(raw text_part(word, 0i64, 3i64), ".if")) { k.unclear = true; }
+    pass NIL;
+};
+
+func:statement = NIL(Session->:s, Known->:k, string:t, int64:from, int64:until) never fails {
+    int64:at = from;
+    while (at < until) unbounded { // each round takes a label or ends
+        Word:w = raw word_at(t, at, until);
+        if (w.to <= w.from) { pass NIL; }
+        int64:next = raw skip_blanks(t, w.behind, until);
+        if (next < until && t.ptr[next] == 58u8) { // `name:`, and something may stand behind it
+            drop define(s, k, t, w);
+            at = next + 1i64;
+            continue;
+        }
+        if (next < until && t.ptr[next] == 61u8) { pass raw define(s, k, t, w); } // `name = value`
+        if (t.ptr[w.from] == 46u8) { drop directive(s, k, raw text_part(t, w.from, w.to - w.from), t, w.behind, until); }
+        pass NIL;
+    }
+    pass NIL;
+};
+
+// Puts the names that this text offers behind s.symbols, in the order in which it speaks of them. Those from `first` on are
+// already there, from the rest of the module: they may get versions here. Whether something may be missing.
+pub func:assembly_symbols = bool(Session->:s, string:text, int64:first) never fails {
+    Known:k = Known{
+        names: raw by_name_new(), offered: raw list_init::<bool>(16i64), defined: raw list_init::<bool>(16i64),
+        plain: raw list_init::<NameId>(1i64), full: raw list_init::<NameId>(1i64), unclear: false
+    };
+    int64:at = 0i64;
+    while (at < text.len) unbounded { // each round takes a character at least
+        int64:until = raw statement_end(text, at);
+        drop statement(s, @k, text, at, until);
+        at = raw next_statement(text, until);
+    }
+    int64:before = s.symbols.count;
+    for (int64:g in 0i64...k.offered.count) {
+        if (k.offered[g] && k.defined[g]) { drop list_push(@s.symbols, k.names.groups[g].name); }
+    }
+    if (k.plain.count > 0i64) { // what the module itself defines may have versions too
+        for (int64:i in first...before) { k.defined[raw number_of(s, @k, raw name_text(s, s.symbols[i]))] = true; }
+    }
+    for (int64:i in 0i64...k.plain.count) {
+        int64:g = raw group_of(s, @k.names, raw name_text(s, k.plain[i]));
+        if (g >= 0i64 && k.defined[g]) { drop list_push(@s.symbols, k.full[i]); }
+    }
+    pass k.unclear;
+};

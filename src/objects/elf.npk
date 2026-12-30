@@ -14,6 +14,7 @@ use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "../io/region.npk".*;
 use "../io/source.npk".*;
+use "./bitcode.npk".*;
 use "./gcc.npk".*;
 
 pub fixed int64:MOST_SYMBOLS = 100000000i64;
@@ -158,10 +159,11 @@ func:read_table = bool(Session->:s, Elf->:e, Section:t) never fails {
 struct:WithSymbols = {
     Section:table;       // of type 0 if there's none
     List<Section>:gcc;   // the lists in GCC's code
+    Section:llvm;        // LLVM's code, or of type 0
 };
 
 func:find_sections = WithSymbols(Session->:s, Elf->:e) never fails {
-    WithSymbols:f = WithSymbols{ table: raw no_section(), gcc: raw list_init::<Section>(1i64) };
+    WithSymbols:f = WithSymbols{ table: raw no_section(), gcc: raw list_init::<Section>(1i64), llvm: raw no_section() };
     int64:row = raw row_of(e);
     Loaded:l = raw src_load(s, e.src, e.base + e.sections, e.count * row);
     if (l.fault != 0i64) { pass f; }
@@ -170,7 +172,7 @@ func:find_sections = WithSymbols(Session->:s, Elf->:e) never fails {
     for (int64:i in 1i64...(is (e.count > 1i64) : e.count : 1i64)) {
         Section:x = raw section_in(e, b, l.at + (i * row));
         if (x.type == SHT_SYMTAB && f.table.type == 0i64) { f.table = x; }
-        if (x.type == SHT_PROGBITS && (x.flags & SHF_COMPRESSED) == 0i64) { drop list_push(@named, x); }
+        if ((x.type == SHT_PROGBITS || x.type == SHT_LLVM_LTO) && (x.flags & SHF_COMPRESSED) == 0i64) { drop list_push(@named, x); }
     }
     Section:names = raw section_at(s, e, e.names);
     if (names.type != SHT_STRTAB || !(raw is_inside(e, names))) { pass f; }
@@ -178,7 +180,10 @@ func:find_sections = WithSymbols(Session->:s, Elf->:e) never fails {
     if (l.fault != 0i64) { pass f; }
     string:texts = raw region_text(s.window.mem, l.at, names.len);
     for (int64:i in 0i64...named.count) {
-        if (raw same_text(raw text_part(texts, named[i].name, SECTION_GCC_SYMBOLS.len), SECTION_GCC_SYMBOLS)) { drop list_push(@f.gcc, named[i]); }
+        int64:at = named[i].name;
+        if (raw same_text(raw text_part(texts, at, SECTION_GCC_SYMBOLS.len), SECTION_GCC_SYMBOLS)) { drop list_push(@f.gcc, named[i]); }
+        int64:until = at + SECTION_LLVM_CODE.len;
+        if ((raw same_text(raw text_part(texts, at, SECTION_LLVM_CODE.len), SECTION_LLVM_CODE)) && until < texts.len && texts.ptr[until] == 0u8) { f.llvm = named[i]; }
     }
     pass f;
 };
@@ -193,6 +198,8 @@ pub func:elf_symbols = bool(Session->:s, SourceId:src, int64:base, int64:len) ne
     for (int64:i in 0i64...f.gcc.count) {
         if (!(raw is_inside(@e, f.gcc[i])) || !(raw gcc_symbols(s, src, base + f.gcc[i].at, f.gcc[i].len))) { pass false; }
     }
-    if (f.gcc.count > 0i64 || f.table.type == 0i64) { pass true; } // without a table it's an object without symbols
+    if (f.gcc.count > 0i64) { pass true; }
+    if (f.llvm.type != 0i64) { pass (raw is_inside(@e, f.llvm)) && raw bitcode_symbols(s, src, base + f.llvm.at, f.llvm.len); }
+    if (f.table.type == 0i64) { pass true; } // an object without symbols
     pass raw read_table(s, @e, f.table);
 };

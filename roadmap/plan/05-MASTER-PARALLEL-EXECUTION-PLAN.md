@@ -19,7 +19,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 
 | | After | What there is then | State |
 | :---: | :--- | :--- | :---: |
-| **CP-0** | `WP-00` | the plan, CI, 233 cases that hold for both reference tools | `done` |
+| **CP-0** | `WP-00` | the plan, CI, 235 cases that hold for both reference tools | `done` |
 | **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `done` |
 | **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `done` |
 | **CP-3** | `WP-16` | the symbols of every kind of object | `open` |
@@ -49,7 +49,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-12` | 3 | `done` | `src/objects/coff.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-13` | 3 | `done` | `src/objects/macho.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-14` | 3 | `done` | `src/objects/gcc.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
-| `WP-15` | 3 | `open` | `src/objects/bit_stream.npk`, `src/objects/bitcode.npk`, `src/objects/assembly.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
+| `WP-15` | 3 | `done` | `src/objects/bit_stream.npk`, `src/objects/bitcode.npk`, `src/objects/assembly.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-16` | 3 | `open` | `tests/symbols.py` | `PORT-05 -> NONE` | `WP-10`, `WP-12`, `WP-13`, `WP-14`, `WP-15` | `AT-12`, `AT-14` |
 | `WP-17` | 4 | `open` | `src/layout/names.npk`, `src/layout/index.npk`, `src/layout/places.npk` | `PORT-01, PORT-04, PORT-05 -> PORT-07` | `WP-10`, `WP-16` | `AT-06`, `AT-08` |
 | `WP-18` | 4 | `open` | `src/emit/header.npk`, `src/emit/writer.npk`, `src/emit/commit.npk` | `PORT-03, PORT-07 -> PORT-08` | `WP-17` | `AT-06`, `AT-10` |
@@ -176,6 +176,7 @@ What nobody has tried or decided yet. Whoever settles one moves it to the specif
 | 1 | What's the largest index of 32 bits that GNU `ar` writes: is the limit the last member in the index, or the last member? | `WP-17` | the last one in the index |
 | 2 | Where's the source of a kernel pinned for rung 4, and is its build short enough for CI? | `WP-34` | not in CI |
 | 3 | Should `npkar` read AIX's `<bigaf>`? | the owner, after 0.1.0 | refused by name |
+| 4 | LLVM's code may hold assembly with several global symbols. GNU `ar` gets them from LLVM's plugin in the order of a hash table, which changes with LLVM's version. Should `npkar` imitate that of 20.1.8? No linker cares for the order. | the owner | the order of the text; that's the one place where an index may have other bytes than GNU `ar`'s without a row in doc 02 §9 |
 
 ## 8. For the sisters
 

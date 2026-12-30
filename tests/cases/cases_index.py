@@ -1,6 +1,7 @@
 """The index of symbols, and what gets into it: doc 01 §3 and doc 03."""
 import struct
 
+import ar_audit
 import model
 import objects
 from harness import LLVM_BIN, OLD, case, same, true
@@ -258,6 +259,25 @@ def index_of_assembly_in_llvms_code(t):
     t.command([str(LLVM_BIN / "clang"), "-c", "-flto", "source.c", "-o", "o.o"])
     t.good("rc", "x.a", "o.o")
     t.is_archive("x.a", model.gnu([Member("o.o", t.bytes("o.o"), ["fun", "var", "from_asm"])]))
+
+
+@case()
+def index_of_more_assembly_in_llvms_code(t):
+    """Whatever plain text makes global and defines counts, and what it only mentions doesn't. The order is LLVM's own affair."""
+    t.file("source.c", 'asm(".globl label, equal\\nlabel: ret; .globl second\\nsecond: nop # .globl no\\nequal = 5\\n.weak both\\n.comm both,4\\n"'
+                       '".globl nowhere\\n.symver label, label@V1\\nlocal: .string \\"; .globl local\\"\\n"); int fun(void) { return 1; }\n')
+    t.command([str(LLVM_BIN / "clang"), "-c", "-flto", "source.c", "-o", "o.o"])
+    t.good("rc", "x.a", "o.o")
+    same(sorted(s["name"] for s in ar_audit.listing(t.path / "x.a")["index"]["symbols"]), ["both", "equal", "fun", "label", "label@V1", "second"], "the names in the index")
+
+
+@case(differs={"llvm": "takes the symbols that the machine code has"})
+def index_of_llvms_code_beside_machine_code(t):
+    """If an ELF object has LLVM's code in a section, that counts, in its order."""
+    t.file("source.c", "int second; int first(void) { return second; }\nint third = 3; int last(void) { return 1; }\n")
+    t.command([str(LLVM_BIN / "clang"), "-c", "-flto", "-ffat-lto-objects", "-O0", "source.c", "-o", "o.o"])
+    t.good("rc", "x.a", "o.o")
+    t.is_archive("x.a", model.gnu([Member("o.o", t.bytes("o.o"), ["first", "last", "second", "third"])]))
 
 
 @case(differs={"gnu": "can't read objects for ARM", "llvm": "makes an archive of the kind of Windows"})

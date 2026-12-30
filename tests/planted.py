@@ -36,7 +36,7 @@ FAULTS = [
     ("cases", "driver/messages.npk", "if (!behind && d.file.i != 0i64) { drop put(o, raw name_text(s, d.file)); drop put(o, \": \"); }", ""),
     ("cases", "objects/elf.npk", "== STB_LOCAL) { continue; }", "== STB_LOCAL) { }"),
     ("cases", "objects/elf.npk", "if ((raw u16_at(b, at + section, e.big)) == SHN_UNDEF) { continue; }", ""),
-    ("cases", "objects/elf.npk", "if (f.gcc.count > 0i64 || f.table.type == 0i64) { pass true; }", "if (f.gcc.count > 0i64) { pass true; }\n    if (f.table.type == 0i64) { pass false; }"),
+    ("cases", "objects/elf.npk", "if (f.table.type == 0i64) { pass true; }", "if (f.table.type == 0i64) { pass false; }"),
     ("cases", "edit/add.npk", "if (type == TYPE_DIRECTORY || type == TYPE_PIPE)", "if (type == TYPE_PIPE)"),
     ("cases", "edit/add.npk", "name: raw last_part(s, path),", "name: path,"),
     ("cases", "edit/add.npk", "if (!(raw add_file(s, s.opts.words[i]))) { good = false; }", "discard(raw add_file(s, s.opts.words[i]));"),

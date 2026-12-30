@@ -34,7 +34,7 @@ COFF has no magic, so it comes last, and its header has to make sense: the table
 
 ## 3. What decides when there's more than one table
 
-GCC's list, then LLVM's bitcode, then the table of the object (`case:index_of_gccs_code_beside_machine_code`). GNU `ar` gets there through the plugins of GCC and LLVM, which Ubuntu installs. `npkar` needs no plugin and gives the same names.
+GCC's list, then LLVM's bitcode, then the table of the object (`case:index_of_gccs_code_beside_machine_code`, `case:index_of_llvms_code_beside_machine_code`). LLVM's stands in a section `.llvm.lto`, whatever its type. GNU `ar` gets there through the plugins of GCC and LLVM, which Ubuntu installs. `npkar` needs no plugin and gives the same names.
 
 ## 4. GCC's own code
 
@@ -50,10 +50,11 @@ What's described publicly is enough: the *LLVM Bitcode File Format* has the stre
 
 1. If the file begins with the wrapper's magic, its header says where the bitcode is.
 2. Walk over the top-level blocks. Remember `MODULE_BLOCK` (8) and `STRTAB_BLOCK` (23). Skip others by their length.
-3. In the module block, read the records with abbreviations, and skip inner blocks: `VERSION`, `TRIPLE`, `DATALAYOUT`, `ASM`, `GLOBALVAR`, `FUNCTION`, `ALIAS`, `IFUNC`.
-4. **In the index**: what's no declaration and whose linkage isn't internal or private, `available_externally` counting as a declaration. The order is functions, variables, aliases, ifuncs, each in the order of its records (`case:index_of_llvms_own_code`), and then the symbols of the assembly (`case:index_of_assembly_in_llvms_code`).
+3. In the module block, read the records with abbreviations, and skip inner blocks, `BLOCKINFO` among them, which has forms only for those: `VERSION`, `TRIPLE`, `DATALAYOUT`, `ASM`, `GLOBALVAR`, `FUNCTION`, `ALIAS`, `IFUNC`.
+4. **In the index**: what's no declaration and whose linkage isn't internal or private, `available_externally` counting as a declaration. The order is functions, variables, aliases, ifuncs, each in the order of its records (`case:index_of_llvms_own_code`), and then the symbols of the assembly (`case:index_of_assembly_in_llvms_code`, `case:index_of_more_assembly_in_llvms_code`).
 5. **Names** as the machine has them: the `m:` of the data layout says what's in front (`_` for `o` and `x`, nothing for `e` and `w`), and a name that begins with the byte 1 stands as it is, without that byte. Names that begin with `llvm.` are left out.
-6. **Assembly.** Reading it all would take an assembler. The global labels of simple text are found: a name that a `.globl`, `.global` or `.weak` names, and that's a label or the target of `.set` somewhere. If there's a macro, a conditional or an `.include`, the warning `NPKAR-OBJ-001` says that names may be missing.
+6. **Assembly.** Reading it all would take an assembler. What plain text defines is found: a name that a `.globl`, `.global` or `.weak` names, and that's defined somewhere, by a label, `NAME = `, `.set`, `.equ`, `.equiv`, `.comm` or `.zerofill`. `.symver` adds the name with its version if the plain one is defined, in the text or in the module. If there's a macro, a conditional, a repetition or an `.include`, the warning `NPKAR-OBJ-001` says that names may be missing. The names come in the order in which the text speaks of them. LLVM has them in that of a hash table of its own, and so has GNU `ar` (doc 05 §7).
+7. **It has to make sense**: the version of the module is 2 or more, as since 2017; the stream has whole words; behind the table of names there's nothing but blocks, or less than 8 bytes. Else it's a file.
 
 A file may have several modules (`-fsplit-lto-unit`); all count, in their order.
 

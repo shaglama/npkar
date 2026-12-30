@@ -497,13 +497,46 @@ def random_gcc(dice, most=8):
     lists = [objects.gcc_list(*names, part=f"{i:x}") for i, names in enumerate(rows)]
     data = objects.elf("slim", ("local", 0), bits=dice.choice([32, 64]), order=dice.choice("<>"), more=[*others, *lists], extended=dice.random() < 0.2,
                        table=dice.random() < 0.8)
-    return data, [name for names in rows for name, kind, _ in names if kind in (0, 1, 4)]
+    return data, [name for names in rows for name, kind, _ in names if kind in (0, 1, 4)], "ELF"
 
 
-RANDOM_OBJECTS = {"GCC": random_gcc, "Mach-O": random_macho, "ELF": random_elf, "COFF": random_coff, "import": random_import}
+def random_bitcode(dice, most=8):
+    """LLVM's own code, bare or in an ELF object: functions, variables, aliases and ifuncs, in this order in each module."""
+    modules, offered = [], []
+    for i in range(dice.choice([1, 1, 1, 2, 3])):
+        rows = [(dice.choice(["foo", "\1raw", "llvm.gone", "?cxx", "ü", "x" * 70]) + f"{i}_{k}", dice.choice([8, 8, 7, 7, 14, 18]), dice.choice([0, 0, 0, 1, 3, 7, 8, 9, 12, 13, 14, 16, 19]),
+                 dice.random() < 0.8) for k in range(dice.randrange(most))]
+        manner = dice.choice("eowxm")
+        text = dice.choice(["", "", f".globl t{i}\nt{i}: nop"])
+        modules.append((rows, f"e-m:{manner}-p:64:64", text))
+        for record in (8, 7, 14, 18):
+            for name, sort, linkage, defined in rows:
+                if sort == record and (defined or record in (14, 18)) and linkage not in (3, 9, 12, 13, 14) and not name.startswith("llvm."):
+                    in_front = "_" if manner == "o" or manner == "x" and name[0] != "?" else ""
+                    offered.append(name[1:] if name[0] == "\1" else in_front + name)
+        offered += [f"t{i}"] if text else []
+    data = objects.bitcode(*modules, wrapper=dice.random() < 0.2, forms=dice.random() < 0.5)
+    if dice.random() < 0.3:
+        return objects.elf("machine_code", more=[(".llvm.lto_other", 1, 0, b"x"), (".llvm.lto", dice.choice([1, 0x6FFF4C0C]), 0, data)]), offered, "ELF"
+    return data, offered
 
 
-KIND_NAMES = {"GCC": "ELF"}  # what the driver calls it, if that's something else
+# Assembly in LLVM's code, and what it offers. LLVM has the same names, in the order of a table of its own.
+ASSEMBLY = [
+    (".globl zeta\nzeta:\n.globl alpha\nalpha: ret\n.globl missing\n.weak wk\nwk:\n.weak wu\nlocal1:\n.globl zz9\nzz9:", ["zeta", "alpha", "wk", "zz9"]),
+    (".globl a1,b1 , c1\na1: b1: nop; c1:\n .set s1, 5\n .globl s1\n .globl s2\ns2 = 7\n.comm cm,4\n.globl e1\n.equ e1, a1\n.globl e2\n.equiv e2, a1",
+     ["a1", "b1", "c1", "s1", "s2", "e1", "e2"]),
+    (".global q1\n.global \"q 2\"\n\"q 2\": nop\nq1: # .globl no\n/* .globl no2\nno2: */ nop // x\n.globl no3 # c\nno3:nop\n.symver q1, q1@V1\n.hidden q1",
+     ["q1", "q 2", "no3", "q1@V1"]),
+    ("call u\n.globl g1\n g1:jmp u\n .weakref wr, u\n.globl common1\n.comm common1,8,8\n.data\n.globl d1\nd1: .long g1\n.string \"x: .globl no; no: \\\"\"\n1: jmp 1b",
+     ["g1", "common1", "d1"]),
+    (".comm only,4\n.weak wcomm\n.comm wcomm,4\n.globl later\n.set later, nowhere\n.globl dot\ndot = .\n.symver nowhere, nowhere@V2\n.globl a$b.c_d\na$b.c_d:",
+     ["wcomm", "later", "dot", "a$b.c_d"]),
+    (".globl _a1, _a2\n_a1: ## c\n_a2: nop ## .globl no\n.zerofill __DATA,__common,_zf,4,2\n.globl _zf\n.weak_definition _wd\n.globl _wd\n_wd:", ["_a1", "_a2", "_zf", "_wd"]),
+    (".symver first,first@@V1\n.globl first", ["first@@V1"]), (".globl u\n.symver u,u@V2", []), (".string \"a\\\"; .globl no; no: \"", []), ("", []), ("/* never ends", []), (".globl", []), (".globl x\nx:\n.string \"", ["x"]), (".symver a", []),
+]
+
+RANDOM_OBJECTS = {"bitcode": random_bitcode, "GCC": random_gcc, "Mach-O": random_macho, "ELF": random_elf, "COFF": random_coff, "import": random_import}
 
 
 @functools.cache  # they take longer to make than npkar takes to read them
@@ -512,10 +545,10 @@ def random_objects():
     dice, made = random.Random(2026), {}
     for kind, make in RANDOM_OBJECTS.items():
         for i in range(200):
-            data, symbols = make(dice)
-            made[f"{kind}{i}"] = (data, KIND_NAMES.get(kind, kind), symbols)
-        data, symbols = make(dice, 70_000)
-        made[f"{kind}-large"] = (data, KIND_NAMES.get(kind, kind), symbols)
+            data, symbols, *called = make(dice)  # and what the driver calls it, if that isn't `kind`
+            made[f"{kind}{i}"] = (data, *(called or [kind]), symbols)
+        data, symbols, *called = make(dice, 70_000)
+        made[f"{kind}-large"] = (data, *(called or [kind]), symbols)
     many = objects.elf("foo")
     many = many[:60] + b"\xff\0" + many[62:]  # so many sections that their headers would go on behind the end
     lists = [objects.gcc_list("one", "two")]
@@ -523,6 +556,9 @@ def random_objects():
         lists.append((*lists[0][:3], wrong))
     lists.append(objects.gcc_list("one", ("", 0, "group")))
     broken = [objects.elf("foo", more=[lists[0], wrong]) for wrong in lists[1:]]
+    code = objects.bitcode((["foo", "bar"], "e-m:e", ""))
+    broken += [objects.bitcode((["foo"], "e-m:e", ""), version=1), objects.bitcode((["foo"], "e-m:e", ""), short=1), code[:-8], code[:4], code + b"x", code + b"text" * 9, objects.bitcode(), code[:60] + b"\xff" * 8 + code[68:]]
+    broken.append(objects.elf("foo", more=[(".llvm.lto", 1, 0, code[:-8])]))
     for i, data in enumerate([*broken, many, b"", b"\x7f", b"\x7fELF", b"\x7fELF" + bytes(100), bytes(100), b"text\n" * 30]):
         made[f"file{i}"] = (data, "file", [])
     return made
@@ -551,6 +587,9 @@ def try_symbols(program):
             (folder / f"w{i}").write_bytes(data)
             listed.append(said_of(f"w{i}", "COFF", symbols))
         compare_all(["+", *[f"w{i}" for i in range(100)]], listed)
+        for i, (text, _) in enumerate(ASSEMBLY):
+            (folder / f"s{i}").write_bytes(objects.bitcode((["first"], "e-m:e", text)))
+        compare_all([f"s{i}" for i in range(len(ASSEMBLY))], [said_of(f"s{i}", "bitcode", ["first", *names]) for i, (_, names) in enumerate(ASSEMBLY)])
         # The same in one archive, and cut to half: then the tables lie in the next member, and that's no place for them
         members = [Member(name, data) for name, (data, _, _) in made.items()]
         (folder / "x.a").write_bytes(model.gnu(members))
@@ -572,7 +611,7 @@ def try_symbols(program):
                 struct.pack_into("<I", moved, at, struct.unpack_from("<I", one, at)[0] + 60 + len(one) + len(one) % 2)
                 (folder / "z.a").write_bytes(model.gnu([Member("a", bytes(moved)), Member("b", one)]))
                 compare_all(["@", "z.a"], [said_of("z.a(8)", "file", []), said_of(f"z.a({68 + len(one) + len(one) % 2})", kind, ["foo", "bar"])])
-        return wrong, 2 * len(made) + len(halves) + 9
+        return wrong, 2 * len(made) + len(halves) + 9 + len(ASSEMBLY)
 
 
 # --- running them ------------------------------------------------------------------------------------
@@ -624,12 +663,28 @@ PLANTED = [
     ("src/objects/elf.npk", "int64:section = is (e.wide) : 6i64 : 14i64;", "int64:section = is (e.wide) : 6i64 : 12i64;"),
     ("src/objects/elf.npk", "link: raw u32_at(b, at + 8i64 + (4i64 * size), e.big)", "link: raw u32_at(b, at + 40i64, e.big)"),
     ("src/objects/elf.npk", "is (count == 0i64) : zero.len : count", "count"),
+    ("src/objects/bit_stream.npk", "int64:to = (s.at + 31i64) & (~31i64);", "int64:to = (s.at + 31i64) & (~7i64);"),
+    ("src/objects/bit_stream.npk", "shift = shift + (n - 1i64);", "shift = shift + n;"),
+    ("src/objects/bit_stream.npk", "s.at = s.at + (len * 8i64);\n    pass raw align_32(s);", "s.at = s.at + (len * 8i64);\n    pass NIL;"),
+    ("src/objects/bit_stream.npk", "int64:n = number - 4i64;", "int64:n = number - 5i64;"),
+    ("src/objects/bitcode.npk", "&& linkage != 14i64", ""),
+    ("src/objects/bitcode.npk", "r, r.numbers[4i64] != 0i64, 5i64); } // the number", "r, true, 5i64); } // the number"),
+    ("src/objects/bitcode.npk", "(m.for_x86_windows && b[at] == 63u8)", "false"),
+    ("src/objects/bitcode.npk", "\"llvm.\")) { continue; }", "\"llvm.\")) { }"),
+    ("src/objects/bitcode.npk", "pass named && !bits.broken;", "pass !bits.broken;"),
+    ("src/objects/bitcode.npk", "else if ((len % 4i64) != 0i64) { pass false; }", "else { }"),
+    ("src/objects/bitcode.npk", "x.len > table.blob_len || x.at > table.blob_len - x.len", "false"),
+    ("src/objects/assembly.npk", "if (quoted && c == 92u8) { i = i + 1i64; }", "if (false) { }"),
+    ("src/objects/assembly.npk", "if (k.offered[g] && k.defined[g])", "if (k.offered[g])"),
+    ("src/objects/assembly.npk", "if (g >= 0i64 && k.defined[g])", "if (g >= 0i64)"),
+    ("src/objects/assembly.npk", "raw argument(t, at, until, 2i64)", "raw argument(t, at, until, 1i64)"),
+    ("src/objects/elf.npk", "&& until < texts.len && texts.ptr[until] == 0u8)", ")"),
     ("src/objects/gcc.npk", "kind != GCC_UNDEFINED && kind != GCC_WEAK_UNDEFINED", "kind != GCC_UNDEFINED"),
     ("src/objects/gcc.npk", "if (kind > GCC_COMMON) { pass false; }", ""),
     ("src/objects/gcc.npk", "if (group == until || until - group <= BEHIND_NAMES) { pass false; }", "if (group == until) { pass false; }"),
     ("src/objects/gcc.npk", "if (to == at || to == until) { pass false; }", "if (to == until) { pass false; }"),
-    ("src/objects/elf.npk", "x.type == SHT_PROGBITS && (x.flags & SHF_COMPRESSED) == 0i64", "x.type == SHT_PROGBITS"),
-    ("src/objects/elf.npk", "if (f.gcc.count > 0i64 || f.table.type == 0i64) { pass true; }", "if (f.table.type == 0i64) { pass true; }"),
+    ("src/objects/elf.npk", "&& (x.flags & SHF_COMPRESSED) == 0i64) { drop list_push(@named, x); }", ") { drop list_push(@named, x); }"),
+    ("src/objects/elf.npk", "if (f.gcc.count > 0i64) { pass true; }", ""),
     ("src/objects/symbols_of.npk", "while (s.symbols.count > before)", "while (false)"),
     ("src/objects/macho.npk", "(type & N_TYPE) != 0i64 || value != 0i64", "(type & N_TYPE) != 0i64"),
     ("src/objects/macho.npk", "(type & N_STAB) != 0i64", "false"),
