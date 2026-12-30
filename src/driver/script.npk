@@ -84,6 +84,7 @@ func:begin = bool(Session->:s, Desk->:d, NameId:archive, bool:is_new, bool:thin)
         if (d.a.source.i == 0i64) { pass false; }
         s.opts.thin = s.kind == ArchiveKind.GnuThin;
         if (!(raw check_kind(s))) { pass false; }
+        if (s.members.count == 0i64 && !s.opts.thin) { s.kind = raw kind_for_new(s); }
     }
     d.is_new = is_new;
     d.is_open = true;
@@ -328,9 +329,13 @@ func:show_directory = bool(Session->:s, Desk->:d, Out->:o, List<NameId>->:words)
 
 func:save = bool(Session->:s, Desk->:d) never fails {
     s.entries = raw list_init::<Entry>(16i64);
-    if (d.is_new && !s.opts.thin && !(raw is_empty(@d.p))) { s.kind = raw kind_by_first(s, d.p.items[d.p.first].entry); }
+    if ((d.is_new || s.members.count == 0i64) && !s.opts.thin && !(raw is_empty(@d.p))) { s.kind = raw kind_by_first(s, d.p.items[d.p.first].entry); }
     if (d.is_new) { d.turn = raw take_turn(s); }
-    if (d.is_new && d.turn.is_there) { // whatever it is, this takes its place
+    if (d.is_new && d.turn.is_there && ((raw facts_of(raw name_text(s, s.opts.archive))).mode & TYPE_BITS) != TYPE_FILE) {
+        drop say(s, ARC_NONE, s.opts.archive, "");
+        pass false;
+    }
+    if (d.is_new && d.turn.is_there) { // whatever it has in it, this takes its place
         SourceId:there = raw src_add(s, s.opts.archive);
         int64:fault = raw src_open(s, there);
         if (fault != 0i64) { drop say(s, FILE_WRITE, s.opts.archive, raw why(fault)); pass false; }

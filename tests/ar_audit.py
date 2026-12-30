@@ -29,7 +29,7 @@ LLVM = os.environ.get("LLVM_BIN", "/usr/lib/llvm-20/bin")
 HEADER, THIN = 60, b"!<thin>\n"
 SORTED = {b"__.SYMDEF SORTED", b"__.SYMDEF_64 SORTED"}       # which neither reference tool writes, but Apple's do
 INDEXES, WIDE = {b"/", b"/SYM64/", b"__.SYMDEF", b"__.SYMDEF_64"}, {b"/SYM64/", b"__.SYMDEF_64", b"__.SYMDEF_64 SORTED"}
-SPECIAL = INDEXES | SORTED | {b"//", b"/<ECSYMBOLS>/", b"/<HYBRIDMAP>/"}
+SPECIAL = INDEXES | SORTED | {b"//", b"/<ECSYMBOLS>/", b"/<HYBRIDMAP>/", b"/<XFGHASHMAP>/"}
 # The special members that a kind has, in this order. Each may be missing.
 PLACES = {"Gnu": [{b"/", b"/SYM64/"}, {b"//"}], "GnuThin": [{b"/", b"/SYM64/"}, {b"//"}], "Coff": [{b"/", b"/SYM64/"}, {b"/"}, {b"//"}, {b"/<ECSYMBOLS>/"}],
           "Bsd": [{b"__.SYMDEF", b"/SYM64/"}], "Darwin": [{b"__.SYMDEF", b"__.SYMDEF_64"}]}

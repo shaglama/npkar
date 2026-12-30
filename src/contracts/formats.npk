@@ -18,7 +18,6 @@ pub fixed string:NAME_TABLE        = "//";
 pub fixed string:NAME_TABLE_OLD    = "ARFILENAMES/";  // what GNU ar called that once
 pub fixed string:NAME_INDEX_WIDE   = "/SYM64/";
 pub fixed string:NAME_EC_SYMBOLS   = "/<ECSYMBOLS>/";
-pub fixed string:NAME_HYBRID_MAP   = "/<HYBRIDMAP>/";
 pub fixed string:NAME_BSD          = "__.SYMDEF";
 pub fixed string:NAME_BSD_SORTED   = "__.SYMDEF SORTED";
 pub fixed string:NAME_BSD_64       = "__.SYMDEF_64";

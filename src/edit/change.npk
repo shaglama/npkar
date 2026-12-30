@@ -54,9 +54,10 @@ func:read_old_symbols = bool(Session->:s, Found->:a) never fails {
 };
 
 // Without P, an old name in the table of long names is cut to its last part, and with f to 15 bytes, whatever the operation. Those in
-// headers stay as they are, and so do the paths in a thin archive.
+// headers stay as they are, and so do the paths in a thin archive and in the kinds of llvm-ar.
 func:cut_old_names = NIL(Session->:s) never fails {
-    if ((s.opts.whole_paths && !s.opts.cut_names) || s.kind == ArchiveKind.GnuThin) { pass NIL; }
+    if (s.opts.whole_paths && !s.opts.cut_names) { pass NIL; }
+    if (s.kind == ArchiveKind.GnuThin || (s.kind != ArchiveKind.Gnu && !s.opts.cut_names)) { pass NIL; }
     for (int64:i in 0i64...s.entries.count) {
         Entry:e = s.entries[i];
         if (e.origin != Origin.Old || raw is_short(raw name_text(s, e.name))) { continue; }
@@ -81,6 +82,7 @@ func:fit_modes = NIL(Session->:s) never fails {
 // then nothing has changed.
 pub func:make_archive = bool(Session->:s, Found->:a, Plan->:p) never fails {
     drop plan_done(s, p);
+    if (a.unmade.i != 0i64) { drop say_member(s, ARC_UNMADE, s.opts.archive, a.unmade, ""); }
     drop cut_old_names(s);
     drop fit_modes(s);
     if (!s.opts.no_index && !(raw read_old_symbols(s, a))) { pass false; }

@@ -11,7 +11,7 @@ use "../contracts/ar_spec.npk".*;
 use "../contracts/formats.npk".*;
 use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
-use "../edit/by_name.npk".*;
+use "../io/by_name.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "../io/text.npk".*;

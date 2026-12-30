@@ -11,7 +11,7 @@ use "../contracts/session.npk".*;
 use "../io/names.npk".*;
 use "../io/paths.npk".*;
 use "../read/found.npk".*;
-use "./by_name.npk".*;
+use "../io/by_name.npk".*;
 use "./select.npk".*;
 
 pub fixed int64:NOWHERE = -1i64;

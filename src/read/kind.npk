@@ -41,7 +41,8 @@ pub func:role_of = Role(string:name) never fails {
     if (name.ptr[0i64] == 47u8) {
         if ((raw same_text(name, NAME_INDEX)) || raw same_text(name, NAME_INDEX_WIDE)) { pass Role.Index; }
         if (raw same_text(name, NAME_TABLE)) { pass Role.Table; }
-        if ((raw same_text(name, NAME_EC_SYMBOLS)) || raw same_text(name, NAME_HYBRID_MAP)) { pass Role.Other; }
+        // `/<ECSYMBOLS>/`, `/<HYBRIDMAP>/`, `/<XFGHASHMAP>/`
+        if (name.len > 4i64 && name.ptr[1i64] == 60u8 && raw same_text(raw text_part(name, name.len - 2i64, 2i64), ">/")) { pass Role.Other; }
         pass Role.Member;
     }
     if (raw same_text(name, NAME_TABLE_OLD)) { pass Role.Table; }
@@ -52,17 +53,18 @@ pub func:role_of = Role(string:name) never fails {
 };
 
 // What's known of the kind while the headers are read. The first thing that only one kind has decides.
-// The BSDs and macOS look alike until a member is an object of macOS.
+// The BSDs and macOS look alike until a member is an object of macOS, and then too if somebody has put such objects into an archive of the BSDs.
 #[derive(Copy)]
 pub struct:Guess = {
     bool:sure;
     ArchiveKind:kind;
     int64:indexes;       // of the usual form
     bool:macos;          // there's an object of macOS
+    bool:aligned;        // all contents begin and end at a multiple of 8, as macOS wants them
 };
 
 pub func:first_guess = Guess(bool:thin) never fails {
-    pass Guess{ sure: thin, kind: is (thin) : ArchiveKind.GnuThin : ArchiveKind.Gnu, indexes: 0i64, macos: false };
+    pass Guess{ sure: thin, kind: is (thin) : ArchiveKind.GnuThin : ArchiveKind.Gnu, indexes: 0i64, macos: false, aligned: true };
 };
 
 func:settle = NIL(Guess->:g, ArchiveKind:kind) never fails {
@@ -80,7 +82,7 @@ pub func:learn = NIL(Guess->:g, Role:role, Form:form) never fails {
         (Role.Table)        { drop settle(g, ArchiveKind.Gnu); },
         (Role.IndexOfBsd)   { drop settle(g, ArchiveKind.Bsd); },
         (Role.IndexOfMacos) { drop settle(g, ArchiveKind.Darwin); },
-        (Role.Other)        { drop settle(g, ArchiveKind.Coff); },
+        (Role.Other)        { if (g.kind != ArchiveKind.GnuThin) { g.kind = ArchiveKind.Coff; g.sure = true; } }, // whatever the table of long names said before
         (Role.Member) {
             pick (form) {
                 (Form.Plain)          { },
@@ -94,7 +96,7 @@ pub func:learn = NIL(Guess->:g, Role:role, Form:form) never fails {
 
 // Whether it still matters what a member holds.
 pub func:asks_for_macos = bool(Guess:g) never fails {
-    pass !g.macos && (!g.sure || g.kind == ArchiveKind.Bsd);
+    pass !g.macos && g.aligned && (!g.sure || g.kind == ArchiveKind.Bsd);
 };
 
 pub func:is_macos_object = bool(int64:first_four) never fails {
@@ -102,5 +104,5 @@ pub func:is_macos_object = bool(int64:first_four) never fails {
 };
 
 pub func:last_guess = ArchiveKind(Guess:g) never fails {
-    pass is (g.macos && (!g.sure || g.kind == ArchiveKind.Bsd)) : ArchiveKind.Darwin : g.kind;
+    pass is (g.macos && g.aligned && (!g.sure || g.kind == ArchiveKind.Bsd)) : ArchiveKind.Darwin : g.kind;
 };

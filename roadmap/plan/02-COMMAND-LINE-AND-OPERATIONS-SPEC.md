@@ -408,6 +408,7 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-ARC-017` | Warning | the owner or group doesn't fit into its field and is stored as 0 |
 | `NPKAR-ARC-018` | Error | has no index |
 | `NPKAR-ARC-019` | Error | is called like an index, and would be taken for one if none is in front of it |
+| `NPKAR-ARC-020` | Warning | is a special member that only Microsoft's tools can make, and it's left out |
 | `NPKAR-OBJ-001` | Warning | holds assembly with macros or conditions, so symbols may be missing in the index |
 | `NPKAR-SCR-001` | Error | unknown command |
 | `NPKAR-SCR-002` | Error | a name is missing, or a bracket |

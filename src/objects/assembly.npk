@@ -8,7 +8,7 @@ mod:assembly;
 use "../contracts/handles.npk".*;
 use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
-use "../edit/by_name.npk".*;
+use "../io/by_name.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "../io/region.npk".*;

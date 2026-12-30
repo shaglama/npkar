@@ -86,7 +86,7 @@ FAULTS = [
     ("cases", "read/archive.npk", "while (at < size && !(raw only_newlines(s, src, at, size)))", "while (at < size)"),
     ("cases", "io/calls.npk", "pass raw open_at(path, raw closing(O_RDONLY | O_NONBLOCK), 0i64);", "pass raw open_at(path, raw closing(O_RDONLY), 0i64);"),
     # WP-07
-    ("cases", "edit/by_name.npk", "else { t.behind[t.groups[g].last] = thing; }", "else { }"),
+    ("cases", "io/by_name.npk", "else { t.behind[t.groups[g].last] = thing; }", "else { }"),
     ("cases", "edit/select.npk", "p.taken[i] = s.opts.operation != Operation.Move;", ""),
     ("cases", "edit/select.npk", "(s.kind == ArchiveKind.GnuThin && (op ==", "((op =="),
     ("cases", "edit/select.npk", "pass is (s.opts.cut_names) : raw cut_name(s, name, SHORT_NAME_MAX) : name;", "pass name;"),
@@ -274,7 +274,7 @@ FAULTS = [
     ("cases", "check/check_index.npk", "if (before.i != 0i64 && !(raw is_before(raw name_text(s, before), text))) {", "if (false) {"),
     ("cases", "check/check_index.npk", "if (!in_order && !x.by_name && s.kind != ArchiveKind.Coff) {", "if (false) {"),
     # WP-30
-    ("speed", "edit/by_name.npk", "pass h ^ (h >> 32u64);", "pass h & 7u64;"),
+    ("speed", "io/by_name.npk", "pass h ^ (h >> 32u64);", "pass h & 7u64;"),
     ("speed", "io/source.npk", "AHEAD = 65536i64", "AHEAD = 67108864i64"),
     # WP-31, whose gates find these in real work
     ("links", "objects/elf.npk", "    if (section == SHN_COMMON) { pass true; }\n", "    if (section == SHN_COMMON) { pass false; }\n"),

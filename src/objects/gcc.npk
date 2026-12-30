@@ -15,7 +15,7 @@ mod:gcc;
 use "../contracts/handles.npk".*;
 use "../contracts/formats.npk".*;
 use "../contracts/session.npk".*;
-use "../edit/by_name.npk".*;
+use "../io/by_name.npk".*;
 use "../io/bytes.npk".*;
 use "../io/names.npk".*;
 use "../io/source.npk".*;

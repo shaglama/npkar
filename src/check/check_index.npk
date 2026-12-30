@@ -10,7 +10,7 @@ use "../contracts/ar_spec.npk".*;
 use "../contracts/diag_catalog.npk".*;
 use "../contracts/rows.npk".*;
 use "../contracts/session.npk".*;
-use "../edit/by_name.npk".*;
+use "../io/by_name.npk".*;
 use "../io/bytes.npk".*;
 use "../io/calls.npk".*;
 use "../io/names.npk".*;
@@ -223,7 +223,7 @@ func:check_member = NIL(Session->:s, Found->:a, SymbolsListed->:x, ByMember->:m,
     if (fault == 0i64 && x.header != 0i64 && x.wrong.len == 0i64 && !(raw is_webassembly(s, c))) {
         string:wrong = raw difference(s, USUAL, x, m, i, !x.by_name && kind != ObjectKind.Bitcode);
         if (wrong.len > 0i64 && kind == ObjectKind.Elf && (raw difference(s, USUAL, x, m, i, false)).len == 0i64 && raw elf_has_own_code(s, c.source, c.at, c.len)) { wrong = ""; }
-        if (wrong.len > 0i64 && unsure && m.first[i + 1i64] - m.first[i] > s.symbols.count) { wrong = ""; }
+        if (unsure) { wrong = ""; }
         if (wrong.len > 0i64 && kind == ObjectKind.Elf && raw has_machine_names(s, x, m, i, c)) { wrong = ""; }
         if (wrong.len > 0i64 && kind == ObjectKind.Coff && !all_weak) { // llvm-ar lists them in these kinds too
             drop forget_symbols(s);

@@ -66,7 +66,11 @@ func:measure_members = bool(Session->:s, Layout->:y) never fails {
     for (int64:i in 0i64...s.entries.count) {
         Entry:e = s.entries[i];
         int64:front = is (y.traits.names_in_front) : raw front_len(at, raw name_len(s, e.name)) : 0i64;
-        int64:stored = front + (raw align_up(e.len, y.traits.fill));
+        int64:stored = front + (is (e.len > SIZE_MAX) : e.len - front : raw align_up(e.len, y.traits.fill)); // which is too much in any case then
+        if (e.inside > 0i64 && (raw digits_of(y.names.row[i])) + (raw digits_of(e.inside)) > NAME_WIDTH - 2i64) { // `/ROW:PLACE`
+            drop say_member(s, ARC_NUMBER_WIDE, s.opts.archive, e.name, "its place in another archive");
+            good = false;
+        }
         if (!(raw fits_field(stored, SIZE_WIDTH))) { drop say_member(s, ARC_NUMBER_WIDE, s.opts.archive, e.name, "the size"); good = false; }
         if (!(raw fits_date(e.date))) { drop say_member(s, ARC_NUMBER_WIDE, s.opts.archive, e.name, "the date"); good = false; }
         bool:owner_fits = raw fits_field(e.owner, OWNER_WIDTH);

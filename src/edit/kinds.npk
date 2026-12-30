@@ -11,7 +11,7 @@ use "../io/names.npk".*;
 use "../io/source.npk".*;
 use "../driver/messages.npk".*;
 use "../objects/symbols_of.npk".*;
-use "./by_name.npk".*;
+use "../io/by_name.npk".*;
 
 // Sees that the archive gets the kind that --format names, and whether T fits the one that's there. A thin archive stays one, and where files are
 // added, T says so again, but not with mc. An ordinary one can't become thin: GNU ar throws all contents away for `sT`, `mT` and `dT`. False after a message.

@@ -4,6 +4,7 @@
 mod:found;
 
 use "../contracts/handles.npk".*;
+use "../io/by_name.npk".*;
 use "./names_gnu.npk".*;
 
 // Another archive that members of a thin one are in.
@@ -21,11 +22,13 @@ pub struct:Found = {
     SourceId:source;     // the archive, which is open, or NO_SOURCE if it can't be read
     int64:index;         // where the header of its first index is, or 0
     int64:third;         // and that of the third one of Windows, `/<ECSYMBOLS>/`, or 0
+    NameId:unmade;       // another special member of Windows, which nobody but its own tools can make, or NO_NAME
     List<NameId>:called; // what each member is listed as: its name; in a thin archive the path from here,
                          // and for a member of another archive the name that it has there
     List<Inner>:inner;
+    ByName:known;        // finds them by their paths
 };
 
 pub func:nothing_found = Found() never fails {
-    pass Found{ source: NO_SOURCE, index: 0i64, third: 0i64, called: raw list_init::<NameId>(16i64), inner: raw list_init::<Inner>(4i64) };
+    pass Found{ source: NO_SOURCE, index: 0i64, third: 0i64, unmade: NO_NAME, called: raw list_init::<NameId>(16i64), inner: raw list_init::<Inner>(4i64), known: raw by_name_new() };
 };
