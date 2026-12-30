@@ -74,6 +74,9 @@ def names_that_look_like_something_else(t):
     t.is_archive("x.a", model.gnu([Member(name, b"x") for name in names]))
     for name in names:
         t.says("pP", "x.a", name, out="x")
+    t.file("some/#1", "x")
+    t.good("rc", "y.a", "some/#1")
+    t.is_archive("y.a", model.gnu([Member("#1", b"x")]))
 
 
 @case()

@@ -45,7 +45,7 @@ def names_of(members):
 
 def in_header(name):
     """Whether a name stands in the header, and not in the table of long names: it's short, and nobody takes it for something else."""
-    return 0 < len(name) < 16 and not name.startswith((b"/", b"#1/", b"__.SYMDEF")) and name != b"ARFILENAMES"
+    return 0 < len(name) < 16 and not (name + b"/").startswith((b"/", b"#1/", b"__.SYMDEF")) and name != b"ARFILENAMES"
 
 
 def has_index(members):

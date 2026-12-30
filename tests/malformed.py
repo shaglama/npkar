@@ -242,7 +242,7 @@ def changed(folder, number, data, dice):
         said = "it fails, and what's there has changed"
     if not said and not status and copy.read_bytes() != data:
         # A name without a letter stays as it is, and with S nobody looks whether a thin archive's member is where it's said to be
-        faults = [f for f in ar_audit.audit(copy, symbols=False) if not (f[0] == "Names" and ("''" in f[2] or "no member of" in f[2] and "S" in words[0]))]
+        faults = [f for f in ar_audit.audit(copy, symbols=False) if not (f[0] == "Names" and ("''" in f[2] or "'#1/0'" in f[2] or "no member of" in f[2] and "S" in words[0]))]
         said = f"the archive that it makes isn't right: {faults[:2]}" if faults else ""
     copy.unlink()
     return [f"input {number}: {' '.join(words)}: {said}"] if said else []

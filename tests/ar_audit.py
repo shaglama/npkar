@@ -87,7 +87,7 @@ def read_bsd_names(entries, say):
 
 def is_taken_for_something(name):
     """Whether a reader takes this name, with a slash behind it in a header, for something else (doc 01 §2)."""
-    return name.startswith((b"/", b"#1/", b"__.SYMDEF")) or name == b"ARFILENAMES"
+    return (name + b"/").startswith((b"/", b"#1/", b"__.SYMDEF")) or name == b"ARFILENAMES"
 
 
 def read_other_names(archive, say):
@@ -108,8 +108,9 @@ def read_other_names(archive, say):
             continue
         entry.name, entry.inside = table[row:end], reference[2] and int(reference[2])
         # Doc 01 doesn't say that the rows stand in the order of the members, but both tools write them so. In a thin archive
-        # neighbours may share a row. In the kind of Windows all members of one name may: that's how llvm-ar writes them.
-        if row != next_row and not (thin and row == last_row) and not (coff and row in rows):
+        # neighbours may share a row. In the kind of Windows all members of one name may: that's how llvm-ar writes them, and with S nothing
+        # else tells that kind from the usual one.
+        if row != next_row and not (thin and row == last_row) and not (not thin and row in rows):
             say("Names", entry.place, f"the name is in row {row} of the table, but the next one is {next_row}")
         if entry.name[:1] != b"/" and os.path.normpath(entry.name) != entry.name if thin else len(entry.name) < 16 and not is_taken_for_something(entry.name):
             say("Names", entry.place, f"{show(entry.name)} " + ("isn't the short way to the file" if thin else "has room in the header"))
@@ -164,7 +165,7 @@ def read(path, say, nested=False):
         archive.rules = "Coff" if archive.kind == "Gnu" and b"\0" in archive.table and b"/\n" not in archive.table else archive.kind
         read_other_names(archive, say)
     for entry in entries:  # a name in the table of long names is a member's, whatever it looks like
-        entry.special = (entry.name if archive.kind in ("Bsd", "Darwin") else entry.field) in SPECIAL
+        entry.special = entry.field in SPECIAL or archive.kind in ("Bsd", "Darwin") and entry.name in SPECIAL and entry.name.startswith(b"__.")
     archive.members = [entry for entry in entries if not entry.special]
     archive.numbers = {member.place: number for number, member in enumerate(archive.members)}
     archive.index = entries[0] if entries and entries[0].special and entries[0].name in INDEXES else None
