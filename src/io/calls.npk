@@ -1,0 +1,321 @@
+// The system calls that npkar makes, and what the kernel says if one can't be done (plan doc 00
+// §5, §6, WP-02).
+//
+// Every call gives an Answer: a value, or the kernel's number for what's wrong. A call that a
+// signal has interrupted is made again.
+
+mod:calls;
+
+use "../../.nitpick/lib/nsys.npk".*;
+use "./bytes.npk".*;
+
+#[derive(Copy)]
+pub struct:Answer = {
+    int64:value;
+    int64:fault;         // 0 if it's done, else one of the numbers below
+};
+
+pub fixed int64:ENOENT  = 2i64;
+pub fixed int64:EINTR   = 4i64;
+pub fixed int64:EIO     = 5i64;
+pub fixed int64:EACCES  = 13i64;
+pub fixed int64:EBUSY   = 16i64;
+pub fixed int64:EEXIST  = 17i64;
+pub fixed int64:EXDEV   = 18i64;
+pub fixed int64:EISDIR  = 21i64;
+pub fixed int64:EINVAL  = 22i64;
+pub fixed int64:ENOSPC  = 28i64;
+pub fixed int64:EPIPE   = 32i64;
+pub fixed int64:ENOSYS  = 38i64;
+pub fixed int64:ELOOP   = 40i64;
+pub fixed int64:EOPNOTSUPP = 95i64;
+
+fixed int64[28]:NUMBERS = [
+    1i64, 2i64, 5i64, 6i64, 9i64, 11i64, 12i64, 13i64, 16i64, 17i64, 18i64, 19i64, 20i64, 21i64,
+    22i64, 23i64, 24i64, 26i64, 27i64, 28i64, 29i64, 30i64, 31i64, 32i64, 36i64, 40i64, 116i64, 122i64
+];
+fixed string[28]:WORDS = [
+    "Operation not permitted", "No such file or directory", "Input/output error", "No such device or address",
+    "Bad file descriptor", "Resource temporarily unavailable", "Cannot allocate memory", "Permission denied",
+    "Device or resource busy", "File exists", "Invalid cross-device link", "No such device", "Not a directory",
+    "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Text file busy",
+    "File too large", "No space left on device", "Illegal seek", "Read-only file system", "Too many links",
+    "Broken pipe", "File name too long", "Too many levels of symbolic links", "Stale file handle", "Disk quota exceeded"
+];
+
+// What's wrong, in the words that the C library has for it.
+pub func:error_words = string(int64:fault) never fails {
+    for (int64:i in 0i64...28i64) { if (NUMBERS[i] == fault) { pass string_concat(WORDS[i], ""); } }
+    pass string_concat("error ", string_concat(int_to_string(fault), " of the system"));
+};
+
+// The kernel's number. The language has names for five of them and no way to ask for the number of
+// the others. But an Error of the kernel's is just that, in four bytes and negative. (From npkcee,
+// src/driver/writing.npk at a971211.)
+func:number_of = int64(Error:why) never fails {
+    wild int32->:bytes = (@why) =>! wild int32->;
+    pass 0i64 - (bytes[0i64] => int64);
+};
+
+func:answer = Answer(Result<int64>:r) never fails {
+    if (r.is_error) { pass Answer{ value: 0i64 - 1i64, fault: raw number_of(r.err) }; }
+    pass Answer{ value: r.value, fault: 0i64 };
+};
+
+func:refused = Answer(int64:fault) pure never fails { pass Answer{ value: 0i64 - 1i64, fault: fault }; };
+
+fixed int64:NR_READ       = 0i64;
+fixed int64:NR_WRITE      = 1i64;
+fixed int64:NR_CLOSE      = 3i64;
+fixed int64:NR_PREAD64    = 17i64;
+fixed int64:NR_SENDFILE   = 40i64;
+fixed int64:NR_RENAME     = 82i64;
+fixed int64:NR_UNLINK     = 87i64;
+fixed int64:NR_READLINK   = 89i64;
+fixed int64:NR_FCHMOD     = 91i64;
+fixed int64:NR_FCHOWN     = 93i64;
+fixed int64:NR_FLISTXATTR = 196i64;
+fixed int64:NR_CLOCK_GETTIME = 228i64;
+fixed int64:NR_LINKAT     = 265i64;
+fixed int64:NR_FACCESSAT  = 269i64;
+fixed int64:NR_UTIMENSAT  = 280i64;
+fixed int64:NR_COPY_RANGE = 326i64;
+fixed int64:NR_STATX      = 332i64;
+fixed int64:NR_FACCESSAT2 = 439i64;
+
+fixed int64:AT_SYMLINK_NOFOLLOW = 256i64;
+fixed int64:AT_EACCESS          = 512i64;
+fixed int64:AT_SYMLINK_FOLLOW   = 1024i64;
+fixed int64:AT_EMPTY_PATH       = 4096i64;
+fixed int64:W_OK                = 2i64;
+fixed int64:O_TMPFILE           = 4259840i64;      // with the bit of O_DIRECTORY, as fcntl.h has it
+fixed int64:LARGE               = 1073741824i64;   // the most that one call is asked for
+
+// --- opening and closing -----------------------------------------------------------------------
+
+func:open_at = Answer(string:path, int64:flags, int64:mode) never fails {
+    Result<cstring>:name = to_cstring(path);
+    if (name.is_error) { pass raw refused(ENOENT); }  // no file has a 0 in its name
+    while (true) unbounded { // a signal can interrupt it any number of times
+        Answer:a = raw answer(sys(raw SYS_OPENAT(), raw AT_FDCWD(), name.value.ptr, flags, mode));
+        if (a.fault != EINTR) { pass a; }
+    }
+    pass raw refused(EINTR);
+};
+
+func:closing = int64(oflags:flags) never fails { pass ((flags | O_CLOEXEC) => int32) => int64; };
+
+pub func:open_to_read = Answer(string:path) never fails { pass raw open_at(path, raw closing(O_RDONLY), 0i64); };
+
+// Opens a file and empties it, or makes it. The umask takes from `mode`.
+pub func:open_to_fill = Answer(string:path, int64:mode) never fails {
+    pass raw open_at(path, raw closing((O_WRONLY | O_CREAT) | O_TRUNC), mode);
+};
+
+// Makes a file that wasn't there. It can be read too.
+pub func:open_new = Answer(string:path, int64:mode) never fails {
+    pass raw open_at(path, raw closing((O_RDWR | O_CREAT) | O_EXCL), mode);
+};
+
+// Makes a file without a name in a directory. Some file systems can't (EOPNOTSUPP), and old
+// kernels take it for an attempt to write to the directory (EISDIR).
+pub func:open_nameless = Answer(string:directory, int64:mode) never fails {
+    pass raw open_at(directory, (raw closing(O_RDWR)) | O_TMPFILE, mode);
+};
+
+pub func:close_file = Answer(int64:file) never fails { pass raw answer(sys(NR_CLOSE, file)); };
+
+// --- reading, writing and copying ----------------------------------------------------------------
+
+// Reads into `to` from `at` of the file on, and gives how much there was.
+pub func:read_at = Answer(int64:file, uint8[]:to, int64:at) never fails {
+    if (to.len == 0i64) { pass Answer{ value: 0i64, fault: 0i64 }; }
+    wild uint8->:p = (@to[0i64]) =>! wild uint8->;
+    int64:n = is (to.len > LARGE) : LARGE : to.len;
+    while (true) unbounded { // as above
+        Answer:a = raw answer(sys(NR_PREAD64, file, p, n, at));
+        if (a.fault != EINTR) { pass a; }
+    }
+    pass raw refused(EINTR);
+};
+
+// The same from where the file is, for standard input.
+pub func:read_on = Answer(int64:file, uint8[]:to) never fails {
+    if (to.len == 0i64) { pass Answer{ value: 0i64, fault: 0i64 }; }
+    wild uint8->:p = (@to[0i64]) =>! wild uint8->;
+    int64:n = is (to.len > LARGE) : LARGE : to.len;
+    while (true) unbounded { // as above
+        Answer:a = raw answer(sys(NR_READ, file, p, n));
+        if (a.fault != EINTR) { pass a; }
+    }
+    pass raw refused(EINTR);
+};
+
+// Writes all of `b`. The value is how much was written, also after an error.
+pub func:write_all = Answer(int64:file, uint8[]:b) never fails {
+    int64:done = 0i64;
+    while (done < b.len) decreases b.len - done {
+        wild uint8->:p = (@b[done]) =>! wild uint8->;
+        int64:n = is (b.len - done > LARGE) : LARGE : b.len - done;
+        Answer:a = raw refused(EINTR);
+        while (a.fault == EINTR) unbounded { a = raw answer(sys(NR_WRITE, file, p, n)); } // as above
+        if (a.fault != 0i64) { pass Answer{ value: done, fault: a.fault }; }
+        if (a.value <= 0i64) { pass Answer{ value: done, fault: EIO }; }
+        done = done + a.value;
+    }
+    pass Answer{ value: done, fault: 0i64 };
+};
+
+// Lets the kernel copy up to `n` bytes from `at` of one file to where the other one is, without a
+// way through this program. It may do less, and 0 is the end of the file. Not for every pair of
+// files: EXDEV, EINVAL, EOPNOTSUPP or ENOSYS then, and nothing is written.
+pub func:copy_range = Answer(int64:from, int64:at, int64:to, int64:n) never fails {
+    int64:place = at;
+    int64:most = is (n > LARGE) : LARGE : n;
+    while (true) unbounded { // as above
+        Answer:a = raw answer(sys(NR_COPY_RANGE, from, @place, to, 0i64, most, 0i64));
+        if (a.fault != EINTR) { pass a; }
+    }
+    pass raw refused(EINTR);
+};
+
+// The same in an older way, which knows more kinds of files to write to.
+pub func:send_file = Answer(int64:from, int64:at, int64:to, int64:n) never fails {
+    int64:place = at;
+    int64:most = is (n > LARGE) : LARGE : n;
+    while (true) unbounded { // as above
+        Answer:a = raw answer(sys(NR_SENDFILE, to, from, @place, most));
+        if (a.fault != EINTR) { pass a; }
+    }
+    pass raw refused(EINTR);
+};
+
+// --- what a file is ----------------------------------------------------------------------------
+
+#[derive(Copy)]
+pub struct:Facts = {
+    int64:fault;         // 0, or why there are none
+    int64:mode;          // with the file's type
+    int64:links;
+    int64:owner;
+    int64:group;
+    int64:size;
+    int64:date;
+    int64:nanoseconds;
+    int64:device;
+    int64:inode;
+};
+
+pub fixed int64:TYPE_BITS = 0F000hexi64;
+pub fixed int64:TYPE_FILE = 08000hexi64;
+pub fixed int64:TYPE_DIRECTORY = 04000hexi64;
+
+func:ask = Facts(int64:directory, string:path, int64:flags) never fails {
+    Facts:f = Facts{
+        fault: ENOENT, mode: 0i64, links: 0i64, owner: 0i64, group: 0i64, size: 0i64,
+        date: 0i64, nanoseconds: 0i64, device: 0i64, inode: 0i64
+    };
+    Result<cstring>:name = to_cstring(path);
+    if (name.is_error) { pass f; }
+    uint8[256]:room = [];
+    wild uint8->:p = (@room[0i64]) =>! wild uint8->;
+    Answer:a = raw answer(sys(NR_STATX, directory, name.value.ptr, flags, 07FFhexi64, p));
+    f.fault = a.fault;
+    if (a.fault != 0i64) { pass f; }
+    uint8[]:b = room[0i64...256i64]; // struct statx
+    f.links = raw u32_at(b, 16i64, false);
+    f.owner = raw u32_at(b, 20i64, false);
+    f.group = raw u32_at(b, 24i64, false);
+    f.mode = raw u16_at(b, 28i64, false);
+    f.inode = raw u64_at(b, 32i64, false);
+    f.size = raw u64_at(b, 40i64, false);
+    f.date = raw u64_at(b, 112i64, false);
+    f.nanoseconds = raw u32_at(b, 120i64, false);
+    f.device = ((raw u32_at(b, 136i64, false)) << 32i64) | (raw u32_at(b, 140i64, false));
+    pass f;
+};
+
+pub func:facts_of = Facts(string:path) never fails { pass raw ask(raw AT_FDCWD(), path, 0i64); };
+pub func:facts_of_link = Facts(string:path) never fails { pass raw ask(raw AT_FDCWD(), path, AT_SYMLINK_NOFOLLOW); };
+pub func:facts_of_file = Facts(int64:file) never fails { pass raw ask(file, "", AT_EMPTY_PATH); };
+
+// 0 if the file may be written to by who runs this program.
+pub func:may_write = int64(string:path) never fails {
+    Result<cstring>:name = to_cstring(path);
+    if (name.is_error) { pass ENOENT; }
+    Answer:a = raw answer(sys(NR_FACCESSAT2, raw AT_FDCWD(), name.value.ptr, W_OK, AT_EACCESS));
+    if (a.fault == ENOSYS) { a = raw answer(sys(NR_FACCESSAT, raw AT_FDCWD(), name.value.ptr, W_OK)); } // before Linux 5.8
+    pass a.fault;
+};
+
+// Whether a file has something beside its contents that a new file wouldn't have: an access list,
+// or any other extended attribute.
+pub func:has_attributes = bool(int64:file) never fails {
+    Answer:a = raw answer(sys(NR_FLISTXATTR, file, 0i64, 0i64));
+    pass a.fault == 0i64 && a.value > 0i64;
+};
+
+// --- changing what a file is ---------------------------------------------------------------------
+
+pub func:set_mode = Answer(int64:file, int64:mode) never fails { pass raw answer(sys(NR_FCHMOD, file, mode)); };
+pub func:set_owner = Answer(int64:file, int64:owner, int64:group) never fails { pass raw answer(sys(NR_FCHOWN, file, owner, group)); };
+
+// Gives an open file a date, in seconds since 1970, for being read and written.
+pub func:set_date = Answer(int64:file, int64:date) never fails {
+    int64[4]:times = [date, 0i64, date, 0i64];
+    pass raw answer(sys(NR_UTIMENSAT, file, 0i64, @times, 0i64));
+};
+
+// Gives a file the date of now.
+pub func:touch = Answer(string:path) never fails {
+    Result<cstring>:name = to_cstring(path);
+    if (name.is_error) { pass raw refused(ENOENT); }
+    pass raw answer(sys(NR_UTIMENSAT, raw AT_FDCWD(), name.value.ptr, 0i64, 0i64));
+};
+
+// --- names of files --------------------------------------------------------------------------------
+
+func:two_names = Answer(int64:call, string:a, string:b) never fails {
+    Result<cstring>:first = to_cstring(a);
+    if (first.is_error) { pass raw refused(ENOENT); }
+    Result<cstring>:second = to_cstring(b);
+    if (second.is_error) { pass raw refused(ENOENT); }
+    pass raw answer(sys(call, first.value.ptr, second.value.ptr));
+};
+
+pub func:rename_file = Answer(string:from, string:to) never fails { pass raw two_names(NR_RENAME, from, to); };
+
+pub func:remove_file = Answer(string:path) never fails {
+    Result<cstring>:name = to_cstring(path);
+    if (name.is_error) { pass raw refused(ENOENT); }
+    pass raw answer(sys(NR_UNLINK, name.value.ptr));
+};
+
+// Gives an open file that has no name one that isn't taken yet. That goes through /proc: to name
+// it by its number alone takes a right that few have.
+pub func:name_file = Answer(int64:file, string:path) never fails {
+    Result<cstring>:now = to_cstring(string_concat("/proc/self/fd/", int_to_string(file)));
+    if (now.is_error) { pass raw refused(EINVAL); }
+    Result<cstring>:name = to_cstring(path);
+    if (name.is_error) { pass raw refused(ENOENT); }
+    pass raw answer(sys(NR_LINKAT, raw AT_FDCWD(), now.value.ptr, raw AT_FDCWD(), name.value.ptr, AT_SYMLINK_FOLLOW));
+};
+
+// Where a symbolic link leads, into `to`. The value is how long that is; EINVAL if it's no link.
+pub func:read_link = Answer(string:path, uint8[]:to) never fails {
+    Result<cstring>:name = to_cstring(path);
+    if (name.is_error) { pass raw refused(ENOENT); }
+    wild uint8->:p = (@to[0i64]) =>! wild uint8->;
+    pass raw answer(sys(NR_READLINK, name.value.ptr, p, to.len));
+};
+
+// --- the rest ----------------------------------------------------------------------------------------
+
+pub func:process_number = int64() never fails { pass (raw answer(sys(raw SYS_GETPID()))).value; };
+
+// The seconds since 1970 began.
+pub func:seconds_now = int64() never fails {
+    int64[2]:now = [0i64, 0i64];
+    Answer:a = raw answer(sys(NR_CLOCK_GETTIME, 0i64, @now));
+    pass is (a.fault == 0i64) : now[0i64] : 0i64;
+};

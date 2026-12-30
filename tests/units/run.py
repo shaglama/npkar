@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Gate `units` (AT-06, plan doc 05 §4): the parts of npkar that can be called alone.
+
+    run.py [--self-test]
+
+Builds each driver of this directory at -O0 and at -O2, gives it jobs, and compares what it says with
+what Python works out. The random jobs are the same in every run.
+
+With --self-test it then plants faults in a copy of the source, and has to find each.
+"""
+import os
+import pathlib
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+LEVELS = ("-O0", "-O2")
+SRC_CHANGED, SRC_TOO_SHORT, ELOOP = -1, -2, 40
+
+
+def ask(program, jobs, folder):
+    """What the driver says to each job. A job is a tuple of words."""
+    out = []
+    for i in range(0, len(jobs), 400):
+        words = [os.fsencode(str(w)) for job in jobs[i:i + 400] for w in job]
+        r = subprocess.run([program, *words], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+        if r.returncode:
+            return [f"exit {r.returncode}"] * len(jobs)
+        out += [os.fsdecode(line) for line in r.stdout.split(b"\n")[:-1]]
+    return out
+
+
+def compare(what, program, folder, table):
+    """Runs a table of (job, answer) and gives the lines about those that differ."""
+    said = ask(program, [job for job, _ in table], folder)
+    wrong = [f"{what}: {' '.join(map(str, job))!r} gives {got!r}, and should give {want!r}" for (job, want), got in zip(table, said) if got != want]
+    if len(said) != len(table):
+        wrong.append(f"{what}: {len(said)} lines for {len(table)} jobs")
+    return wrong[:6]
+
+
+# --- src/io -----------------------------------------------------------------------------------
+
+
+def make_tree(folder, dice):
+    """Directories, files and links with odd ways, and paths through them."""
+    places = [""]
+    for i in range(12):
+        place = os.path.join(dice.choice(places), dice.choice(["a", "b", "deep er", "ü", "x.y"]) + str(i))
+        (folder / place).mkdir()
+        places.append(place)
+    files = []
+    for i in range(12):
+        files.append(os.path.join(dice.choice(places), f"f{i}"))
+        (folder / files[-1]).write_text(str(i))
+    links = []
+    for i in range(14):
+        at = os.path.join(dice.choice(places), f"l{i}")
+        to = dice.choice(places[1:] + files + links + ["nowhere/at/all"])
+        whole = folder / to
+        os.symlink(whole if dice.random() < 0.4 else os.path.relpath(whole, os.path.realpath((folder / at).parent)), folder / at)
+        links.append(at)
+    (folder / "chain0").write_text("the end")
+    for i in range(41):  # the kernel follows 40, and so does npkar
+        os.symlink(f"chain{i}", folder / f"chain{i + 1}")
+    os.symlink("round2", folder / "round1")
+    os.symlink("round1", folder / "round2")
+    return places, files, links
+
+
+def paths(folder, dice):
+    places, files, links = make_tree(folder, dice)
+    here = os.path.realpath(folder)
+
+    def some():
+        parts = [dice.choice(places + files + links + ["missing", "missing/too"])]
+        for _ in range(dice.randrange(4)):
+            parts.append(dice.choice(["..", ".", "", "a0", dice.choice(places) or ".", dice.choice(links)]))
+        path = "/".join(parts) or "."
+        return here + "/" + path if dice.random() < 0.3 else path
+
+    def real(path):
+        return os.path.realpath(os.path.join(here, path))
+
+    table = []
+    for _ in range(600):
+        a, b = some(), some()
+        table.append((("real", a), real(a)))
+        table.append((("way", a, b), os.path.relpath(real(b), real(a))))
+    for path in ("/", "//", "/..", "/../..", ".", "..", "", "/tmp/", "/nowhere/../x"):
+        table.append((("real", path), real(path) if path != "//" else "/"))
+    table += [(("real", "chain40"), here + "/chain0"), (("real", "chain41"), f"error {ELOOP}")]
+    table += [(("real", "round1"), f"error {ELOOP}"), (("real", "round1/x"), f"error {ELOOP}")]
+    for a, b in (("/", "/a/b"), ("/a/b", "/"), ("/a", "/a"), ("/ab", "/a"), ("/a", "/ab")):
+        table.append((("way", a, b), os.path.relpath(b, a)))
+    for path, directory in (("a", "."), ("a/b", "a"), ("a//b", "a"), ("/a", "/"), ("//a", "/"), ("a/b/", "a/b"), ("../a", ".."), ("/a/b/c", "/a/b")):
+        table.append((("dir", path), directory))
+    for path in ("a", "a/b", "/a", "a/", "a/b c", "/", "x" * 300 + "/" + "y" * 300):
+        table.append((("last", path), path.rsplit("/", 1)[-1]))
+    for directory, name, want in ((".", "a", "a"), ("", "a", "a"), ("d", "a", "d/a"), ("d/", "a", "d/a"), ("/", "a", "/a"), ("d", "/a", "/a"), ("../d", "a/b", "../d/a/b")):
+        table.append((("in", directory, name), want))
+    return table
+
+
+def numbers(dice):
+    table = []
+    edges = ["00" * 8, "ff" * 8, "80" + "00" * 7, "00" * 7 + "80", "7f" + "ff" * 7, "0102030405060708"]
+    for text in edges + [dice.randbytes(8).hex() for _ in range(200)]:
+        for size in (1, 2, 4, 8):
+            values = [int.from_bytes(bytes.fromhex(text)[:size], order, signed=size == 8) for order in ("little", "big")]
+            table.append((("number", text, size), f"{values[0]} {values[1]}"))
+    for n in [0, 9, 10, 99, 100, 2 ** 31, 2 ** 32, 2 ** 63 - 1, -1, -9, -10, -(2 ** 63)] + [dice.randrange(-10 ** 12, 10 ** 12) for _ in range(60)]:
+        width = dice.randrange(16)
+        table.append((("write", n, width), f"{n:{width}}" + (f"|{n:x}|{n:o}" if n >= 0 else "")))
+    for number in (1, 2, 5, 6, 9, 11, 12, 13, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 36, 40, 116, 122):
+        table.append((("words", number), os.strerror(number)))
+    return table + [(("words", 999), "error 999 of the system")]
+
+
+def loading(folder, dice):
+    data = dice.randbytes(200_001)
+    (folder / "data").write_bytes(data)
+    (folder / "empty").touch()
+    with open(folder / "huge", "wb") as f:  # 5 GB, with nothing in it but its last bytes
+        f.seek(5_000_000_000 - 4)
+        f.write(b"last")
+    (folder / "locked").write_text("x")
+    (folder / "locked").chmod(0)
+    os.utime(folder / "data", ns=(5, 1_234_567_890_123_456_789))
+    spans = [(0, 0), (0, 1), (200_000, 1), (0, 200_001), (100, 65_536), (65_535, 2), (199_990, 11), (3, 4), (66_000, 5), (65_990, 20), (66_000, 65_000), (5, 5)]
+    table = [(("load", "data", at, n), data[at:at + n].hex()) for at, n in spans]
+    for at, n in ((200_001, 1), (0, 200_002), (-1, 1), (5, -1), (2 ** 62, 2 ** 62), (200_000, 2)):
+        table.append((("load", "data", at, n), f"error {SRC_TOO_SHORT}"))
+    # Two parts of one file: the second one may be in memory already, in part, or not at all.
+    pairs = [((0, 1), (65_530, 10)), ((0, 1), (65_535, 1)), ((0, 1), (65_536, 1)), ((70_000, 5), (69_999, 5)), ((70_000, 5), (70_000, 5)), ((0, 200_001), (199_999, 2))]
+    for _ in range(150):
+        near = lambda at: (min(200_000, max(0, at + dice.randrange(-70_000, 70_000))), dice.randrange(1, 60))
+        first = near(100_000)
+        pairs.append((first, near(first[0])))
+    for one, two in pairs:
+        table.append((("both", "data", *one, *two), " ".join(data[at:at + n].hex() if at + n <= len(data) else f"error {SRC_TOO_SHORT}" for at, n in (one, two))))
+    table += [(("load", "empty", 0, 0), ""), (("load", "empty", 0, 1), f"error {SRC_TOO_SHORT}"), (("load", "huge", 4_999_999_996, 4), b"last".hex()),
+              (("load", "missing", 0, 0), "error 2"), (("load", "data/x", 0, 0), "error 20"), (("load", "", 0, 0), "error 2"), (("facts", "missing"), "error 2")]
+    if os.getuid():
+        table.append((("load", "locked", 0, 1), "error 13"))
+    for name in ("data", "empty", "huge", "."):
+        s = os.stat(folder / name)
+        table.append((("facts", name), f"{s.st_mode} {s.st_nlink} {s.st_uid} {s.st_gid} {s.st_size} {s.st_mtime_ns // 10 ** 9} {s.st_mtime_ns % 10 ** 9} "))
+    return table
+
+
+def meanwhile(program, folder):
+    """Files that somebody changes while they're read: (what happens, what the driver says then)."""
+    path = folder / "changing"
+    original = bytes(range(256)) * 1000
+
+    def cut():
+        os.truncate(path, 100)
+
+    def grow():
+        with open(path, "ab") as f:
+            f.write(b"more")
+
+    def grow_unseen():  # and put its date back
+        date = path.stat().st_mtime_ns
+        grow()
+        os.utime(path, ns=(date, date))
+
+    def rewrite_at_once():  # the same length, and a date that's later by the least there is
+        date = path.stat().st_mtime_ns
+        path.write_bytes(original[::-1])
+        os.utime(path, ns=(date + 1, date + 1))
+
+    def replace():
+        (folder / "other").write_bytes(original)
+        os.utime(folder / "other", ns=(0, 0))
+        os.replace(folder / "other", path)
+
+    wrong = []
+    for job, change, want in (
+            (("twice", "changing", 0, 1), None, ["00", "ready", "ff error 0"]),
+            (("twice", "changing", 0, 1), cut, ["00", "ready", f"error {SRC_TOO_SHORT} error {SRC_CHANGED}"]),
+            (("twice", "changing", 0, 1), grow, ["00", "ready", f"ff error {SRC_CHANGED}"]),
+            (("again", "changing"), None, ["ready", "error 0"]),
+            (("again", "changing"), grow, ["ready", f"error {SRC_CHANGED}"]),
+            (("again", "changing"), grow_unseen, ["ready", f"error {SRC_CHANGED}"]),
+            (("again", "changing"), rewrite_at_once, ["ready", f"error {SRC_CHANGED}"]),
+            (("again", "changing"), replace, ["ready", f"error {SRC_CHANGED}"]),
+            (("again", "changing"), lambda: path.unlink(), ["ready", "error 2"])):
+        path.write_bytes(original)
+        p = subprocess.Popen([program, *map(str, job)], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        out = b""
+        while b"ready\n" not in out and (piece := os.read(p.stdout.fileno(), 4096)):
+            out += piece
+        if change:
+            change()
+        rest, _ = p.communicate(b"x", timeout=20)
+        # `twice` says what it loaded first on the line of `ready`
+        said = (out + rest).decode().replace("ready", "\nready").split()
+        if " ".join(said) != " ".join(" ".join(want).split()) or p.returncode:
+            wrong.append(f"{job[0]} with {getattr(change, '__name__', 'nothing')}: exit {p.returncode}, {said}, and should be {want}")
+    return wrong
+
+
+def output(program, folder):
+    """A lot of output, and output that nobody takes."""
+    wrong = []
+    many = ["real", "/"] * 30_000
+    r = subprocess.run([program, *many], cwd=folder, capture_output=True)
+    if r.stdout != b"/\n" * 30_000:
+        wrong.append(f"30,000 lines come out as {len(r.stdout)} bytes")
+    with open("/dev/full", "w") as full:
+        r = subprocess.run([program, *many], cwd=folder, stdout=full, stderr=subprocess.PIPE)
+    if (r.returncode, r.stderr) != (2, b""):
+        wrong.append(f"with a full disk it exits {r.returncode}")
+    read, write = os.pipe()
+    os.close(read)
+    r = subprocess.run([program, *many], cwd=folder, stdout=write, stderr=subprocess.PIPE)
+    os.close(write)
+    if (r.returncode, r.stderr) != (2, b""):
+        wrong.append(f"with nobody to read it exits {r.returncode}")
+    return wrong
+
+
+def try_io(program):
+    with tempfile.TemporaryDirectory(prefix="npkar-units-") as name:
+        folder = pathlib.Path(name).resolve()
+        dice = random.Random(2026)
+        tables = {"paths": paths(folder, dice), "numbers": numbers(dice), "loading": loading(folder, dice)}
+        wrong = [line for what, table in tables.items() for line in compare(what, program, folder, table)]
+        wrong += meanwhile(program, folder) + output(program, folder)
+        (folder / "locked").chmod(0o600)
+        return wrong, sum(map(len, tables.values())) + 12
+
+
+# --- running them ------------------------------------------------------------------------------------
+
+DRIVERS = {"try_io": try_io}
+
+# file, what's there, what's put in its place
+PLANTED = [
+    ("src/io/paths.npk", "if (links > MOST_LINKS)", "if (links > 1000i64)"),
+    ("src/io/paths.npk", 'if (to.len > 0i64 && to.ptr[0i64] == 47u8) { done = ""; }', ""),
+    ("src/io/paths.npk", 'done = is (up == 0i64) : "" : raw part(done, 0i64, up - 1i64);', 'done = is (up == 0i64) : "" : raw part(done, 0i64, up);'),
+    ("src/io/paths.npk", "if (!(raw same_text(raw part(dir, p.from, p.to), raw part(file, q.from, q.to)))) { break; }", "if (p.to != q.to) { break; }"),
+    ("src/io/names.npk", "if (path.ptr[i - 1i64] == 47u8) { pass i; }", "if (path.ptr[i - 1i64] == 47u8) { pass i - 1i64; }"),
+    ("src/io/bytes.npk", "is (big) : first : second", "is (big) : second : first"),
+    ("src/io/bytes.npk", "((n >> 8i64) & 0FF00hexi64)", "((n >> 8i64) & 0FF0000hexi64)"),
+    ("src/io/calls.npk", "f.date = raw u64_at(b, 112i64, false);", "f.date = raw u64_at(b, 96i64, false);"),
+    ("src/io/calls.npk", '"File exists", "Invalid cross-device link"', '"Invalid cross-device link", "File exists"'),
+    ("src/io/source.npk", "&& a.nanoseconds == b.nanoseconds", ""),
+    ("src/io/source.npk", "a.device == b.device && a.inode == b.inode && a.size == b.size", "a.device == b.device && a.inode == b.inode"),
+    ("src/io/source.npk", "at - s.window.from <= have - len", "at - s.window.from <= have"),
+    ("src/io/source.npk", "if (got < len) { pass Loaded{ at: 0i64, fault: SRC_TOO_SHORT }; }", ""),
+    ("src/io/source.npk", "len <= size && at <= size - len", "at + len <= size"),
+    ("src/io/text.npk", "if (o.mem.used >= PIECE) { drop out_flush(o); }", "if (o.mem.used >= PIECE) { drop region_cut(@o.mem, 0i64); }"),
+    ("src/io/text.npk", "if (at + size - i > digits) { b[i] = pad; continue; }", "if (at + size - i >= digits && n > 9i64) { b[i] = pad; continue; }"),
+    ("src/io/region.npk", "int64:at = r.used;\n    if (n > r.cap - at)", "int64:at = r.used;\n    if (at > 0i64) { at = at - 1i64; }\n    if (n > r.cap - at)"),
+]
+
+
+def build(root, name, level, out):
+    r = subprocess.run([root / "scripts/build.sh", level, f"tests/units/{name}.npk", out], cwd=root, capture_output=True, text=True)
+    return "" if r.returncode == 0 else f"{name} can't be built at {level}: {(r.stdout + r.stderr)[-900:]}"
+
+
+def one(root, name, level):
+    with tempfile.TemporaryDirectory(prefix="npkar-units-") as folder:
+        program = pathlib.Path(folder) / name
+        failed = build(root, name, level, program)
+        if failed:
+            return [failed], 0
+        wrong, count = DRIVERS[name](program)
+        return [f"{level} {line}" for line in wrong], count
+
+
+def self_test():
+    names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "src", "tests/units", "tests/tools.toml", "scripts"],
+                           cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+
+    def planted(row):
+        name, there, instead = row
+        with tempfile.TemporaryDirectory(prefix="npkar-units-") as folder:
+            copy = pathlib.Path(folder)
+            for file in names:
+                if (ROOT / file).exists():
+                    (copy / file).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(ROOT / file, copy / file)
+            os.symlink(ROOT / ".nitpick", copy / ".nitpick")
+            text = (copy / name).read_text()
+            (copy / name).write_text(text.replace(there, instead))
+            wrong = [line for driver in DRIVERS for line in one(copy, driver, "-O0")[0]]
+            if text.count(there) != 1 or not wrong or "can't be built" in wrong[0]:
+                return f"planted in {name}, and not found: {instead!r} (there {text.count(there)} times) {wrong[:1]}"
+        return ""
+
+    with ThreadPoolExecutor(max(2, min(8, (os.cpu_count() or 2)))) as pool:
+        return [missed for missed in pool.map(planted, PLANTED) if missed]
+
+
+def main():
+    jobs = [(name, level) for name in DRIVERS for level in LEVELS]
+    with ThreadPoolExecutor(len(jobs)) as pool:
+        results = list(pool.map(lambda job: one(ROOT, *job), jobs))
+    wrong = [line for lines, _ in results for line in lines]
+    if wrong:
+        print("\n".join(wrong))
+        return 1
+    print(f"{sum(count for _, count in results)} jobs for {len(DRIVERS)} drivers, each built at -O0 and -O2, as they should be")
+    if "--self-test" in sys.argv:
+        missed = self_test()
+        print("\n".join(missed) or f"each of {len(PLANTED)} planted faults is found")
+        return 1 if missed else 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

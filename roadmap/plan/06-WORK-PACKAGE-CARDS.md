@@ -45,7 +45,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 **Read.** Doc 00 §5. `../npkld/src/io/region.npk`, `cursor.npk`, `paths.npk`, `text_buf.npk`, and `../npkld/src/resolve/intern.npk`; `../npkmake/src/sys/sys_ext.npk` for `statx`. In `.nitpick/lib`: `nsys.npk`, `nio.npk`.
 
 **Do.**
-1. `calls.npk`: a typed wrapper for each system call that isn't in the library: `pread64`, `pwrite64`, `statx`, `copy_file_range`, `sendfile`, `fchown`, `fchmod`, `utimensat`, `faccessat2`, `linkat`, `rename`, `unlink`, `readlink`, `flistxattr`, `openat` with `O_TMPFILE`. An interrupted call is made again. Each says which of the kernel's errors it met, in words.
+1. `calls.npk`: a typed wrapper for each system call that isn't in the library: `pread64`, `statx`, `copy_file_range`, `sendfile`, `fchown`, `fchmod`, `utimensat`, `faccessat2`, `linkat`, `rename`, `unlink`, `readlink`, `flistxattr`, `openat` with `O_TMPFILE`. An interrupted call is made again. Each says which of the kernel's errors it met, in words.
 2. `source.npk` (`PORT-03`): open, size and stamp; `src_read(source, at, length, buffer)`, which gives all or an error; a buffer that's used again.
 3. `bytes.npk`: numbers of 16, 32 and 64 bits in either order from a buffer, with the range checked once; find a 0; compare.
 4. `names.npk`: names of any bytes in one growing buffer, each a `NameId`; the last part of a path; the first 15 bytes. Equal names needn't be one.
@@ -54,6 +54,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 7. `tests/units/`: small programs that call these with tables of inputs and answers, and a runner that builds them at both levels. Gate `units`.
 
 **Done when** a file of 5 GB (a sparse one) is read at its end, a file cut short while it's open gives an error and no signal, and `paths` passes 60 pairs that Python's `os.path.relpath` and `realpath` agree with.
+
+**As built.** One more file, `region.npk`, from npkld: memory that grows without moving. A `List` moves when it grows, and views of the names in it would point nowhere, so names and buffers live in regions. `name_text` is such a view; `text_of` is a copy. Nothing writes with `pwrite`: an archive is written from its beginning to its end, which also suits a pipe. Every call gives an `Answer` with the kernel's number, and `error_words` has the C library's words for it. What goes wrong with a source beside that is negative (`SRC_CHANGED`, `SRC_TOO_SHORT`). All sources share one window of 64 KiB or as much as was asked for, so what `src_load` gives holds until the next `src_load`. One driver tries all of `src/io`; a job there is a few words on the command line. Its planted faults showed four holes in the tests, among them that no two loads came from one open file.
 
 ### WP-03 — The thin path
 

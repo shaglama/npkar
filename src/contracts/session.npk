@@ -7,6 +7,7 @@ use "./handles.npk".*;
 use "./ar_spec.npk".*;
 use "./diag_catalog.npk".*;
 use "./rows.npk".*;
+use "../io/region.npk".*;
 
 #[derive(Copy)]
 pub enum:Operation = {
@@ -78,12 +79,21 @@ pub struct:Diag = {
     NameId:detail;           // what stands behind the text, or NO_NAME
 };
 
+// A part of a file in memory. Reading goes on in it as long as it has what's wanted.
+#[derive(Copy)]
+pub struct:Window = {
+    Region:mem;
+    SourceId:source;         // whose part it is, or NO_SOURCE
+    int64:from;              // where in the file it begins
+};
+
 pub struct:Session = {
     Options:opts;
     int32:exit_code;         // the worst so far
 
-    List<uint8>:name_bytes;  // all names one behind the other (io/names.npk)
+    Region:name_bytes;       // all names one behind the other (io/names.npk)
     List<NameRow>:names;
+    Window:window;           // what was read last (io/source.npk)
 
     List<Source>:sources;
     ArchiveKind:kind;        // of the archive that's there, or of the one to be made
@@ -93,6 +103,10 @@ pub struct:Session = {
     List<Place>:places;      // one for each entry
     List<Diag>:diags;
 };
+
+// How much address space is set aside. It costs nothing until it's used, and is less if there's a limit.
+fixed int64:MOST_NAMES  = 274877906944i64;   // 256 GiB
+fixed int64:MOST_WINDOW = 68719476736i64;    // 64 GiB: the symbols of one object
 
 pub func:options_init = Options() never fails {
     pass Options{
@@ -110,7 +124,8 @@ pub func:options_init = Options() never fails {
 pub func:session_init = Session() never fails {
     pass Session{
         opts: raw options_init(), exit_code: EXIT_OK,
-        name_bytes: raw list_init::<uint8>(4096i64), names: raw list_init::<NameRow>(64i64),
+        name_bytes: raw region_reserve(MOST_NAMES), names: raw list_init::<NameRow>(64i64),
+        window: Window{ mem: raw region_reserve(MOST_WINDOW), source: NO_SOURCE, from: 0i64 },
         sources: raw list_init::<Source>(16i64), kind: ArchiveKind.Gnu,
         members: raw list_init::<Member>(16i64), entries: raw list_init::<Entry>(16i64),
         symbols: raw list_init::<NameId>(64i64), places: raw list_init::<Place>(16i64),

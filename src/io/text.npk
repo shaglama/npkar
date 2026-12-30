@@ -1,0 +1,80 @@
+// Text for standard output or a file, written in large pieces (plan doc 02 §4, §10, WP-02).
+//
+// The first error stays. What's put in behind it goes nowhere, and whoever ends the output learns
+// of it. EPIPE says that nobody reads any more; that's an end and no complaint (doc 02 §4.2).
+
+mod:text;
+
+use "./calls.npk".*;
+use "./region.npk".*;
+
+fixed int64:PIECE = 65536i64;
+fixed int64:MOST  = 1073741824i64;
+
+#[derive(Copy)]
+pub struct:Out = {
+    int64:file;
+    Region:mem;
+    int64:fault;         // the kernel's number, or 0
+};
+
+pub func:out_new = Out(int64:file) never fails {
+    pass Out{ file: file, mem: raw region_reserve(MOST), fault: 0i64 };
+};
+
+pub func:out_flush = NIL(Out->:o) never fails {
+    if (o.fault == 0i64 && o.mem.used > 0i64) { o.fault = (raw write_all(o.file, raw region_view(o.mem))).fault; }
+    drop region_cut(@o.mem, 0i64);
+    pass NIL;
+};
+
+pub func:put = NIL(Out->:o, string:text) never fails {
+    int64:at = raw region_room(@o.mem, text.len);
+    drop bytes_put(raw region_view(o.mem), at, text);
+    if (o.mem.used >= PIECE) { drop out_flush(o); }
+    pass NIL;
+};
+
+pub func:put_byte = NIL(Out->:o, uint8:c) never fails {
+    int64:at = raw region_room(@o.mem, 1i64);
+    uint8[]:b = raw region_view(o.mem);
+    b[at] = c;
+    pass NIL;
+};
+
+// A number in base 8, 10 or 16, behind as many `pad` as it takes for `width` places.
+func:put_in_base = NIL(Out->:o, int64:n, int64:base, int64:width, uint8:pad) never fails requires (n >= 0i64 && base >= 2i64) {
+    int64:digits = 1i64;
+    int64:rest = n / base;
+    while (rest > 0i64) decreases rest { digits = digits + 1i64; rest = rest / base; }
+    int64:size = is (width > digits) : width : digits;
+    int64:at = raw region_room(@o.mem, size);
+    uint8[]:b = raw region_view(o.mem);
+    rest = n;
+    int64:i = at + size;
+    while (i > at) decreases i {
+        i = i - 1i64;
+        if (at + size - i > digits) { b[i] = pad; continue; }
+        int64:d = rest % base;
+        b[i] = (is (d < 10i64) : 48i64 + d : 87i64 + d) =>! uint8;
+        rest = rest / base;
+    }
+    pass NIL;
+};
+
+// In base 10, a minus sign counting as a place.
+pub func:put_number = NIL(Out->:o, int64:n, int64:width) never fails {
+    if (n >= 0i64) { pass raw put_in_base(o, n, 10i64, width, 32u8); }
+    int64:digits = 1i64;
+    int64:rest = 0i64 - (n / 10i64);
+    while (rest > 0i64) decreases rest { digits = digits + 1i64; rest = rest / 10i64; }
+    int64:left = width - (digits + 1i64);
+    while (left > 0i64) decreases left { drop put_byte(o, 32u8); left = left - 1i64; }
+    drop put_byte(o, 45u8);
+    if (digits > 1i64) { drop put_in_base(o, 0i64 - (n / 10i64), 10i64, 0i64, 32u8); }
+    pass raw put_in_base(o, 0i64 - (n % 10i64), 10i64, 0i64, 32u8);
+};
+
+pub func:put_two = NIL(Out->:o, int64:n) never fails { pass raw put_in_base(o, n, 10i64, 2i64, 48u8); };
+pub func:put_hex = NIL(Out->:o, int64:n) never fails { pass raw put_in_base(o, n, 16i64, 0i64, 32u8); };
+pub func:put_octal = NIL(Out->:o, int64:n) never fails { pass raw put_in_base(o, n, 8i64, 0i64, 32u8); };
