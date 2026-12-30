@@ -86,7 +86,7 @@ func:entry_of_file = Entry(Session->:s, NameId:path, Dates:dates) never fails {
         pass e;
     }
     e.len = src.size;
-    if (s.opts.real_data) {
+    if (src.size > 250i64 || s.opts.real_data) {
         e.date = is (dates.fixed_one) : dates.date : src.date;
         e.owner = src.owner;
         e.group = src.group;
