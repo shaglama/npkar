@@ -222,3 +222,20 @@ def worked_example(t):
                      (280, b"488 "), (292, b"\x7fELF")):
         same(got[at:at + len(want)], want, f"what stands at {at}")
     same(len(got), 780, "the length")
+
+
+@case(differs={"gnu": "leaves digits of the old number behind the name"})
+def names_with_digits_left_behind(t):
+    """When GNU ar cuts a long name to its last part, it writes that over the number in the header, and digits of it may stay there. They're no part of the name, and npkar leaves none."""
+    names = ["some/directory/of/a", "some/directory/of/b"]
+    for name in names:
+        t.file(name, name[-1])
+    t.file("c", "c")
+    whole = model.gnu([Member(name, b"x") for name in "abc"])
+    t.file("old.a", whole.replace(b"b/  ", b"b/1 ").replace(b"c/     ", b"c/12345"))
+    t.names("old.a", "a", "b", "c")
+    t.good("d", "old.a", "b")
+    t.is_archive("old.a", model.gnu([Member(name, b"x") for name in "ac"]))
+    t.good("rcP", "x.a", *names)
+    t.good("q", "x.a", "c")
+    t.is_archive("x.a", model.gnu([Member(name, name.encode()) for name in "abc"]))

@@ -33,7 +33,6 @@ struct:Parser = {
     List<NameId>:rest;   // those that are neither options nor letters
     bool:options;        // no `--` has ended them. In front of the operation it does nothing
     bool:has_letters;    // an operation was given, with a dash or without
-    bool:index_too;      // s, which is an operation only if there's no other
     bool:by_number;      // N
     bool:in_order;       // POSIXLY_CORRECT: the first word that's no option ends them
     Asked:asked;
@@ -72,7 +71,7 @@ func:do_option = NIL(Session->:s, Parser->:p, Does:does, NameId:value) never fai
         (Does.OpExtract) { drop operation(s, p, Operation.Extract); },
         (Does.OpScript)  { drop operation(s, p, Operation.Script); },
         (Does.OpCheck)   { drop operation(s, p, Operation.Check); },
-        (Does.OpIndex, Does.MakeIndex) { p.index_too = true; p.has_letters = true; s.opts.make_index = true; s.opts.no_index = false; },
+        (Does.OpIndex, Does.MakeIndex) { p.has_letters = true; s.opts.make_index = true; s.opts.no_index = false; },
         (Does.NoIndex)     { s.opts.no_index = true; s.opts.make_index = false; },
         (Does.PlaceBehind) { s.opts.position = Where.Behind; },
         (Does.PlaceBefore) { s.opts.position = Where.Before; },
@@ -80,7 +79,11 @@ func:do_option = NIL(Session->:s, Parser->:p, Does:does, NameId:value) never fai
         (Does.NoData)      { s.opts.real_data = false; },
         (Does.RealData)    { s.opts.real_data = true; },
         (Does.CutNames)    { s.opts.cut_names = true; },
-        (Does.LibDeps)     { s.opts.has_libdeps = true; s.opts.libdeps = value; },
+        (Does.LibDeps)     {
+            if (s.opts.has_libdeps) { drop wrong(s, CLI_DOESNT_FIT, "l is given twice"); }
+            s.opts.has_libdeps = true;
+            s.opts.libdeps = value;
+        },
         (Does.OpenArchives) { s.opts.open_archives = true; },
         (Does.ByNumber)    { p.by_number = true; },
         (Does.KeepDates)   { s.opts.keep_dates = true; },
@@ -168,6 +171,26 @@ func:read_long = NIL(Session->:s, Parser->:p, NameId:word) never fails {
     pass raw do_option(s, p, p.table[row].does, value);
 };
 
+func:read_plain_letters = NIL(Session->:s, Parser->:p, NameId:word) never fails {
+    bool:is_dash = raw same_text(raw name_text(s, word), "-");
+    if (is_dash) { drop wrong(s, CLI_NO_OPERATION, "a dash alone"); }
+    pass raw read_letters(s, p, word, is (is_dash) : 1i64 : 0i64);
+};
+
+// If all options together don't say what's to be done, the next word has letters too, and the next one: `ar c r x.a a.o`.
+func:find_operation = NIL(Session->:s, Parser->:p) never fails {
+    while (s.opts.operation == Operation.Nothing && !s.opts.make_index && p.asked == Asked.Work && s.exit_code == EXIT_OK && p.rest.count > 0i64) unbounded { // each round takes a word
+        List<NameId>:words = raw list_init::<NameId>(p.rest.count);
+        for (int64:i in 0i64...p.rest.count) { drop list_push(@words, p.rest[i]); }
+        p.rest = raw list_init::<NameId>(16i64);
+        p.words = move(words);
+        p.at = 1i64;
+        drop read_plain_letters(s, p, p.words[0i64]);
+        while (p.at < p.words.count) decreases p.words.count - p.at { drop list_push(@p.rest, p.words[p.at]); p.at = p.at + 1i64; }
+    }
+    pass NIL;
+};
+
 func:read_words = NIL(Session->:s, Parser->:p) never fails {
     while (p.at < p.words.count) decreases p.words.count - p.at {
         NameId:word = p.words[p.at];
@@ -177,10 +200,8 @@ func:read_words = NIL(Session->:s, Parser->:p) never fails {
             if (w.ptr[1i64] != 45u8) { drop read_letters(s, p, word, 1i64); }
             else if (w.len == 2i64) { p.options = !p.has_letters; }
             else { drop read_long(s, p, word); }
-        } else if (p.options && !p.has_letters) {
-            if (raw same_text(w, "-")) { drop wrong(s, CLI_NO_OPERATION, "a dash alone"); }
-            drop read_letters(s, p, word, is (raw same_text(w, "-")) : 1i64 : 0i64);
-            p.has_letters = true;
+        } else if (p.at == 1i64 && !s.opts.as_ranlib) { // the first one has letters, with a dash or without
+            drop read_plain_letters(s, p, word);
         } else {
             drop list_push(@p.rest, word);
             if (p.in_order) { p.options = false; }
@@ -248,6 +269,7 @@ func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
     if (s.opts.operation == Operation.Check && raw changes_something(@s.opts)) { pass raw wrong(s, CLI_DOESNT_FIT, "--check looks at archives and takes no other letters than v"); }
     if (s.opts.operation == Operation.Script) { pass NIL; }
     if (s.opts.operation == Operation.Index) { p.by_number = false; s.opts.only_newer = false; } // they mean nothing there
+    if (s.opts.operation == Operation.Index || (s.opts.operation == Operation.List && s.opts.make_index)) { s.opts.position = Where.AtEnd; } // nor does PLACE
     if (s.opts.open_archives && s.opts.operation != Operation.Append) { drop wrong(s, CLI_DOESNT_FIT, "L goes with q"); }
     bool:is_r = (s.opts.make_index || s.opts.no_index) && !s.opts.open_archives; // qs and qS are r
     if (s.opts.operation == Operation.Append && is_r) { s.opts.operation = Operation.Replace; }
@@ -265,7 +287,7 @@ func:check_modifiers = NIL(Session->:s, Parser->:p) never fails {
 pub func:read_command = Asked(Session->:s, cstring[]:argv) never fails {
     Parser:p = Parser{
         table: raw option_table(), words: raw list_init::<NameId>(16i64), at: 0i64, rest: raw list_init::<NameId>(16i64),
-        options: true, has_letters: false, index_too: false, by_number: false, in_order: (raw variable("POSIXLY_CORRECT")).there, asked: Asked.Work
+        options: true, has_letters: false, by_number: false, in_order: (raw variable("POSIXLY_CORRECT")).there, asked: Asked.Work
     };
     s.opts.as_ranlib = argv.len > 0i64 && raw names_ranlib(string_from_bytes(argv[0i64].ptr, argv[0i64].len));
     if (s.opts.as_ranlib) { // its options are others, and all words beside them are archives
@@ -282,6 +304,7 @@ pub func:read_command = Asked(Session->:s, cstring[]:argv) never fails {
         pass Asked.Nothing;
     }
     drop read_words(s, @p);
+    if (!s.opts.as_ranlib) { drop find_operation(s, @p); }
     if (s.exit_code != EXIT_OK) { pass Asked.Nothing; }
     if (p.asked != Asked.Work) { pass p.asked; }
     if (s.opts.as_ranlib) {
@@ -290,7 +313,7 @@ pub func:read_command = Asked(Session->:s, cstring[]:argv) never fails {
         for (int64:i in 0i64...p.rest.count) { drop list_push(@s.opts.words, p.rest[i]); }
         pass Asked.Work;
     }
-    if (s.opts.operation == Operation.Nothing && p.index_too) { s.opts.operation = Operation.Index; }
+    if (s.opts.operation == Operation.Nothing && s.opts.make_index) { s.opts.operation = Operation.Index; }
     if (s.opts.operation == Operation.Nothing) { drop wrong(s, CLI_NO_OPERATION, "--help shows what there is"); pass Asked.Nothing; }
     drop check_modifiers(s, @p);
     if (s.exit_code == EXIT_OK && s.opts.operation != Operation.Script) { drop share_out(s, @p); }

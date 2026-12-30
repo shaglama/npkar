@@ -36,8 +36,8 @@ func:digit_of = int64(uint8:c) never fails {
     pass is (small >= 97i64 && small <= 102i64) : small - 87i64 : 16i64;
 };
 
-// The number that a text begins with, the way C writes it: 0x in front makes it one of base 16, and 0 one of base 8. 0 if there's none, and
-// -1 if it's too big: so says the C library, and so GNU ar.
+// The number that a text begins with, the way C writes it: 0x in front makes it one of base 16, 0b one of base 2, and 0 one of base 8. 0 if there's
+// none, and -1 if it has more than 64 bits: so says the C library, and so GNU ar. If it needs all of them, it's one that doesn't fit into a header.
 func:number_in_front = int64(string:t) never fails {
     int64:i = 0i64;
     while (i < t.len && (t.ptr[i] == 32u8 || (t.ptr[i] >= 9u8 && t.ptr[i] <= 13u8))) decreases t.len - i { i = i + 1i64; }
@@ -46,11 +46,16 @@ func:number_in_front = int64(string:t) never fails {
     int64:base = 10i64;
     if (i < t.len && t.ptr[i] == 48u8) {
         base = 8i64;
-        if (i + 2i64 < t.len && (t.ptr[i + 1i64] | 32u8) == 120u8 && (raw digit_of(t.ptr[i + 2i64])) < 16i64) { base = 16i64; i = i + 2i64; }
+        uint8:letter = is (i + 2i64 < t.len) : t.ptr[i + 1i64] | 32u8 : 0u8;
+        if (letter == 120u8 && (raw digit_of(t.ptr[i + 2i64])) < 16i64) { base = 16i64; i = i + 2i64; }
+        else if (letter == 98u8 && (raw digit_of(t.ptr[i + 2i64])) < 2i64) { base = 2i64; i = i + 2i64; }
     }
     int64:n = 0i64;
     while (i < t.len && (raw digit_of(t.ptr[i])) < base) decreases t.len - i {
-        if (n > MOST_SECONDS / base) { pass 0i64 - 1i64; }
+        if (n > MOST_SECONDS / base) {
+            bool:is_last = i + 1i64 == t.len || (raw digit_of(t.ptr[i + 1i64])) >= base;
+            pass is (is_last && n <= (9223372036854775807i64 / base) * 2i64) : MOST_SECONDS : 0i64 - 1i64;
+        }
         n = (n * base) + (raw digit_of(t.ptr[i]));
         i = i + 1i64;
     }

@@ -225,3 +225,12 @@ def index_whose_names_are_all_the_same_text(t):
     t.file("x.a", model.MAGIC + model.header("__.SYMDEF SORTED", len(body)) + body + model.header("a", 2) + b"hi")
     true(len(t.good("t", "--json", "x.a").out) < 1_000_000, "the list is far longer than the archive")
     t.refused("--check", "x.a", about="its names", code="ARC-016")
+
+
+@case(differs=NO_CHECK)
+def check_of_assembly_that_nobody_can_read(t):
+    """If LLVM's code has assembly with conditions or macros in it, npkar can't tell which names it has, and doesn't call an index wrong for that."""
+    t.file("c.c", 'asm(".if 0\\n.globl never\\nnever: ret\\n.endif\\n.globl there\\nthere: ret");\n')
+    t.command([str(LLVM_BIN / "clang"), "-c", "-flto", "c.c", "-o", "c.o"])
+    t.file("x.a", model.gnu([Member("c.o", t.bytes("c.o"), ["there"])]))
+    t.says("--check", "x.a", out="")

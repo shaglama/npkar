@@ -1,5 +1,6 @@
 """Scripts of the MRI librarian, with -M. Doc 02 §7."""
 import os
+import stat
 
 import model
 import objects
@@ -426,3 +427,23 @@ def script_with_a_name_too_many(t):
     for line in ("save now", "create y.a z.a", "addlib one.a (a", "addlib one.a one.a", "addmod (a)", "list all", "create", "directory"):
         script(t, "create x.a", "addmod a", line, "save", "end", code=1)
         true(not t.there("x.a"), f"there should be no archive after {line!r}")
+
+
+@case(differs={"gnu": "waits for ever", "llvm": "puts a file in its place"})
+def script_makes_no_file_of_a_pipe(t):
+    """CREATE replaces a file, and nothing else."""
+    t.files("a")
+    os.mkfifo(t.path / "x.a")
+    script(t, "create x.a", "addmod a", "save", "end", code=1)
+    true(stat.S_ISFIFO(t.stat("x.a").st_mode), "the pipe should be there still")
+
+
+@case(differs={"gnu": "has no --format, and no kind for macOS", "llvm": "makes its own kind of it"})
+def script_opens_an_archive_without_members(t):
+    """An archive without members gets the kind that --format names or that its first member asks for, as if it were new."""
+    t.files("a")
+    t.file("m.o", objects.macho("_foo"))
+    for words, name, want in ((["--format=bsd"], "a", model.bsd([Member("a", b"a\n")])), ([], "m.o", model.bsd([Member("m.o", t.bytes("m.o"), ["_foo"])], darwin=True)), ([], "a", model.gnu([Member("a", b"a\n")]))):
+        t.file("x.a", model.MAGIC)
+        t.good("-M", *words, given=f"open x.a\naddmod {name}\nsave\n".encode())
+        t.is_archive("x.a", want)

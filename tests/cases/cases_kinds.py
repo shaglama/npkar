@@ -215,3 +215,42 @@ def weak_names_of_windows_in_other_kinds(t):
     # The first member makes it one of macOS, and that's known only when all files have been read
     t.good("rc", "macos.a", first.name, o.name)
     t.is_archive("macos.a", model.bsd([first, o], darwin=True))
+
+
+@case(differs={"gnu": "makes no such archives, and changes them to its own kind"})
+def objects_of_macos_among_others_of_the_bsds(t):
+    """An archive of the BSDs stays one with an object of macOS in it, and all contents keep their bytes. Only if all begin and end at a multiple of 8 it's taken for one of macOS."""
+    o, text = Member("m.o", objects.macho("_foo") + b"\0\0", ["_foo"]), Member("a", b"a\n")
+    for m in (o, text):
+        t.file(m.name, m.data)
+    t.good("rc", "--format=bsd", "x.a", "a", "m.o")
+    whole = model.bsd([text, o])
+    t.is_archive("x.a", whole)
+    t.good("s", "x.a")
+    t.is_archive("x.a", whole)
+    t.says("p", "x.a", "a", out="a\n")
+    t.good("d", "x.a", "a")
+    t.is_archive("x.a", model.bsd([o]))
+
+
+@case(differs={"gnu": "cuts them to their last parts, and makes its own kind of the archive"})
+def paths_in_other_kinds_are_kept(t):
+    """A member of an archive of llvm-ar's kinds may be called by a whole path, and keeps that when the archive changes."""
+    members = [Member("first/directory/of/w.obj", objects.coff("one"), ["one"]), Member("second/directory/of/w.obj", objects.coff("two"), ["two"])]
+    text = Member("text", b"text\n")
+    t.file("text", text.data)
+    for kind, make in (("bsd", model.bsd), ("coff", model.coff)):
+        t.file(f"{kind}.a", make(members))
+        t.good("s", f"{kind}.a")
+        t.is_archive(f"{kind}.a", make(members))
+        t.good("q", f"{kind}.a", "text")
+        t.is_archive(f"{kind}.a", make([*members, text]))
+
+
+@case(differs=NO_FORMAT)
+def index_of_nothing_in_other_kinds(t):
+    """`s` gives an archive without members the kind that --format names, with an empty index where that kind has one."""
+    for kind, want in (("bsd", model.bsd([])), ("darwin", model.bsd([], darwin=True)), ("coff", model.coff([]))):
+        t.file("x.a", model.MAGIC)
+        t.good("s", f"--format={kind}", "x.a")
+        t.is_archive("x.a", want)

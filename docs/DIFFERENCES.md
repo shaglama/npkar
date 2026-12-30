@@ -1,6 +1,6 @@
 # Differences from GNU ar and llvm-ar
 
-npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 348 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
+npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 372 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
 
 - GNU `ar` [loses or damages something](#what-gnu-ar-loses);
 - it [calls a failure a success, or never ends](#what-gnu-ar-calls-a-success);
@@ -44,12 +44,14 @@ In a build that works, nothing. Else, these:
 | `ra PLACE` replaces PLACE itself, or the member right after it | drops the new file, and says that it's in | replaces it | `replacing_the_place_itself` |
 | `r` gets two files of one name, the first without a directory | drops the second one, or moves its member | replaces both in their places | `replacing_two_of_one_name` |
 | `r` gets three files of one path for a thin archive that has two of them | drops the third one | adds it | `replacing_two_and_adding_one_of_one_path` |
+| an archive of the BSDs or Windows has whole paths for names, and is changed | cuts them, and two members may have one name then | keeps them | `paths_in_other_kinds_are_kept` |
 | an archive with code for ARM64EC is changed | drops all indexes but the usual one, and no linker finds that code any more | makes them anew | `changing_an_archive_for_arm64ec` |
 | a name has exactly 15 bytes and a space in it | ends it there when it's read again, and damages the archive with the next change | reads all of it | `name_of_15_bytes_with_a_space` |
 | a file is called `__.SYMDEF`, `#1/5` or the like | writes an archive that it can't read, or loses the name | stores it so that it can be read | `names_that_look_like_something_else` |
 | `/dev/stdin` is added and is a pipe | adds an empty member | error | `pipe_on_standard_input_is_no_member` |
 | `T` stands with `d`, `m`, `s` or `ts`, and the archive is an ordinary one | makes a thin one of it, and throws all contents away | error | `T_changes_no_ordinary_archive`, `T_with_ts_changes_no_ordinary_archive` |
 | `DIRECTORY` in a script names an archive or an object as the file for the table | writes the table over it | error | `script_with_a_directory_over_an_archive` |
+| an archive goes into a thin one, and its place there has too many digits | writes over the next field, and can't read the archive again | error | `thin_archive_with_numbers_that_dont_fit` |
 | a thin archive is given by its path from the root | stores paths under which it can't find the files | stores the right ones | `thin_archive_by_its_whole_path` |
 | an archive goes into a thin one, and one of its files is gone | leaves the member out, and succeeds | error | `opened_archive_whose_file_is_gone` |
 | an archive goes into a thin one twice | drops what's between or after them with the next change | keeps all | `archive_twice_in_a_thin_archive` |
@@ -69,8 +71,11 @@ In a build that works, nothing. Else, these:
 | `ranlib` gets an option that it doesn't know | goes on | error | `ranlib_with_an_unknown_option` |
 | a new archive gets itself as a member | takes the empty file that it has just made | error | `new_archive_in_itself` |
 | a damaged archive goes into a thin one | puts its name in | error | `opened_archive_that_is_damaged` |
+| an archive of Windows has special members that only Microsoft's tools make, and is changed | drops them | drops them, with a warning | `other_special_members_of_windows` |
+| many headers have one name without an end | asks for more memory than there is | error | `name_without_an_end` |
+| `SOURCE_DATE_EPOCH` is too large for a header | cuts off its last digits | error | `dates_of_the_environment_that_dont_fit` |
 | the only operation is `-` | waits for a script, for ever | error | `dash_alone` |
-| the archive is a named pipe | waits for somebody to write, for ever | error | `pipe_in_the_place_of_a_file` |
+| the archive is a named pipe | waits for somebody to write or read, for ever | error | `pipe_in_the_place_of_a_file`, `script_makes_no_file_of_a_pipe` |
 | `x` finds a named pipe in the place of a file | waits for somebody to read, for ever | error | `extracting_into_a_pipe` |
 | an object is damaged, or only looks like one | makes an index for it, and may print a plugin's complaint on standard output | takes it for a file | `broken_object_is_just_a_file`, `windows_objects_with_odd_headers` |
 | a script has a mistake | goes on, and writes the archive | stops with an error | `script_with_a_mistake`, `script_with_a_name_too_many` |
@@ -86,6 +91,7 @@ In a build that works, nothing. Else, these:
 | a long name has a backslash in it | takes that for a slash | reads it as it is | `long_name_with_a_backslash` |
 | one has a newline in it | ends there | reads all of it | `long_name_with_a_newline` |
 | the same in an archive of Windows, after a slash | ends there | reads all of it | `windows_name_with_a_newline_behind_a_slash` |
+| a long name is cut to its last part | leaves digits of the number that stood there behind it | leaves none, and knows such names | `names_with_digits_left_behind` |
 | a name without a slash after it has a space | ends there | cuts only the spaces at the end | `names_without_a_slash` |
 | an archive of the BSDs is listed | shows `__.SYMDEF` as a member | knows that it's the index | `index_of_the_bsds_is_no_member` |
 | two fields of a header touch each other | reads one number | reads both | `fields_that_are_full` |
@@ -94,6 +100,7 @@ In a build that works, nothing. Else, these:
 | a file of a thin archive is gone | refuses the archive | lists all, prints what's there, and can delete the member | `thin_member_whose_file_is_gone`, `thin_archive_prints_what_is_there` |
 | a file of a thin archive has another size now | cuts it, or refuses it | prints it as it is | `thin_member_is_printed_as_it_is_now` |
 | an archive in a thin one has changed | refuses the thin one | lists it, with the place for the name | `thin_member_in_an_archive_that_has_changed` |
+| `ld -r` has joined an object with LLVM's own code and others | lists the names of one part, or none | lists all | `index_of_joined_objects_with_llvms_code` |
 | an import library gets an index | lists names of sections too | lists what a program can use | `index_of_an_import_library` |
 | a member is an S-record or Intel hex | makes an index for it | takes it for a file | `text_that_a_loader_reads_is_a_file` |
 | a script has tabs, quotes or letters beyond ASCII in a name | prints them, and takes them for spaces | takes tabs for spaces, and the others for a part of the name | `script_with_other_characters` |

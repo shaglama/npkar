@@ -10,7 +10,7 @@ npkar -M [< SCRIPT]
 npkar-ranlib [OPTIONS] ARCHIVE...
 ```
 
-1. **`@FILE`** is replaced by the words in the file, before anything else is looked at. White space parts them; `'…'` holds everything in it together as it stands, `"…"` all but a backslash in front of a quote or a backslash, and outside of both a backslash takes the meaning from what's behind it (`case:quotes_in_a_file_of_words`). A backslash that's the last character of the file goes. An empty pair of quotes is an empty word. The file may be a pipe (`case:words_from_a_pipe`). The words may name another file; 2,000 replacements are an error, so a file that names itself is found, and so is a directory in a file's place (`case:file_of_words_that_names_itself`). If there's no such file, the word stands for itself (`case:words_from_a_file`, `case:file_of_words_that_names_another`, `case:file_of_words_that_isnt_there`).
+1. **`@FILE`** is replaced by the words in the file, before anything else is looked at. White space parts them; `'…'` holds everything in it together as it stands, `"…"` all but a backslash in front of a quote, a backslash or a newline, and outside of both a backslash takes the meaning from what's behind it (`case:quotes_in_a_file_of_words`). A backslash that's the last character of the file goes. An empty pair of quotes is an empty word. The file may be a pipe (`case:words_from_a_pipe`). The words may name another file; 2,000 replacements are an error, so a file that names itself is found, and so is a directory in a file's place (`case:file_of_words_that_names_itself`). If there's no such file, the word stands for itself (`case:words_from_a_file`, `case:file_of_words_that_names_another`, `case:file_of_words_that_isnt_there`).
 2. **Letters.** The first word that's no option, nor the value of one, is the operation and its modifiers in any order; if it's the first word of all, it may have a dash or not (`case:letters_with_or_without_a_dash`). So `--plugin NAME rcs x.a` and `--thin rc x.a` work (`case:options_before_the_operation`), which is how `gcc-ar` calls `ar`. If the operation came with a dash, as in `-v -t`, there's no such word. All words that begin with a dash are options, wherever they stand (`case:options_behind_the_archive`), up to a `--` (`case:names_behind_two_dashes`). In front of the operation, `--` does nothing. A dash among letters without one in front is a `--`, and each letter behind it a word with a dash of its own (`case:dashes_around_the_letters`). A long one may be cut to what still says which it is (`case:long_options_may_be_cut`, `case:long_option_that_could_be_two`). `-` alone is an error (`case:dash_alone`).
 3. **Then**, in this order: PLACE, if `a`, `b` or `i` is given; NUMBER, if `N` is; the archive; the names.
 4. **Which program.** If the last part of the name that it's called by has `ranlib` in it, it's `ranlib` (§8).
@@ -160,7 +160,7 @@ Each member is written to a file of its name in the current directory, or in tha
 
 GNU `ar` writes the new archive to a temporary file, then empties the old one and copies that into it. If the disk is full or somebody presses Ctrl-C during the copy, half of a library is left. `npkar`:
 
-1. **Take a turn.** If the archive is there, it's locked before it's read (`F_OFD_SETLK`), and stays so until the new one is in its place. Whether it's there is asked once, by opening it for the lock: whoever found none makes a new one, also if another one appears a moment later (step 3). Another `npkar` waits for that, and then looks at the new one. So when `make -j` adds objects to a library one by one, none gets lost, and none fails: with GNU `ar`, 279 of 300 did. After half a minute it goes on without a lock, and a warning says so (`NPKAR-FILE-008`). Other programs don't notice; `flock` has locks of another kind.
+1. **Take a turn.** If the archive is there, it's locked before it's read (`F_OFD_SETLK`), and stays so until the new one is in its place. Whether it's there is asked once, by opening it for the lock: whoever found none makes a new one, also if another one appears a moment later (step 3). Another `npkar` waits for that, and then looks at the new one. So when `make -j` adds objects to a library one by one, none gets lost, and none fails: with GNU `ar`, 279 of 300 did. If half a minute passes in which nobody has written to the archive, it goes on without a lock, and a warning says so (`NPKAR-FILE-008`). Other programs don't notice; `flock` has locks of another kind.
 2. **Find the file.** If the archive is a symbolic link, that's followed to the end, so a link stays a link (`case:link_to_an_archive_stays_a_link`). All else of its path is left to the kernel: there's no archive at `build/` or `missing/../x.a` (`case:new_archive_at_a_path_that_isnt_there`), and it does no harm if a directory above the current one is closed (`case:archive_below_a_closed_directory`). If the archive is there, `faccessat2` with `AT_EACCESS` has to allow writing: who takes that right away means the archive, also if the directory would let a new file take its place (`case:archive_that_cant_be_written`).
 3. **Make the new one** in the same directory, without a name (`O_TMPFILE`), or where the file system can't do that, as `.npkar-PID-N`. Everything is written before the old one is touched, and has arrived: over a network, or where there are quotas, only the end of a descriptor tells of an error, so a second descriptor is closed first. If somebody has changed the archive meanwhile, or put another one in its place, that's an error (`NPKAR-FILE-004`), and theirs stays. If an archive appears where there was none, all begins again with that. If nothing can be made in the directory, that's an error, as for GNU `ar`.
 4. **Give it what the old one had**: owner, group, mode (`case:archive_keeps_its_mode`), and extended attributes with the access list. What it got from its directory instead goes (`case:archive_keeps_its_attributes`). Setuid goes too, and setgid if the group may run the file, as whenever somebody writes to a file (`case:archive_loses_the_bits_that_run_it_for_others`). A new archive has 666 less the umask (`case:new_archive_obeys_the_umask`), or what its directory's access list says.
@@ -204,6 +204,7 @@ The language of the MRI librarian, from standard input, which is read to its end
 - The first mistake ends the script with an error and the number of its line. What was saved before stays, and nothing else is written or left behind (`case:script_with_a_mistake`, `case:script_with_a_name_too_many`, `case:script_without_an_archive`, `case:script_leaves_nothing_behind`). So does an archive or a table that can't be written (`case:script_that_cant_save`, `case:script_with_a_directory_that_cant_be_written`).
 - One library may be added twice (`case:script_adds_a_library_and_a_part_of_it`).
 - `LIST` names the archive as `CREATE` or `OPEN` did (`case:script_lists_by_the_name_of_the_archive`).
+- An archive without members that `OPEN` opens gets its kind as a new one does (`case:script_opens_an_archive_without_members`), and `CREATE` replaces a file and nothing else (`case:script_makes_no_file_of_a_pipe`).
 - What else the command line says doesn't count, but for `U`, `o`, `v`, `--output` and `--format` (`case:script_beside_other_letters`).
 
 ## 8. `ranlib`
@@ -252,18 +253,24 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:replacing_the_place_itself` | A | drops the new file, and says that it replaced the old one, if that's PLACE itself or stands right behind it with `a` | replaces it |
 | `case:replacing_two_of_one_name` | A | the same with the second of two files of one name, if the first was given without a directory and the two members are neighbours; if they aren't, moves the second member there | replaces both, each in its place |
 | `case:replacing_two_and_adding_one_of_one_path` | A | drops the third of three files of one path in a thin archive that has two of them, and says that it's in | adds it |
+| `case:paths_in_other_kinds_are_kept` | A | cuts paths in archives of the BSDs and Windows to their last parts, so that two members may have one name | keeps them |
 | `case:changing_an_archive_for_arm64ec` | A | drops the third index of Windows too, and no linker finds the names of ARM64EC any more | makes it anew |
 | `case:name_of_15_bytes_with_a_space` | A | ends such a name at the space when it's read again, and damages the header with the next change | reads all of it |
 | `case:names_that_look_like_something_else` | A | stores `__.SYMDEF`, `#1/5` and the like in the header, and can't read the archive any more, or loses the name and a part of the contents | stores them in the table of long names |
 | `case:pipe_on_standard_input_is_no_member` | A | stores `/dev/stdin` as an empty member if it's a pipe | error |
 | `case:T_with_ts_changes_no_ordinary_archive` | A | the same with `ts` | error |
 | `case:T_changes_no_ordinary_archive` | A | makes a thin archive of it with `d`, `m` or `s`, and throws the contents of all members away | error |
+| `case:thin_archive_with_numbers_that_dont_fit` | A | writes the place of a member in another archive over the next field if it's too long, and can't read the archive any more | error |
 | `case:thin_archive_by_its_whole_path` | A | stores the ways to the files as they are from here, and can't find them again | stores the ways from the archive |
 | `case:opened_archive_whose_file_is_gone` | A | leaves the member out, and succeeds | error |
 | `case:archive_twice_in_a_thin_archive` | A | doesn't see what stands between or behind the members that come again, and drops it with the next change | sees all |
 | `case:dependencies_of_a_thin_archive` | A | stores the way to a file that it has just removed | error |
 | `case:new_archive_in_itself` | B | takes the archive that it has just begun for the file that isn't there, and succeeds | error |
+| `case:other_special_members_of_windows` | B | drops members of Windows that nobody else can make, and says nothing | a warning |
+| `case:name_without_an_end` | B | asks for more memory than there is if many headers have one name without an end | error |
+| `case:dates_of_the_environment_that_dont_fit` | B | cuts off the last digits of a number in `SOURCE_DATE_EPOCH` that's too long, and succeeds | error |
 | `case:dash_alone` | B | waits for a script, for ever | error |
+| `case:script_makes_no_file_of_a_pipe` | B | waits for somebody to read a named pipe that `CREATE` names, for ever | error |
 | `case:script_adds_a_library_and_a_part_of_it` | B | doesn't end | adds both |
 | `case:ranlib_with_an_unknown_option` | B | says that it doesn't know it, goes on and succeeds | error |
 | `case:names_with_v_that_cant_be_written` | B | succeeds, though what `v` prints can't be written | error |
@@ -289,6 +296,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:full_paths_are_read_again` | C | cuts a path in a header at its first slash | reads all of it |
 | `case:long_name_with_a_backslash` | C | takes a backslash for a slash, and doesn't find the member by its name | reads it as it is |
 | `case:long_name_with_a_newline` | C | ends the name at the newline | reads all of it |
+| `case:names_with_digits_left_behind` | C | leaves digits of the old number behind a name that it has cut, which others then take for a part of it | leaves none, and knows such names |
 | `case:names_without_a_slash` | C | ends the name at the first space | cuts the spaces at the end |
 | `case:index_of_the_bsds_is_no_member` | C | lists `__.SYMDEF` | knows it |
 | `case:fields_that_are_full` | C | reads two fields as one number | reads each by its width |
@@ -299,6 +307,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:thin_archive_prints_what_is_there` | C | can't even open the archive | prints what's there, and says what isn't |
 | `case:thin_member_is_printed_as_it_is_now` | C | prints as many bytes as it had when it was added, and refuses a file that has fewer now | prints the file |
 | `case:thin_member_in_an_archive_that_has_changed` | C | the same | lists it, and calls the member `ARCHIVE:PLACE` |
+| `case:index_of_joined_objects_with_llvms_code` | C | has the names of one part of what `ld -r` has joined, or none, and no linker finds the others | has all |
 | `case:index_of_an_import_library` | C | has names of sections in the index | has the names that a program can use |
 | `case:windows_name_with_a_newline_behind_a_slash` | C | ends such a name at the slash | reads all of it |
 | `case:text_that_a_loader_reads_is_a_file` | C | makes an index for S-records and Intel hex, which no linker asks | takes them for files |
@@ -326,6 +335,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:check_of_an_index_for_code_of_clang` | D | the same | |
 | `case:index_whose_names_are_all_the_same_text` | D | has no `--json` | has it |
 | `case:check_goes_on` | D | the same | |
+| `case:check_of_assembly_that_nobody_can_read` | D | has no `--check` | has it |
 | `case:script_with_other_characters` | C | prints tabs, quotes and all that isn't ASCII, and takes them for spaces | takes tabs for spaces and all others for a part of the name |
 | `case:table_whose_last_row_ends_in_a_slash` | C | takes the slash for a part of the name, if the newline behind it is missing | ends the name there |
 | `case:script_lists_by_the_name_of_the_archive` | C | names its temporary file in the first line of `LIST` | names the archive |
@@ -347,6 +357,10 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:format_coff_for_arm64ec_goes_by_the_triple_of_llvms_code` | D | the same | |
 | `case:members_called_like_the_index_of_the_bsds` | D | the same | |
 | `case:modes_of_files_in_other_kinds` | D | the same | |
+| `case:objects_of_macos_among_others_of_the_bsds` | D | the same | |
+| `case:index_of_nothing_in_other_kinds` | D | the same | |
+| `case:changing_a_wide_archive_for_arm64ec` | D | the same | |
+| `case:script_opens_an_archive_without_members` | D | the same | |
 | `case:weak_names_of_windows_in_other_kinds` | D | the same | |
 | `case:format_coff_without_an_index` | D | has no `--format` | has it |
 | `case:format_of_an_archive_that_is_there` | D | has no `--format` | has it |
@@ -409,7 +423,7 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-ARC-018` | Error | has no index |
 | `NPKAR-ARC-019` | Error | is called like an index, and would be taken for one if none is in front of it |
 | `NPKAR-ARC-020` | Warning | is a special member that only Microsoft's tools can make, and it's left out |
-| `NPKAR-OBJ-001` | Warning | holds assembly with macros or conditions, so symbols may be missing in the index |
+| `NPKAR-OBJ-001` | Warning | holds assembly with macros or conditions, so the index may lack symbols, or have some that aren't there |
 | `NPKAR-SCR-001` | Error | unknown command |
 | `NPKAR-SCR-002` | Error | a name is missing, or a bracket |
 | `NPKAR-SCR-003` | Error | no archive is open |

@@ -290,3 +290,10 @@ def endless_archives_end(t):
     for size in (b"9999999999", b"18446744073", b"-60"):
         t.file("x.a", MAGIC + header("a/", 2).replace(b"2         ", size.ljust(10)) + b"1\n")
         t.ar("t", "x.a")
+
+
+@case(differs={"gnu": "asks for more memory than there is", "llvm": "takes the name"})
+def name_without_an_end(t):
+    """A name of a megabyte is none, and many headers with it don't take long."""
+    t.file("x.a", model.MAGIC + model.header("//", 2_000_000, None, None, None, None) + b"a" * 2_000_000 + model.header("/0", 0) * 30_000)
+    t.refused("t", "x.a", about="its long name isn't in the table", code="ARC-004")

@@ -715,9 +715,18 @@ def dates_from_the_environment(t):
 def odd_dates_of_the_environment(t):
     """What SOURCE_DATE_EPOCH begins with is the date, written as a number in C. If that's none, it's 0."""
     t.files("a")
-    for text, date in (("", 0), ("x", 0), ("12x", 12), (" +12 ", 12), ("-5", -5), ("0x10", 16), ("0x", 0), ("010", 8), ("999999999999", 999999999999), ("99999999999999999999", -1)):
+    for text, date in (("", 0), ("x", 0), ("12x", 12), (" +12 ", 12), ("-5", -5), ("0x10", 16), ("0x", 0), ("010", 8), ("999999999999", 999999999999), ("99999999999999999999", -1), ("0b101", 5), ("0b2", 0)):
         t.good("rcU", "x.a", "a", SOURCE_DATE_EPOCH=text)
         same(t.bytes("x.a")[24:36], str(date).encode().ljust(12), f"the date by {text!r}")
+
+
+@case(differs={"gnu": "cuts off the last digits", "llvm": "doesn't know SOURCE_DATE_EPOCH"})
+def dates_of_the_environment_that_dont_fit(t):
+    """A date has 12 characters at most, so a number with more is an error."""
+    t.files("a")
+    for text in ("1000000000000", "9223372036854775807", "-9223372036854775808", "0x7fffffffffffffff"):
+        t.refused("rcU", "x.a", "a", about="a number doesn't fit into its field: the date", code="ARC-010", SOURCE_DATE_EPOCH=text)
+    true(not t.there("x.a"), "there should be no archive")
 
 
 @case()
