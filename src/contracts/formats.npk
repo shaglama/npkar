@@ -127,4 +127,4 @@ pub fixed int64:MODULE_ASM        = 4i64;
 pub fixed int64:MODULE_GLOBALVAR  = 7i64;
 pub fixed int64:MODULE_FUNCTION   = 8i64;
 pub fixed int64:MODULE_ALIAS      = 14i64;
-pub fixed int64:MODULE_IFUNC      = 18i64;
+pub fixed int64:MODULE_IFUNC      = 15i64;
