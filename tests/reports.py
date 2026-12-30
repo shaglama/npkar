@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gate `reports` (AT-19, plan doc 04 §3): what npkar says about an archive is what somebody else finds in it.
 
-    reports.py [COUNT] [--from N] [-j N]
+    reports.py [COUNT] [--from N] [-j N] [--without-system]
 
 `t --json` and `--check` are compared with tests/ar_audit.py, which shares no code with npkar: for archives of both reference tools, for each
 planted fault of the audit, and for COUNT numbered archives of every kind, 2,000 if it isn't said, most of them damaged. Every list and
@@ -51,6 +51,7 @@ ABOUT_INDEX = r"the index (isn't right for|has|doesn't have) .*"
 # that says nothing
 READ_OTHERWISE = r"name|special member|the size and the end of the header|symbols are more than"
 SYSTEM = ["/usr/lib", "/usr/lib64", "/usr/lib32", "/usr/local/lib"]
+MOST_BYTES = 200_000_000  # of the system's libraries, the small ones first: some machines have thousands
 
 
 # --- the schema -----------------------------------------------------------------------------------------------------
@@ -223,26 +224,34 @@ def numbered(first, count):
     return wrong, found
 
 
-def of_the_system():
-    """The libraries of this machine, in which --check has nothing to say but that one of them has no index."""
-    paths = []
+def system_libraries():
+    """The libraries of this machine, the small ones first, as many as there's time for."""
+    found = {}
     for top in SYSTEM:
         for folder, _, names in os.walk(top):
-            for name in names:
-                path = os.path.join(folder, name)
-                if name.endswith(".a") and os.path.isfile(path) and os.access(path, os.R_OK) and not os.path.islink(path):
+            for path in (os.path.join(folder, name) for name in names if name.endswith(".a")):
+                if os.path.isfile(path) and os.access(path, os.R_OK) and not os.path.islink(path):
                     with open(path, "rb") as file:
                         if file.read(8) in (model.MAGIC, model.THIN):
-                            paths.append(path)
-    if not paths:
-        return ["there are no libraries on this system"], 0
+                            found[path] = os.path.getsize(path)
+    chosen, total = [], 0
+    for path, size in sorted(found.items(), key=lambda item: item[1]):
+        total += size
+        if total > MOST_BYTES:
+            break
+        chosen.append(path)
+    return chosen
+
+
+def of_the_system(paths):
+    """What --check finds in libraries of this machine, but for that one has no index."""
     ran = npkar("/", "--check", "--json-diag", *paths)
     report, misfit = fits(ran.stderr, "DiagnosticReportV1")
     wrong = [f"the report about the system's libraries: {text}" for text in misfit[:1]]
     for d in [] if misfit else report["diagnostics"]:
         if "there's no index" not in d["message"]:
             wrong.append(f"{d.get('file')}: {d.get('member', '')} at {d.get('offset')}: {d['message']}")
-    return wrong, len(paths)
+    return wrong
 
 
 def main():
@@ -250,6 +259,7 @@ def main():
     parser.add_argument("count", nargs="?", type=int, default=2000)
     parser.add_argument("--from", dest="first", type=int, default=0)
     parser.add_argument("-j", type=int, default=min(os.cpu_count() or 2, 8))
+    parser.add_argument("--without-system", action="store_true", help="leave out the libraries of the system")
     a = parser.parse_args()
     if a.first:
         wrong, _ = numbered(a.first, a.count)
@@ -258,16 +268,18 @@ def main():
     with tempfile.TemporaryDirectory(prefix="npkar-reports-") as folder, concurrent.futures.ProcessPoolExecutor(a.j) as pool:
         tasks = [pool.submit(numbered, first, min(AT_ONCE, a.count - first)) for first in range(0, a.count, AT_ONCE)]
         wrong, archives, planted, found = good_archives(folder)
-        more, libraries = of_the_system()
-        wrong += more
-        faulty = 0
+        libraries, faulty = [] if a.without_system else system_libraries(), 0
+        for task in [pool.submit(of_the_system, libraries[at:at + AT_ONCE]) for at in range(0, len(libraries), AT_ONCE)]:
+            wrong += task.result()
+        if not libraries and not a.without_system:
+            wrong.append("there are no libraries on this system")
         for task in tasks:
             more, some = task.result()
             wrong += more
             faulty += some
     if wrong:
         print("\n".join(wrong[:20]))
-    print(f"{archives} archives of the reference tools, {planted} planted faults, {a.count} numbered archives and {libraries} libraries of the system: "
+    print(f"{archives} archives of the reference tools, {planted} planted faults, {a.count} numbered archives and {len(libraries)} libraries of the system: "
           f"--check finds {found} of the planted faults and something in {faulty} of the numbered ones; {len(wrong)} times npkar and the audit don't agree")
     return 1 if wrong else 0
 

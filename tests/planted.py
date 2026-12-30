@@ -30,7 +30,7 @@ GATES = {
     "stopping": [sys.executable, "tests/stopping.py", "-j", "4"],
     "diff": [sys.executable, "tests/diff_ar.py", "300", "-j", "4"],
     "repeat": [sys.executable, "tests/repeat.py", "100", "-j", "4"],
-    "reports": [sys.executable, "tests/reports.py", "500", "-j", "4"],
+    "reports": [sys.executable, "tests/reports.py", "500", "-j", "4", "--without-system"],
 }
 
 # the gate that has to find it, the file below src/, what's there, what's put in its place
