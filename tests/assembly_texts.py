@@ -21,6 +21,8 @@ def statement(dice, target):
 
     def blank():
         return dice.choice(["\t", "  ", " /* c; x: */ ", " /*\n .globl z\n*/ ", "/**/", "/*/ b: */"]) if dice.random() < 0.3 else " "
+    if target == "hexagon-elf" and dice.random() < 0.2:
+        return f"{{ {name}: nop }}"
     kind = dice.random()
     if kind < 0.3:
         return dice.choice([".globl", ".global", ".weak", ".GLOBL"]) + blank() + dice.choice([",", ", ", " , "]).join(dice.choice(NAMES) for _ in range(dice.randint(1, 3)))

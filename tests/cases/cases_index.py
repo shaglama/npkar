@@ -395,8 +395,8 @@ def index_of_functions_that_say_how_theyre_called(t):
     """With `vectorcall`, the machine has the bytes of a function's arguments behind its name, each filled up to the size of a pointer. LLVM's code has only the name and the types."""
     t.file("source.c", "#define V __attribute__((vectorcall))\nstruct big { char a; double b; short c; };\nV int none(void) { return 1; }\nV int two(char a, double b) { return a; }\n"
                        "V int text(const char *s, __int128 n) { return *s; }\nV struct big large(struct big x, int y) { return x; }\nint plain(int a) { return a; }\n")
-    t.file("small.c", "#define V __attribute__((vectorcall))\nstruct mixed { int a; long long b; int c; };\nV int two(char a, int b) { return a; }\nV int by_value(struct mixed x, int y) { return y; }\n")
-    for system, source, some in (("x86_64-linux-gnu", "source.c", {"none@@0", "two@@16", "plain"}), ("i686-linux-gnu", "small.c", {"two@@8", "by_value@@20"})):
+    t.file("small.c", "#define V __attribute__((vectorcall))\nstruct mixed { char a; long long b; char c[30]; };\nV int two(char a, int b) { return a; }\nV int by_value(struct mixed x, int y) { return y; }\n")
+    for system, source, some in (("x86_64-linux-gnu", "source.c", {"none@@0", "two@@16", "plain"}), ("i686-linux-gnu", "small.c", {"two@@8", "by_value@@48"})):
         names = {}
         for level in ("-flto", "-c"):
             t.command([str(LLVM_BIN / "clang"), "-target", system, "-c", level, source, "-o", "o.o"])
