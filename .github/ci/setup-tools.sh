@@ -20,17 +20,22 @@ export LLVM_BIN=/usr/lib/llvm-20/bin
 folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
 names=() files=()
-while IFS=: read -r name want; do
-    file=$folder/${name}_${LLVM_PACKAGE_VERSION}_amd64.deb
+fetch() { # fetch NAME VERSION FOLDER SHA256
+    local file=$folder/$1_$2_amd64.deb from got
     for from in $UBUNTU_MIRRORS; do # a mirror that stalls is as bad as one that isn't there
-        if curl -fsSL --retry 3 --connect-timeout 15 --speed-limit 20000 --speed-time 20 -o "$file" "$from/$LLVM_FOLDER/${file##*/}"; then break; fi
+        if curl -fsSL --retry 3 --connect-timeout 15 --speed-limit 20000 --speed-time 20 -o "$file" "$from/$3/${file##*/}"; then break; fi
     done
     [ -f "$file" ] || die "no mirror has ${file##*/}"
     got=$(sha256_of "$file")
-    [ "$got" = "$want" ] || die "${file##*/} has digest $got, and $want is pinned"
-    names+=("$name=1:$LLVM_PACKAGE_VERSION")
+    [ "$got" = "$4" ] || die "${file##*/} has digest $got, and $4 is pinned"
     files+=("$file")
+}
+while IFS=: read -r name want; do
+    fetch "$name" "$LLVM_PACKAGE_VERSION" "$LLVM_FOLDER" "$want"
+    names+=("$name=1:$LLVM_PACKAGE_VERSION")
 done <<<"$LLVM_PACKAGES"
+fetch nasm "$NASM_PACKAGE_VERSION" "$NASM_FOLDER" "$NASM_SHA256"
+names+=("nasm=$NASM_PACKAGE_VERSION")
 echo "${#files[@]} packages fetched, and they're the pinned ones"
 if [ "${NPKAR_CI_SKIP_APT:-0}" != 1 ]; then
     sudo apt-get update -qq
@@ -57,6 +62,7 @@ is_version() { # is_version SECTION COMMAND...
 is_version gnu_ar ar --version
 is_version gnu_ar ranlib --version
 is_version gcc gcc --version
+is_version nasm nasm -v
 for name in ar ranlib; do
     [ "$(sha256_of "$(readlink -f "$(command -v $name)")")" = "$(pin gnu_ar ${name}_sha256)" ] ||
         echo "$name is of the pinned version, but another build than the one in tests/tools.toml"

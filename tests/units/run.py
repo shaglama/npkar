@@ -461,7 +461,25 @@ def elsewhere(data, section, by):
     return bytes(data)
 
 
-RANDOM_OBJECTS = {"ELF": random_elf}
+def random_coff(dice, most=8, windows=False):
+    """The same for Windows. An archive of the kind of Windows lists weak symbols that are elsewhere too."""
+    big = dice.random() < 0.4
+    rows = [(dice.choice(["foo", "exactly8", "longer_than_8", "", "ü"]) + (str(i) if i % 3 else ""), dice.choice([2, 2, 2, 105, 3, 6, 0, 103]),
+             dice.choice([0, 0, 1, 1, -1, -2, 77]), dice.choice([0, 0, 16]), dice.choice([0, 0, 0, 1, 3])) for i in range(dice.randrange(most))]
+    data = objects.coff(*rows, machine=dice.choice([0x14C, 0x8664, 0x1C0, 0x1C2, 0x1C4, 0xAA64, 0xA641, 0xA64E]), big=big)
+    return data, [name for name, storage, section, value, _ in rows if storage in (2, 105) and (section not in (0, 77) or value or (windows and storage == 105))]
+
+
+def random_import(dice, most=8):
+    name, data, machine = dice.choice(["func", "_func@4", "?f@@YAHXZ", "#func", "?f@@$$hYAHXZ", "x" * 300]), dice.random() < 0.3, dice.choice([0x14C, 0x8664, 0xAA64, 0xA641, 0xA64E])
+    if machine in (0xA641, 0xA64E):  # what such a function is called in C
+        plain = {"#func": "func", "?f@@$$hYAHXZ": "?f@@YAHXZ"}.get(name, name)
+        return objects.coff_import(name, data=data, machine=machine), ["__imp_" + plain] + ([] if data else [plain, "__imp_aux_" + plain, name])
+    offered = ["__imp_" + name] + ([] if data else [name])
+    return objects.coff_import(name, data=data, machine=machine, kind=dice.randrange(5)), offered
+
+
+RANDOM_OBJECTS = {"ELF": random_elf, "COFF": random_coff, "import": random_import}
 
 
 def try_symbols(program):
@@ -493,6 +511,12 @@ def try_symbols(program):
                 wrong.append(f"{words[0]}... differs in line {line}: {there[line:line + 1]} for {' '.join(want).split()[line:line + 1]}, {len(got)} pieces")
 
         compare_all(list(made), [said_of(name, kind, symbols) for name, (_, kind, symbols) in made.items()])
+        dice, listed = random.Random(7), []
+        for i in range(100):
+            data, symbols = random_coff(dice, windows=True)
+            (folder / f"w{i}").write_bytes(data)
+            listed.append(said_of(f"w{i}", "COFF", symbols))
+        compare_all(["+", *[f"w{i}" for i in range(100)]], listed)
         # The same in one archive, and cut to half: then the tables lie in the next member, and that's no place for them
         members = [Member(name, data) for name, (data, _, _) in made.items()]
         (folder / "x.a").write_bytes(model.gnu(members))
@@ -560,6 +584,15 @@ PLANTED = [
     ("src/objects/elf.npk", "int64:section = is (e.wide) : 6i64 : 14i64;", "int64:section = is (e.wide) : 6i64 : 12i64;"),
     ("src/objects/elf.npk", "x.link = raw u32_at(b, l.at + 8i64 + (4i64 * size), e.big);", "x.link = raw u32_at(b, l.at + 40i64, e.big);"),
     ("src/objects/elf.npk", "is (count == 0i64) : zero.len : count", "count"),
+    ("src/objects/coff.npk", "i = i + 1i64 + records;", "i = i + 1i64;"),
+    ("src/objects/coff.npk", "if (section > h.sections && section <", "if (false && section <"),
+    ("src/objects/coff.npk", "section != 0i64 || value != 0i64 ||", "section != 0i64 ||"),
+    ("src/objects/coff.npk", "(for_windows && class == COFF_WEAK && how != COFF_WEAK_AWAY)", "false"),
+    ("src/objects/coff.npk", "int64:until = at + 8i64;", "int64:until = at + 7i64;"),
+    ("src/objects/coff.npk", "from = is (place < 4i64) : until : texts + place;", "from = texts + place;"),
+    ("src/objects/coff.npk", "if (!data) { drop add_name(s, \"\", plain); }", "drop add_name(s, \"\", plain);"),
+    ("src/objects/coff.npk", "if (t.ptr[0i64] == 35u8) { pass raw name_part(s, name, 1i64, t.len - 1i64); }", ""),
+    ("src/objects/coff.npk", "if (texts > len - IMPORT_HEADER || ", "if ("),
 
 ]
 

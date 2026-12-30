@@ -2,12 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-12 — COFF
-index_of_an_import_library
-index_of_weak_windows_symbols
-index_of_windows_objects
-index_of_windows_objects_for_arm
-
 # WP-14 — GCC's own code
 index_of_gccs_code_beside_machine_code
 index_of_gccs_own_code

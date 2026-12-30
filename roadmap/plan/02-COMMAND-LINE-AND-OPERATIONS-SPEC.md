@@ -225,6 +225,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:size_that_is_no_number` | B | takes the digits in front | error |
 | `case:long_name_without_a_table` | B | shows an empty name | error |
 | `case:broken_object_is_just_a_file` | B | makes an index for it, and a plugin's complaint lands on standard output | takes it for a file |
+| `case:windows_objects_with_odd_headers` | B | the same | takes what isn't one for a file |
 | `case:full_paths_are_read_again` | C | cuts a path in a header at its first slash | reads all of it |
 | `case:long_name_with_a_newline` | C | ends the name at the newline | reads all of it |
 | `case:names_without_a_slash` | C | ends the name at the first space | cuts the spaces at the end |

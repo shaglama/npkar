@@ -27,7 +27,7 @@ func:add_file = bool(Session->:s, NameId:path) never fails {
     if (src.size > SIZE_MAX) { drop say(s, ARC_NUMBER_WIDE, path, "it's too long"); pass false; }
 
     int64:first = s.symbols.count;
-    bool:is_object = (raw symbols_of(s, id, 0i64, src.size)) != ObjectKind.NoObject;
+    bool:is_object = (raw symbols_of(s, id, 0i64, src.size, false)) != ObjectKind.NoObject;
     drop src_close(s, id);
     drop list_push(@s.entries, Entry{
         origin: Origin.File, member: NO_MEMBER, source: id, name: raw last_part(s, path),

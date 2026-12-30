@@ -69,9 +69,10 @@ A file for several processors (`CA FE BA BE`) isn't an object; `llvm-ar` gives i
 
 - **The usual form**: header of 20 bytes, table of symbols with 18 bytes each and the names behind it, whose first four bytes are their length. `/bigobj` has a header of 56 bytes and symbols of 20. Auxiliary records are skipped, by the number in the symbol before them.
 - **Processors** (`IMAGE_FILE_MACHINE_*`): `014C` (i386), `8664` (x86-64), `01C0`, `01C2` and `01C4` (ARM), `AA64`, `A641` and `A64E` (ARM64 and its forms). GNU `ar` for Linux reads the first two only (`case:index_of_windows_objects_for_arm`).
-- **In the index of the usual kind of archive**: storage class external (2) or weak external (105), with a section that isn't 0; and external ones without a section but with a value, which are common (`case:index_of_windows_objects`, `case:index_of_weak_windows_symbols`).
-- **In the index of the kind of Windows**: these, and weak externals without a section, as with `llvm-ar`.
-- **A short import object** has `__imp_NAME`, and unless it's for data, NAME as well. NAME is the stored name as it stands, whatever its type (`case:index_of_an_import_library`).
+- **In the index of the usual kind of archive**: storage class external (2) or weak external (105), with a section or a value that isn't 0; those without a section are common (`case:index_of_windows_objects`, `case:index_of_weak_windows_symbols`, `case:index_of_windows_objects_with_many_sections`). A number beyond the last section counts as 0, unless it's one of the negative ones, for absolute symbols and debuggers.
+- **In the index of the kind of Windows**: these, and weak externals without a section, as with `llvm-ar`; but not one whose record says `IMAGE_WEAK_EXTERN_ANTI_DEPENDENCY` (4), which ARM64EC uses for a second name.
+- **It has to make sense** (`case:windows_objects_with_odd_headers`): the optional header is empty, the headers of the sections and the table of symbols lie within the object, the length in front of the names is at least 4 and no more than there is, and so does every name. If the file ends behind the symbols, there are no long names.
+- **A short import object** has `__imp_NAME`, and unless it's for data, NAME as well. NAME is the stored name as it stands, whatever its type (`case:index_of_an_import_library`). For ARM64EC the stored name may be `#f` or have `$$h` in it, which stand for the plain name: there are `__imp_PLAIN`, `PLAIN`, `__imp_aux_PLAIN` and the stored one then, and for data only the first.
 
 ## 8. How the index is made
 
