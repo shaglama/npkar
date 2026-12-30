@@ -75,6 +75,7 @@ The numbers are those of [the plan](../roadmap/plan/05-MASTER-PARALLEL-EXECUTION
 | `planted` | AT-09 | Mistakes that somebody could make in npkar, put into a copy one at a time, are found by the gate that should find them. The gate takes some twenty of the list; `python3 tests/planted.py` takes all. |
 | `real` | AT-21 | The libraries below `/usr/lib` and `/usr/local/lib`, 200 MB of them, come out the same as with GNU `ar`: listed, printed, with a new index, taken apart and put together again, and with a member more, another and one less. `python3 tests/real.py --all` takes every one. |
 | `links` | AT-18 | GNU `ld`, `ld.lld` and the sister linker npkld make programs with npkar's libraries, and these say what they should: with members for strong, common and weak symbols, libraries that need each other, thin archives, 3,000 members, and GCC's and LLVM's own code. `lld-link` and `ld64.lld` make of npkar's archives what they make of `llvm-ar`'s. |
+| `rung1`, `rung2`, `rung3` | AT-22 | [The ladder](#the-ladder): real projects, built with npkar. |
 | `speed` | AT-20 | With 10,000 members npkar takes at most twice the time of `llvm-ar`, 100,000 take in proportion, and its memory depends on neither the size of the members nor that of the archive. It runs when all others are done. [Performance](PERFORMANCE.md) has the results. |
 | `units` | AT-06 | The parts of npkar that can be called alone do what Python works out: paths through links, numbers of either byte order, files that are cut short or changed while they're read, output that nobody takes; archives of every kind, thin and damaged ones, with each field of each member; the symbols of random objects; archives of every kind made from lists of members; how a new archive takes the place of an old one. |
 | `contracts` | AT-05 | The arithmetic in `src/contracts` holds at its limits. Its constants are those of the system's `ar.h` and `elf.h`, and its messages those of the plan. |
@@ -118,9 +119,21 @@ Then run it with both tools. If one of them does otherwise, find out whether the
 
 **Every repair comes with a case that fails without it.** That's how npkar's regression tests grow.
 
+## The ladder
+
+Each rung in [`tests/trophies`](../tests/trophies) builds something real with npkar as the only archiver. In front of `PATH` stand programs called `ar`, `ranlib`, `gcc-ar`, `llvm-ar` and so on, which fail and leave a note.
+
+| Rung | What it builds | What has to come out |
+| :---: | :--- | :--- |
+| 1 | npkar itself, from archives that it has made | the same program, byte for byte, which makes the same archives |
+| 2 | zlib, Lua, LZ4, xxHash, LibTomMath, libpng and SQLite | the libraries that GNU `ar` makes, byte for byte, and each project's own tests pass |
+| 3 | nothing: it takes all libraries that Ubuntu installs for C, C++ and LLVM | what `real` asks for, whatever their size. On GitHub those of LLVM are held to 3 MB each |
+
+The projects are pinned in [`pins.toml`](../tests/trophies/pins.toml), by their commit or the checksum of what's downloaded, and by one over all files that came out of it. They're fetched once into `build/tools/sources`. `python3 tests/trophies/rung2_libraries.py zlib` builds only one.
+
 ## On GitHub
 
-Every pull request goes through the gates on one of GitHub's machines, and so does what gets into `main`. [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs `scripts/verify_all.sh` as you do here, on Ubuntu 26.04. [`setup-tools.sh`](../.github/ci/setup-tools.sh) gets the tools, and stops if one doesn't have the version or the checksum that's in `tests/tools.toml` or [`pins.env`](../.github/ci/pins.env).
+Every pull request goes through the gates on one of GitHub's machines and up the ladder on another, and so does what gets into `main`. [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs `scripts/verify_all.sh` as you do here, on Ubuntu 26.04. [`setup-tools.sh`](../.github/ci/setup-tools.sh) gets the tools, and stops if one doesn't have the version or the checksum that's in `tests/tools.toml` or [`pins.env`](../.github/ci/pins.env).
 
 `nikos` is left out there, because GitHub's machines don't have NIKOS. Run it here before you merge a change to the arithmetic, and at every checkpoint.
 

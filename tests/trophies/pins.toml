@@ -1,0 +1,71 @@
+# What the rungs of the ladder build (plan doc 04 §9, WP-33). Nothing of it is copied into this repository: each project has its own
+# license. tests/trophies/tools.py fetches a project once and keeps it in build/tools/sources.
+#
+# `commit` is what's taken from `repo`, or `sha256` the checksum of what's at `url`. `files` is the checksum of what came out of either: of the
+# paths, modes and contents of all files. `build` and `test` are commands of a shell, in which $AR and $RANLIB are the archiver. `libraries`
+# are the archives that the build has to make.
+
+[zlib]
+repo = "https://github.com/madler/zlib"
+commit = "3a4e51569cbdf19726935cd308e69d395d051935"
+files = "5d93577dbe81011250276ea84a0960a42fa46fe138fb130d6541f82118bfe326"
+license = "Zlib"
+build = ["./configure --static", "make -j$JOBS"]
+test = ["make test"]
+libraries = ["libz.a"]
+
+[lua]
+repo = "https://github.com/lua/lua"
+commit = "febad3d2559631411aaa9916597617ed5a76a185"
+files = "8b69529195ab27764a7bbb9503c2d1799162d69e31e1641ed7a8b90423ff1336"
+license = "MIT"
+# Its own makefile wants the letters behind the name, and readline's header. The program does without.
+build = ["sed -i 's/-DLUA_USE_READLINE//; s/-lreadline//' makefile", "make -j$JOBS AR=\"$AR rc\" RANLIB=$RANLIB"]
+test = ["cd testes && ../lua -W -e _U=true all.lua"]
+libraries = ["liblua.a"]
+
+[lz4]
+repo = "https://github.com/lz4/lz4"
+commit = "8eeb0d22974f55d588401a9ebacde1aa50d2143c"
+files = "70812a8addc816bc8862e6f2b999c8a81eb6700a06142a7de27e870c0284fceb"
+license = "BSD-2-Clause for the library, GPL-2.0-or-later for the rest"
+build = ["make -j$JOBS AR=$AR lib lz4"]
+test = ["make -C tests AR=$AR fullbench frametest && ./tests/frametest -T5s && ./tests/fullbench -i1 lib/lz4.c < /dev/null"]
+libraries = ["lib/liblz4.a"]
+
+[xxhash]
+repo = "https://github.com/Cyan4973/xxHash"
+commit = "2ec67caeb18ec15ae60c0853174331089acddfc0"
+files = "799ce45482b9d4a5845077b2b94906229decd2c7c06ccda1151daa6466365412"
+license = "BSD-2-Clause for the library, GPL-2.0-or-later for xxhsum"
+build = ["make -j$JOBS AR=$AR"]
+test = ["make check AR=$AR"]
+libraries = ["libxxhash.a"]
+
+[libtommath]
+repo = "https://github.com/libtom/libtommath"
+commit = "76f6321cda7a22f344aaa9d58977965f75f2de5f"
+files = "41e4238310f6f1d1301e90a2a36a12808631c6b38b625ba92c905578c3d99831"
+license = "Unlicense"
+build = ["make -j$JOBS AR=$AR RANLIB=$RANLIB"]
+test = ["make test AR=$AR RANLIB=$RANLIB && ./test mp_add mp_sqr mp_prime_is_prime mp_exptmod"]
+libraries = ["libtommath.a"]
+
+[libpng]
+repo = "https://github.com/pnggroup/libpng"
+commit = "cd952f49f95bb27154ae77dbb103032d95f6e580"
+files = "cb8e802ddbf8d6b35497ed7ffa3a89235ee5db04e365cee8ce9ccec67dbb26e8"
+license = "libpng-2.0"
+# With the zlib that was built here before
+build = ["cp scripts/makefile.linux makefile", "make -j$JOBS AR=$AR RANLIB=$RANLIB ZLIBINC=$ZLIB ZLIBLIB=$ZLIB libpng.a pngtest-static"]
+test = ["./pngtest-static"]
+libraries = ["libpng.a"]
+
+[sqlite]
+url = "https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz"
+sha256 = "1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8"
+files = "c7847312587dc06eaaab429f66f4804ea2921e47790b5b06f6400bda0860e465"
+license = "public domain"
+build = ["./configure --disable-shared --static-shell --disable-readline", "make -j$JOBS"]
+test = ["echo \"create table t(a); insert into t values(40),(2); select sum(a), sqlite_version() from t; pragma integrity_check;\" | ./sqlite3 | tr '\\n' ' ' | grep '^42|3.55.0 ok '"]
+libraries = ["libsqlite3.a"]

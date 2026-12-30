@@ -1,4 +1,4 @@
-# 05 — `npkar` Work Plan (36 Work Packages, 7 Stages, 22 Gates, 8 Checkpoints)
+# 05 — `npkar` Work Plan (36 Work Packages, 7 Stages, 23 Gates, 8 Checkpoints)
 
 > **Whoever builds starts here.** Find the first package in §3 whose state is `open` and whose *After* column is all `done`, read its card in [doc 06](./06-WORK-PACKAGE-CARDS.md), and follow §5. One package is one branch, one pull request and one merge.
 
@@ -67,8 +67,8 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-30` | 6 | `done` | `tests/speed.py`, `docs/PERFORMANCE.md` | `PORT-08 -> NONE` | `WP-28` | `AT-20` |
 | `WP-31` | 6 | `done` | `tests/real.py`, `tests/links.py` | `PORT-08 -> NONE` | `WP-29` | `AT-18`, `AT-21` |
 | `WP-32` | 6 | `done` | `docs/OPTIONS.md`, `docs/DIFFERENCES.md`, `docs/DIAGNOSTICS.md`, `docs/FORMATS.md`, `docs/ARCHITECTURE.md`, `tests/check_docs.py` | `NONE -> NONE` | `WP-30`, `WP-31` | `AT-04` |
-| `WP-33` | 7 | `open` | `tests/trophies/tools.py`, `tests/trophies/rung1_itself.py`, `tests/trophies/rung2_libraries.py`, `tests/trophies/rung3_system.py`, `tests/trophies/pins.toml` | `NONE -> NONE` | `WP-32` | `AT-22` |
-| `WP-34` | 7 | `open` | `tests/trophies/rung4_kernel.py`, `tests/trophies/rung5_other_systems.py`, `tests/trophies/rung6_suite.py` | `NONE -> NONE` | `WP-33` | `AT-22` |
+| `WP-33` | 7 | `done` | `tests/trophies/tools.py`, `tests/trophies/rung1_itself.py`, `tests/trophies/rung2_libraries.py`, `tests/trophies/rung3_system.py`, `tests/trophies/pins.toml` | `NONE -> NONE` | `WP-32` | `AT-22` |
+| `WP-34` | 7 | `open` | `tests/trophies/rung4_kernel.py`, `tests/trophies/rung5_other_systems.py`, `tests/trophies/rung6_suite.py` | `NONE -> NONE` | `WP-33` | `AT-23` |
 | `WP-35` | 7 | `open` | `CHANGELOG.md` | `NONE -> NONE` | `WP-34` | all |
 
 **What can go side by side.** After CP-1: Stage 2 (`WP-05`..`WP-10`) and Stage 3 (`WP-11`..`WP-15`). Both add lines to `src/npkar.npk`, `scripts/verify_all.sh`, `tests/planted.py` and the tables here, and share no other file; who merges second brings these together. In Stage 3, `WP-12` to `WP-15` are independent of each other. In Stage 5, `WP-24`, `WP-25` and `WP-26` are. All else is a chain. Who works alone goes by the numbers.
@@ -100,7 +100,8 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `AT-19` | `reports` | `WP-29` | doc 04 §3: the JSON fits the schema and says what `tests/ar_audit.py` says; `--check` finds what the audit finds, and nothing in the libraries of the system | the audit |
 | `AT-20` | `speed` | `WP-30` | doc 04 §7. Alone, so that nothing disturbs the clock | the limits there |
 | `AT-21` | `real` | `WP-31` | doc 04 §7 | GNU `ar` |
-| `AT-22` | `rung1` to `rung6` | `WP-33` | doc 04 §9. Rungs 1, 3 and 5 in CI | the programs' own tests |
+| `AT-22` | `rung1`, `rung2`, `rung3` | `WP-33` | doc 04 §9. In CI, in a job of their own | GNU `ar`, `nm`, the projects' own tests |
+| `AT-23` | `rung4`, `rung5`, `rung6` | `WP-34` | doc 04 §9. Rung 4 not in CI | GNU `ar`, `llvm-ar`, the programs that come out |
 
 ## 5. The routine
 

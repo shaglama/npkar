@@ -1,8 +1,12 @@
 # npkar's gates (scripts/verify_all.sh) on a GitHub-hosted runner, for every pull request and for what gets
 # into main. The tools are those that tests/tools.toml and .github/ci/pins.env pin. Nothing here uses a secret.
 #
-# One gate isn't run here:
+# There are two jobs: the gates, and the ladder of real projects. One gate isn't run here:
 #   nikos   needs NIKOS, which would have to be built together with LLVM's libraries
+# and these are in the second job:
+#   rung1   npkar itself
+#   rung2   C libraries
+#   rung3   the libraries of the system
 # Run scripts/verify_all.sh on a machine that has it at every checkpoint (docs/TESTING.md).
 name: CI
 
@@ -43,4 +47,28 @@ jobs:
       - name: Gates
         env:
           SPEED_SLACK: 3 # nobody knows how busy the machine around the runner is
-        run: scripts/verify_all.sh --skip nikos
+        run: scripts/verify_all.sh --skip nikos --skip rung1 --skip rung2 --skip rung3
+
+  ladder:
+    # Real projects, built with npkar (plan doc 04 §9)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache of the compiler and of the projects' sources (keyed by the pins and the scripts that use them)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .nitpick
+            build/tools
+          key: ladder-ubuntu-26.04-${{ hashFiles('tests/tools.toml', 'tests/trophies/pins.toml', 'scripts/pins.sh', 'scripts/toolchain.sh', '.github/ci/**') }}
+
+      - name: Set up the pinned tools
+        run: .github/ci/setup-tools.sh
+
+      - name: Rungs
+        run: scripts/verify_all.sh rung1 rung2 rung3

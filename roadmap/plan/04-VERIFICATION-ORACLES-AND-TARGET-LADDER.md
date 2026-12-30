@@ -80,14 +80,14 @@ What doc 02 §9 lists isn't generated: the cases have it. In CI 3,000 jobs run, 
 
 **In CI** each gate is red once when it's added: a branch with a planted fault for each, as a draft that's closed afterwards (doc 05 §5.4).
 
-## 9. The ladder (`AT-22`)
+## 9. The ladder (`AT-22`, `AT-23`)
 
 Each rung uses `npkar` alone. A directory in front of `PATH` has programs `ar`, `ranlib`, `llvm-ar`, `llvm-ranlib`, `gcc-ar` and `gcc-ranlib` that fail and leave a note when they're called.
 
 | Rung | Target | Passes when |
 | :---: | :--- | :--- |
 | **1** | Nitpick's own objects | `npkrt.o` and a program's object go into an archive, a linker takes them from there, and the program runs. `npkar` itself, linked this way, makes the same archive again, and is the same program byte for byte |
-| **2** | Real C libraries | zlib, Lua, SQLite, libpng, xxHash and LZ4, at the commits that `npkmake` pins, built with `AR=npkar` by GNU Make: their libraries are those of GNU `ar`, and their own tests pass |
+| **2** | Real C libraries | zlib, Lua, LZ4, xxHash and LibTomMath at the commits that `npkmake` pins, libpng and SQLite, built with `AR=npkar` by GNU Make: their libraries are those of GNU `ar`, and their own tests pass |
 | **3** | The archives of the system | `AT-21` over everything that Ubuntu's `libc6-dev`, `libstdc++-15-dev` and LLVM install |
 | **4** | The Linux kernel's way | a tiny configuration of a pinned kernel builds with `AR=npkar`: the same `vmlinux.a`, and it boots in QEMU |
 | **5** | Other systems | a library of Clang for Windows links with `lld-link`, and one for macOS with `ld64.lld`. Both have the bytes of `llvm-ar`'s |

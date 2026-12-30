@@ -33,6 +33,8 @@ GATES = {
     "reports": [sys.executable, "tests/reports.py", "500", "-j", "4", "--without-system"],
     "links": [sys.executable, "tests/links.py", "--without-npkld"],
     "real": [sys.executable, "tests/real.py", "--most", "20", "-j", "4"],
+    "rung1": [sys.executable, "tests/trophies/rung1_itself.py"],
+    "rung2": [sys.executable, "tests/trophies/rung2_libraries.py", "zlib", "lua"],
     "speed": [sys.executable, "tests/speed.py", "--rounds", "1"],
 }
 
@@ -280,6 +282,9 @@ FAULTS = [
     ("real", "emit/copy.npk", "raw copy_range(from, at + done, file, len - done)", "raw copy_range(from, done, file, len - done)"),
     ("real", "layout/name_places.npk", "pass raw stands_in_header(name.len) &&", "pass"),
     ("real", "io/source.npk", "at - s.window.from <= have - len) {", "at - s.window.from <= have) {"),
+    # WP-33: each rung is red if a symbol is missing in an index
+    ("rung1", "objects/elf.npk", "    for (int64:k in 0i64...wanted.count) {\n        int64:from", "    for (int64:k in 1i64...wanted.count) {\n        int64:from"),
+    ("rung2", "objects/elf.npk", "    for (int64:k in 0i64...wanted.count) {\n        int64:from", "    for (int64:k in 0i64...(wanted.count - 1i64)) {\n        int64:from"),
 ]
 
 
@@ -309,7 +314,7 @@ def plant(number, names):
             return f"it can't be built: {(r.stdout + r.stderr)[:300]}"
         if gate != "speed":
             os.symlink(name, copy / "build/npkar")
-        r = subprocess.run(GATES[gate], cwd=copy, capture_output=True, text=True, env={**os.environ, "NPKAR": str(copy / f"build/{name}")})
+        r = subprocess.run(GATES[gate], cwd=copy, capture_output=True, text=True, env={**os.environ, "NPKAR": str(copy / f"build/{name}"), "TROPHY_SOURCES": str(ROOT / "build/tools/sources")})
         if r.returncode == 0:
             return f"`{gate}` doesn't find it"
         if r.returncode != 1 or "Traceback" in r.stderr:
