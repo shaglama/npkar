@@ -135,8 +135,8 @@ One `ArchiveListingV1` on standard output: the kind, each member with its fields
 
 Each member is written to a file of its name in the current directory, or in that of `--output`.
 
-- **Name.** The whole stored name, directories included, with `P` or without. The directories have to be there (`case:name_with_directories`). A path that begins with a slash or has a `..` in it is cut to its last part, with a warning (`case:names_that_lead_out_of_the_directory`). If nothing is left, or `.` or `..`, that's an error.
-- **Writing.** An existing file is opened and emptied, and a link is followed, as by GNU `ar`. If that can't be done, the file is left alone (`case:extracting_over_a_protected_file`). If writing fails half way, what was written is removed.
+- **Name.** The whole stored name, directories included, with `P` or without. The directories have to be there (`case:name_with_directories`). A path that begins with a slash or has a `..` in it is cut to its last part, with a warning (`case:names_that_lead_out_of_the_directory`). If nothing is left, or `.` or `..`, that's an error (`case:names_with_nothing_left`).
+- **Writing.** An existing file is opened and emptied, and a link is followed, as by GNU `ar`. If that can't be done, the file is left alone (`case:extracting_over_a_protected_file`). The archive itself isn't written over (`case:extracting_over_the_archive_itself`). If writing fails half way, what was written is removed (`case:half_a_file_is_removed`).
 - **Mode**: the member's 12 lower bits, whatever the umask (`case:extracted_file_has_its_mode`). **Date**: now, or with `o` the member's (`case:extracted_file_has_its_date_with_o`). The owner isn't changed.
 - `v` prints `x - PATH` before each.
 - Of equal names the last one stays when all are extracted (`case:extracting_equal_names`).
@@ -206,6 +206,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | Case | Why | GNU `ar` 2.46 | `npkar` |
 | :--- | :---: | :--- | :--- |
 | `case:extracting_over_a_protected_file` | A | removes a file that it can't write to | leaves it alone |
+| `case:extracting_over_the_archive_itself` | A | puts the member in the place of the archive | error |
 | `case:changing_names_of_the_bsds` | A | drops the name from the contents but not from the size, and can't read the archive any more | keeps the kind of the archive |
 | `case:changing_an_archive_of_the_bsds` | A | makes an archive that it can't read | keeps its kind |
 | `case:changing_an_archive_of_macos` | A | the same | keeps its kind |

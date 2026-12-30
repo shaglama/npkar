@@ -19,7 +19,7 @@ A checkpoint is where work can stop for any length of time: `main` has everythin
 
 | | After | What there is then | State |
 | :---: | :--- | :--- | :---: |
-| **CP-0** | `WP-00` | the plan, CI, 226 cases that hold for both reference tools | `done` |
+| **CP-0** | `WP-00` | the plan, CI, 229 cases that hold for both reference tools | `done` |
 | **CP-1** | `WP-04` | the thin path: a first archive, the same as GNU `ar`'s, that links | `done` |
 | **CP-2** | `WP-10` | every archive can be read, listed, printed and extracted | `open` |
 | **CP-3** | `WP-16` | the symbols of every kind of object | `open` |
@@ -43,7 +43,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-06` | 2 | `done` | `src/read/archive.npk`, `src/read/found.npk`, `src/read/head.npk`, `src/read/number.npk`, `src/read/kind.npk`, `src/read/names_gnu.npk`, `src/read/names_bsd.npk`, `src/read/thin.npk` | `PORT-01, PORT-02, PORT-03 -> PORT-04` | `WP-05` | `AT-10` |
 | `WP-07` | 2 | `done` | `src/list/table.npk`, `src/list/contents.npk`, `src/edit/select.npk`, `src/edit/by_name.npk` | `PORT-04 -> NONE` | `WP-06` | `AT-10` |
 | `WP-08` | 2 | `done` | `src/list/clock.npk`, `src/io/environment.npk`, `tests/zones.py` | `PORT-03 -> NONE` | `WP-07` | `AT-10`, `AT-13` |
-| `WP-09` | 2 | `open` | `src/list/extract.npk` | `PORT-04 -> NONE` | `WP-07` | `AT-10` |
+| `WP-09` | 2 | `done` | `src/list/extract.npk`, `src/emit/copy.npk` | `PORT-04 -> NONE` | `WP-07` | `AT-10` |
 | `WP-10` | 2 | `open` | `tests/ar_audit.py`, `tests/malformed.py` | `PORT-04 -> NONE` | `WP-09` | `AT-11`, `AT-12` |
 | `WP-11` | 3 | `open` | `src/objects/symbols_of.npk`, `src/objects/elf.npk`, `tests/drive/` | `PORT-01, PORT-03 -> PORT-05` | `WP-03` | `AT-06` |
 | `WP-12` | 3 | `open` | `src/objects/coff.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
@@ -52,7 +52,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | `WP-15` | 3 | `open` | `src/objects/bit_stream.npk`, `src/objects/bitcode.npk`, `src/objects/assembly.npk` | `PORT-03, PORT-05 -> NONE` | `WP-11` | `AT-06` |
 | `WP-16` | 3 | `open` | `tests/symbols.py` | `PORT-05 -> NONE` | `WP-10`, `WP-12`, `WP-13`, `WP-14`, `WP-15` | `AT-12`, `AT-14` |
 | `WP-17` | 4 | `open` | `src/layout/names.npk`, `src/layout/index.npk`, `src/layout/places.npk` | `PORT-01, PORT-04, PORT-05 -> PORT-07` | `WP-10`, `WP-16` | `AT-06`, `AT-08` |
-| `WP-18` | 4 | `open` | `src/emit/header.npk`, `src/emit/writer.npk`, `src/emit/copy.npk`, `src/emit/commit.npk` | `PORT-03, PORT-07 -> PORT-08` | `WP-17` | `AT-06`, `AT-10` |
+| `WP-18` | 4 | `open` | `src/emit/header.npk`, `src/emit/writer.npk`, `src/emit/commit.npk` | `PORT-03, PORT-07 -> PORT-08` | `WP-17` | `AT-06`, `AT-10` |
 | `WP-19` | 4 | `open` | `src/edit/plan.npk`, `src/edit/add.npk` | `PORT-04, PORT-07, PORT-08 -> PORT-06` | `WP-18` | `AT-10` |
 | `WP-20` | 4 | `open` | `src/edit/remove.npk`, `src/edit/move.npk` | `PORT-06 -> NONE` | `WP-19` | `AT-10` |
 | `WP-21` | 4 | `open` | `src/driver/ranlib.npk` | `PORT-06, PORT-08 -> NONE` | `WP-20` | `AT-10` |

@@ -104,12 +104,43 @@ def extracting_over_a_protected_file(t):
     same(t.bytes("in/a"), b"precious", "the file")
 
 
+@case(differs={"gnu": "puts the member in the place of the archive", "llvm": "does the same"})
+def extracting_over_the_archive_itself(t):
+    """A member with the archive's own name isn't written over it, whatever way leads there."""
+    whole = model.gnu([Member("x.a", b"1\n"), Member("b", b"2\n")])
+    t.file("x.a", whole)
+    t.refused("x", "x.a", about="x.a", code="FILE-002")
+    (t.path / "in").mkdir()
+    os.symlink("../x.a", t.path / "in/x.a")
+    t.refused("x", "../x.a", about="x.a", folder="in", code="FILE-002")
+    same(t.bytes("x.a"), whole, "the archive")
+
+
+@case(differs={"llvm": "leaves the half"})
+def half_a_file_is_removed(t):
+    """If a member can't be written to its end, no part of it stays, and what was written before does."""
+    t.file("x.a", model.gnu([Member("a", b"1"), Member("b", bytes(100_000)), Member("c", b"3")]))
+    ran = t.command(["bash", "-c", "trap '' XFSZ; ulimit -f 20; exec \"$@\"", "bash", *t.archiver, "x", "x.a"])
+    true(ran.code > 0 and b"b" in ran.err, f"this should fail, and name the file:\n{ran}")
+    same(sorted(os.listdir(t.path)), ["a", "x.a"], "the files")
+
+
+@case()
+def names_with_nothing_left(t):
+    """A name without a last part, or whose last part is a dot or two, is an error, and nothing is written."""
+    (t.path / "in").mkdir()
+    for name in ("dir/", "..", ".", "dir/..", "/", "../."):
+        t.file("x.a", model.bsd([Member(name, b"evil")]))
+        t.refused("x", "../x.a", folder="in", code="ARC-015")
+        same(sorted(os.listdir(t.path)), ["in", "x.a"], f"the files after {name!r}")
+
+
 @case()
 def names_that_lead_out_of_the_directory(t):
     """No member is written above the directory or to a path from the root. Of such a name only the last part counts."""
     for i, name in enumerate(("../outside_of_here.txt", "in/../../outside_of_here.txt", f"{t.path}/outside_of_here.txt")):
         t.file("x.a", model.gnu([Member(name, b"evil")]))
-        (t.path / f"at{i}").mkdir()
+        (t.path / f"at{i}/in").mkdir(parents=True)
         t.ar("x", "../x.a", folder=f"at{i}")
         true(not t.there("outside_of_here.txt"), f"{name} was written outside")
 
