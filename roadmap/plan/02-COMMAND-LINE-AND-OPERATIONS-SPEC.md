@@ -257,6 +257,7 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:changing_an_archive_for_arm64ec` | A | drops the third index of Windows too, and no linker finds the names of ARM64EC any more | makes it anew |
 | `case:name_of_15_bytes_with_a_space` | A | ends such a name at the space when it's read again, and damages the header with the next change | reads all of it |
 | `case:names_that_look_like_something_else` | A | stores `__.SYMDEF`, `#1/5` and the like in the header, and can't read the archive any more, or loses the name and a part of the contents | stores them in the table of long names |
+| `case:path_with_a_newline_behind_a_slash` | A | stores a path that has a newline behind a slash, and ends it there when it reads it again | cuts it to its last part, with a warning |
 | `case:pipe_on_standard_input_is_no_member` | A | stores `/dev/stdin` as an empty member if it's a pipe | error |
 | `case:T_with_ts_changes_no_ordinary_archive` | A | the same with `ts` | error |
 | `case:T_changes_no_ordinary_archive` | A | makes a thin archive of it with `d`, `m` or `s`, and throws the contents of all members away | error |

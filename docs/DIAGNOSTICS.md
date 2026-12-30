@@ -107,7 +107,7 @@ There's a report also if all went well. The schema is `DiagnosticReportV1` in [n
 | `NPKAR-ARC-011` | Error | too many members for this kind | An archive of Windows can have 65,535. |
 | `NPKAR-ARC-012` | Error | is thin and stays so, and --format names another kind | Thin archives are of the usual kind only. |
 | `NPKAR-ARC-013` | Error | members of a thin archive can't be extracted | The files are there already. `t` shows where. |
-| `NPKAR-ARC-014` | Warning | the name was cut to its last part | It would have led out of the directory. |
+| `NPKAR-ARC-014` | Warning | the name was cut to its last part | `x` found one that would have led out of the directory. Or a path has a newline after a slash, which no reader would find again. |
 | `NPKAR-ARC-015` | Error | nothing is left of the member's name | It's `..`, or ends in a slash, and can't be the name of a file. `p` prints such a member. |
 | `NPKAR-ARC-016` | Error | --check found a fault | What it is follows. [Checking](OPTIONS.md#checking) has more. |
 | `NPKAR-ARC-017` | Warning | the owner or group doesn't fit into its field and is stored as 0 | It's above 999,999. Without `U` owners aren't stored at all. |

@@ -162,7 +162,7 @@ def read(path, say, nested=False):
     if archive.kind == "Gnu" and fields and fields[0].startswith((b"#1/", b"__.SYMDEF")):
         read_bsd_names(entries, say)
         # Somebody may have put objects of macOS into an archive of the BSDs. In one of macOS all contents begin and end at a multiple of 8.
-        aligned = all((entry.start | entry.length) % 8 == 0 for entry in entries if entry.name not in SPECIAL)
+        aligned = all((entry.start | entry.length) % 8 == 0 for entry in entries if entry.field.startswith(b"#1/") and not (entry is entries[0] and entry.name in SPECIAL))
         macos = entries[0].name.startswith(b"__.SYMDEF_64") or aligned and any(data[entry.start:entry.start + 4] in MACH_O for entry in entries)
         archive.rules = archive.kind = "Darwin" if macos else "Bsd"
     else:
@@ -174,7 +174,8 @@ def read(path, say, nested=False):
         archive.rules = "Coff" if archive.kind == "Gnu" and b"\0" in archive.table and b"/\n" not in archive.table else archive.kind
         read_other_names(archive, say)
     for entry in entries:  # a name in the table of long names is a member's, whatever it looks like
-        entry.special = entry.field in SPECIAL or archive.kind in ("Bsd", "Darwin") and entry is entries[0] and entry.name in SPECIAL and entry.name.startswith(b"__.")
+        of_bsd = entry.name.startswith(b"__.")  # an index of these is one at the beginning of the archive only
+        entry.special = entry.field in SPECIAL and not of_bsd or entry is entries[0] and of_bsd and entry.name in SPECIAL and (entry.field in SPECIAL or archive.kind in ("Bsd", "Darwin"))
     archive.members = [entry for entry in entries if not entry.special]
     archive.numbers = {member.place: number for number, member in enumerate(archive.members)}
     archive.index = entries[0] if entries and entries[0].special and entries[0].name in INDEXES | SORTED else None

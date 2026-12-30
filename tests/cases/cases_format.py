@@ -239,3 +239,12 @@ def names_with_digits_left_behind(t):
     t.good("rcP", "x.a", *names)
     t.good("q", "x.a", "c")
     t.is_archive("x.a", model.gnu([Member(name, name.encode()) for name in "abc"]))
+
+
+@case(differs={"gnu": "ends the name at the slash when it reads it again", "llvm": "the same"})
+def path_with_a_newline_behind_a_slash(t):
+    """A slash and a newline end a row of the table of long names. So a path that has both in it can't be stored, and is cut to its last part, with a warning."""
+    path = t.file("d/\na_name_with_more_than_15", "x")
+    ran = t.ar("rcP", "x.a", path)
+    true(ran.code == 0 and b"NPKAR-ARC-014" in ran.err, f"there should be a warning:\n{ran}")
+    t.is_archive("x.a", model.gnu([Member("\na_name_with_more_than_15", b"x")]))

@@ -1,6 +1,6 @@
 # Differences from GNU ar and llvm-ar
 
-npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 375 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
+npkar does what GNU `ar` 2.46 does: the same archives, byte for byte, the same on standard output, and success or failure in the same cases. That was tried with 376 cases, 100,000 random jobs and the 2,300 libraries of two machines. Its messages have words of its own. This page lists where it does something else, and there are four reasons for that:
 
 - GNU `ar` [loses or damages something](#what-gnu-ar-loses);
 - it [calls a failure a success, or never ends](#what-gnu-ar-calls-a-success);
@@ -48,6 +48,7 @@ In a build that works, nothing. Else, these:
 | an archive with code for ARM64EC is changed | drops all indexes but the usual one, and no linker finds that code any more | makes them anew | `changing_an_archive_for_arm64ec` |
 | a name has exactly 15 bytes and a space in it | ends it there when it's read again, and damages the archive with the next change | reads all of it | `name_of_15_bytes_with_a_space` |
 | a file is called `__.SYMDEF`, `#1/5` or the like | writes an archive that it can't read, or loses the name | stores it so that it can be read | `names_that_look_like_something_else` |
+| a path from `P` has a newline after a slash | stores it, and reads only what's before it | stores its last part, with a warning | `path_with_a_newline_behind_a_slash` |
 | `/dev/stdin` is added and is a pipe | adds an empty member | error | `pipe_on_standard_input_is_no_member` |
 | `T` stands with `d`, `m`, `s` or `ts`, and the archive is an ordinary one | makes a thin one of it, and throws all contents away | error | `T_changes_no_ordinary_archive`, `T_with_ts_changes_no_ordinary_archive` |
 | `DIRECTORY` in a script names an archive or an object as the file for the table | writes the table over it | error | `script_with_a_directory_over_an_archive` |

@@ -25,7 +25,7 @@ GATES = {
     "cases": [sys.executable, "tests/cases/run.py", "-j", "4"],
     "thin": [sys.executable, "tests/thin/run.py"],
     "zones": [sys.executable, "tests/zones.py", "--zones", "60", "-j", "4"],
-    "symbols": [sys.executable, "tests/symbols.py", "--random", "300"],
+    "symbols": [sys.executable, "tests/symbols.py", "--random", "1000"],
     "malformed": [sys.executable, "tests/malformed.py", "2000", "-j", "4"],
     "stopping": [sys.executable, "tests/stopping.py", "-j", "4"],
     "diff": [sys.executable, "tests/diff_ar.py", "300", "-j", "4"],
@@ -374,7 +374,7 @@ FAULTS = [
     ("symbols", "objects/arguments.npk", "is (by_value >= 0i64) : by_value : t.params[at + 2i64 + k]", "t.params[at + 2i64 + k]"),
     ("symbols", "objects/arguments.npk", "if (!packed) { at = raw up_to(at, x.align);", "if (true) { at = raw up_to(at, x.align);"),
     ("symbols", "objects/arguments.npk", "is (wide || for_windows) : raw size_of(16i64, 16i64) : raw size_of(12i64, 4i64)", "raw size_of(16i64, 16i64)"),
-    ("symbols", "objects/arguments.npk", "if (align == 8i64 && !wide && !for_windows) { align = 4i64; }", ""),
+    ("cases", "objects/arguments.npk", "if (align == 8i64 && !wide && !for_windows) { align = 4i64; }", ""),
     ("symbols", "objects/arguments.npk", "(t.params[at + 1i64] != 0i64 && counted > 0i64) : 0i64 - 1i64 : sum", "(false) : 0i64 - 1i64 : sum"),
     # What a reader found in the code of that day
     ("cases", "driver/cli.npk", "        p.options = true;\n        drop read_words(s, p);\n", "        drop read_words(s, p);\n"),
@@ -387,6 +387,7 @@ FAULTS = [
     ("cases", "objects/bitcode.npk", "raw dialect_of(triple, m.for_apple || by_maker)", "raw dialect_of(triple, raw same_text(raw part_of_triple(triple, 1i64), \"apple\"))"),
     ("cases", "objects/elf.npk", "if (f.plain.type == 0i64 && f.llvm.type != 0i64) { drop offer_others(s, @e, f.table, @g); }", ""),
     ("cases", "objects/elf.npk", " || raw is_known_to_gcc(s, g, name)) { continue; }", ") { continue; }"),
+    ("cases", "edit/change.npk", "    drop cut_unreadable_names(s);\n", ""),
 ]
 
 

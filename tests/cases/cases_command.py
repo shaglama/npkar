@@ -365,9 +365,10 @@ def letters_with_a_dash_among_them(t):
     true(not t.there("lib-foo.a"), "there should be no archive")
 
 
-@case()
+@case(differs={"llvm": "wants an archive"})
 def ranlib_without_archives(t):
     """If only options stand on the command line of ranlib, there's nothing to do: a makefile may have an empty list of libraries. Without any word it's a mistake."""
     for words in (("-D",), ("-U",), ("-t",), ("--",), ("--plugin", "x")):
-        t.ranlib(*words)
+        ran = t.ranlib(*words)
+        same((ran.code, ran.out), (0, b""), f"how `ranlib {' '.join(words)}` ends")
     t.refused(ranlib=True, code="CLI-004")
