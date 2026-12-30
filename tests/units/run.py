@@ -848,7 +848,7 @@ PLANTED = [
     ("src/layout/index.npk", "if ((raw group_of(s, @seen, raw name_text(s, name))) >= 0i64) { continue; }", ""),
     ("src/layout/index.npk", "x.wide && x.form != IndexForm.Darwin", "false"),
     ("src/layout/index.npk", "{ x.names_len = EMPTY_NAMES; }", "{ }"),
-    ("src/layout/index.npk", "pass a.ptr[i] < b.ptr[i];", "pass a.ptr[i] > b.ptr[i];"),
+    ("src/layout/second_index.npk", "pass a.ptr[i] < b.ptr[i];", "pass a.ptr[i] > b.ptr[i];"),
     ("src/layout/index.npk", "&& x.symbols.count == 0i64) { x.there = false; }", "&& x.symbols.count == 0i64) { }"),
     ("src/layout/name_places.npk", "if (g >= 0i64) { drop list_push(@p.row, row_of[g]); continue; }", "if (g >= 0i64 && i > 1i64) { drop list_push(@p.row, row_of[g]); continue; }"),
     ("src/layout/places.npk", "last >= (raw wide_from())", "last > (raw wide_from())"),

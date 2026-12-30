@@ -104,7 +104,7 @@ pub func:diag_text = string(int64:code) pure never fails {
     if (code == ARC_IN_ITSELF)    { pass "contains itself"; }
     if (code == ARC_NUMBER_WIDE)  { pass "a number doesn't fit into its field"; }
     if (code == ARC_TOO_MANY)     { pass "too many members for this kind"; }
-    if (code == ARC_KIND_KEPT)    { pass "keeps its kind, and --format names another"; }
+    if (code == ARC_KIND_KEPT)    { pass "is thin and stays so, and --format names another kind"; }
     if (code == ARC_THIN_EXTRACT) { pass "members of a thin archive can't be extracted"; }
     if (code == ARC_NAME_CUT)     { pass "the name was cut to its last part"; }
     if (code == ARC_NO_NAME)      { pass "nothing is left of the member's name"; }

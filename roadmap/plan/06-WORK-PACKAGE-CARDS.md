@@ -17,7 +17,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** all gates of Stage 0 are green on GitHub, and each was red for a planted fault.
 
-**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 274 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
+**As built.** The sisters' plans were written from memory and corrected later. Here every statement on the reference tools was tried first, and 279 cases keep it. That changed the plan in some thirty places: `ra` adds in the opposite order, scripts add at the front, `q` heeds `a` and `b` though its manual denies it, a thin archive looks through links. `run.py` once died of a file name that's no UTF-8 and so hid what came behind it; `self_test.py` found that, and now insists that the last line is there. An agent that hadn't seen the plan's making then read all of it with both tools at hand, and found 25 faults, among them how names are compared, when an archive is written, and a step of doc 02 §6 that no system call can do. Let one read each stage.
 
 ---
 
@@ -71,7 +71,7 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** `ld.lld` links a C program from the archive, and `npkar rc` for the two example archives gives GNU `ar`'s bytes.
 
-**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 274 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
+**As built.** Long names are in already, since the example of doc 01 has one. Small first versions stand in the files that later packages own; the head of each says so. An existing archive isn't changed yet, and asking for it is refused. 49 of the 279 cases passed at once. `pending.txt` groups the rest by package, and `plan` fails if a package is `done` while a case of its is still there: so taking the cases off is part of ending a package. Of an object, `elf.npk` first notes where the names of the symbols are and then reads the names, since both tables go through the one window.
 
 ### WP-04 — Proofs and planted faults
 
@@ -372,6 +372,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 
 **Done when** `diff` compares both kinds with `llvm-ar` in 10,000 jobs, and `ld64.lld` takes a member.
 
+**As built.** `WP-17` had laid these kinds out already, so there's no `bsd_kind.npk`. What's left is in `kinds.npk`: which kind a new archive gets, what `--format` makes of one that's there, and the dates of equal names for macOS. The plan wanted an error if `--format` names another kind than the archive has; `llvm-ar` makes that kind of it, and so does npkar. One job of five in `diff` is about these three kinds, against `llvm-ar`, with the letters that mean the same there. `ld64.lld` and `ld.lld` take members from both.
+
 ### WP-26 — Windows
 
 **Read.** Doc 01 §6.3.
@@ -379,6 +381,8 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 **Do.** The second index and its order; names that end in 0; the limit of members; the kind that's kept.
 
 **Done when** `diff` compares it with `llvm-ar` in 10,000 jobs, and `lld-link` takes a member.
+
+**As built.** Together with `WP-25`. The second index has a file of its own now, `second_index.npk`; `WP-17` had written it into `index.npk`. `lld-link` takes a member.
 
 ### WP-27 — `L`, `l` and what's left
 

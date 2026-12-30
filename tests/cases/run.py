@@ -20,7 +20,7 @@ import tomllib
 import traceback
 
 import harness
-import cases_command, cases_edit, cases_extract, cases_format, cases_index, cases_kinds, cases_list, cases_read, cases_script, cases_thin  # noqa: E401, F401
+import cases_command, cases_edit, cases_extract, cases_format, cases_index, cases_kinds, cases_list, cases_read, cases_script, cases_thin, cases_windows  # noqa: E401, F401
 
 
 def run(name, which, keep):

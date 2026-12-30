@@ -51,7 +51,7 @@ Exactly one operation has to be there. `s` counts as one if there's no other. Tw
 | `V`, `--version` | print the version, and end | |
 | `h`, `--help` | print the options, and end | |
 | `--output DIR` | where to extract to. The directory has to be there | `x` |
-| `--format KIND` | `default`, `gnu`, `bsd`, `darwin` or `coff`, for a new archive (doc 01 §6) | `r`, `q` |
+| `--format KIND` | the archive's kind (doc 01 §6): `gnu`, `bsd`, `darwin` or `coff`. `default` says nothing | all that write |
 | `--plugin NAME`, `--target NAME`, `-X32_64` | taken without effect: every known kind of object is read (`case:target_of_another_machine`) | all |
 | `--json-diag[=FILE]` | messages as JSON (§10, `case:messages_as_json`, `case:report_with_all_parts`). FILE isn't written if it's the archive (`case:report_that_has_no_place`) | all |
 | `--json` | the list as JSON (§4.3) | `t` |
@@ -272,6 +272,11 @@ The letters are the reasons of doc 00 §2. `tests/check_plan.py` compares this t
 | `case:format_coff` | D | the same | |
 | `case:index_with_64_bits_of_other_kinds` | D | the same | |
 | `case:index_with_64_bits` | D | has no `SYM64_THRESHOLD` | has it |
+| `case:format_coff_lists_weak_names` | D | has no `--format` | has it |
+| `case:format_coff_without_an_index` | D | has no `--format` | has it |
+| `case:format_of_an_archive_that_is_there` | D | has no `--format` | has it |
+| `case:only_the_usual_kind_is_thin` | D | the same | |
+| `case:dates_of_equal_names_for_macos` | D | the same | |
 | `case:objects_of_macos_get_their_own_kind` | D | can't read them | makes the kind that macOS reads |
 | `case:adding_the_members_of_an_archive` | D | has no `L` | has it |
 
@@ -316,7 +321,7 @@ The code, the severity, the archive or file, then the place in it if there is on
 | `NPKAR-ARC-009` | Error | contains itself |
 | `NPKAR-ARC-010` | Error | a number doesn't fit into its field |
 | `NPKAR-ARC-011` | Error | too many members for this kind |
-| `NPKAR-ARC-012` | Error | keeps its kind, and `--format` names another |
+| `NPKAR-ARC-012` | Error | is thin and stays so, and `--format` names another kind |
 | `NPKAR-ARC-013` | Error | members of a thin archive can't be extracted |
 | `NPKAR-ARC-014` | Warning | the name was cut to its last part |
 | `NPKAR-ARC-015` | Error | nothing is left of the member's name |
