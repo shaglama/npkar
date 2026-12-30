@@ -126,8 +126,8 @@ PLANTED = [
     (SEED, "raw align_up(n, 8i64)", "raw align_up(n, 3i64)"),
     (SPEC, "COUNT_MAX   = 1000000000000i64", "COUNT_MAX   = 4000000000000000000i64"),
     (SPEC, "PLACE_MAX   = 4000000000000000000i64", "PLACE_MAX   = 9000000000000000000i64"),
-    (SPEC, "int64:shift = 8i64 * (3i64 - i);", "int64:shift = 24i64 * (3i64 - i);"),
-    (SPEC, "int64:shift = 8i64 * (3i64 - i);", "int64:shift = 8i64 * (2i64 - i);"),
+    (SPEC, "int64:shift = 8i64 * (is", "int64:shift = 24i64 * (is"),
+    (SPEC, "(bytes - 1i64) - i : i)", "(bytes - 2i64) - i : i)"),
     (SPEC, ") / to) * to;", ") / (to - 1i64)) * to;"),
     (SPEC, "if (n < 0i64) { pass false; }\n    pass (raw digits_of", "pass (raw digits_of"),
 ]
