@@ -1,6 +1,6 @@
 # shellcheck shell=sh disable=SC2034
 # Sourced by the other scripts, from the repository's root. Reads tests/tools.toml, and finds LLVM
-# where LLVM_BIN says and NIKOS where NIKOS_BIN says. No other place is searched.
+# where LLVM_BIN says. No other place is searched.
 
 pin() { # pin SECTION KEY
     awk -v s="[$1]" -v k="$2" '
@@ -24,16 +24,4 @@ want_llvm() {
         [ "$v" = "$want" ] || die "$LLVM_BIN/$t is version '$v', and $want is pinned"
     done
     LLC=$LLVM_BIN/llc OPT=$LLVM_BIN/opt LLD=$LLVM_BIN/ld.lld LLVM_AS=$LLVM_BIN/llvm-as
-}
-
-# Sets NIKOS_PP, NIKOS_ANALYZER and NIKOS_REPORT to the programs in NIKOS_BIN.
-want_nikos() {
-    want=$(pin nikos version)
-    [ -n "${NIKOS_BIN:-}" ] || die "set NIKOS_BIN to the directory with NIKOS $want"
-    for t in ikos ikos-pp ikos-analyzer ikos-report; do
-        [ -x "$NIKOS_BIN/$t" ] || die "there's no $NIKOS_BIN/$t"
-    done
-    v=$("$NIKOS_BIN/ikos" --version 2>/dev/null | sed -n 's/^ikos \([0-9.]*\).*/\1/p' | head -n 1)
-    [ "$v" = "$want" ] || die "$NIKOS_BIN/ikos is version '$v', and $want is pinned"
-    NIKOS_PP=$NIKOS_BIN/ikos-pp NIKOS_ANALYZER=$NIKOS_BIN/ikos-analyzer NIKOS_REPORT=$NIKOS_BIN/ikos-report
 }

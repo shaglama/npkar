@@ -1,0 +1,18 @@
+// The typed numbers by which rows refer to each other (PORT-01, plan doc 00 §3, WP-01).
+//
+// 0 stands for none, and the first row of a table is 1. So a field that nobody has set is never
+// taken for the first row.
+
+mod:handles;
+
+#[derive(Copy)] pub struct:MemberId = { int64:i; };
+#[derive(Copy)] pub struct:EntryId  = { int64:i; };
+#[derive(Copy)] pub struct:SourceId = { int64:i; };
+#[derive(Copy)] pub struct:NameId   = { int64:i; };
+#[derive(Copy)] pub struct:DiagId   = { int64:i; };
+
+pub fixed MemberId:NO_MEMBER = MemberId{ i: 0i64 };
+pub fixed EntryId:NO_ENTRY   = EntryId{ i: 0i64 };
+pub fixed SourceId:NO_SOURCE = SourceId{ i: 0i64 };
+pub fixed NameId:NO_NAME     = NameId{ i: 0i64 };
+pub fixed DiagId:NO_DIAG     = DiagId{ i: 0i64 };

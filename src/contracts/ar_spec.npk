@@ -1,0 +1,186 @@
+// The arithmetic of archives: fields, padding, places (PORT-01, plan doc 01 §1 to §4, WP-01).
+//
+// Nothing here reads or writes. Every function says for which numbers it works and what comes of
+// them. NIKOS looks at all of it through the seed (gate AT-02), and Z3 decides what they promise
+// for every number (gate AT-08, doc 04 §8). Therefore no function has a loop: a field has at most
+// 12 characters, and a chain of comparisons is something that a solver can follow.
+
+mod:ar_spec;
+
+#[derive(Copy)]
+pub enum:ArchiveKind = {
+    Gnu;         // the usual kind, doc 01 §2
+    GnuThin;     // names only, §5
+    Bsd;         // §6.1
+    Darwin;      // macOS, §6.2
+    Coff;        // Windows, §6.3
+};
+
+pub func:kind_name = string(ArchiveKind:k) pure never fails {
+    pick (k) {
+        (ArchiveKind.Gnu)     { pass "Gnu"; },
+        (ArchiveKind.GnuThin) { pass "GnuThin"; },
+        (ArchiveKind.Bsd)     { pass "Bsd"; },
+        (ArchiveKind.Darwin)  { pass "Darwin"; },
+        (ArchiveKind.Coff)    { pass "Coff"; }
+    }
+};
+
+// Whether names stand in front of the contents, and count in the size.
+pub func:names_in_front = bool(ArchiveKind:k) pure never fails {
+    pass k == ArchiveKind.Bsd || k == ArchiveKind.Darwin;
+};
+
+// --- the header ----------------------------------------------------------------------------
+
+pub fixed int64:MAGIC_LEN   = 8i64;
+pub fixed int64:HEADER_LEN  = 60i64;
+
+// Where each field begins, and how wide it is.
+pub fixed int64:NAME_AT     = 0i64;
+pub fixed int64:NAME_WIDTH  = 16i64;
+pub fixed int64:DATE_AT     = 16i64;
+pub fixed int64:DATE_WIDTH  = 12i64;
+pub fixed int64:OWNER_AT    = 28i64;
+pub fixed int64:OWNER_WIDTH = 6i64;
+pub fixed int64:GROUP_AT    = 34i64;
+pub fixed int64:GROUP_WIDTH = 6i64;
+pub fixed int64:MODE_AT     = 40i64;
+pub fixed int64:MODE_WIDTH  = 8i64;           // octal
+pub fixed int64:SIZE_AT     = 48i64;
+pub fixed int64:SIZE_WIDTH  = 10i64;
+pub fixed int64:END_AT      = 58i64;
+
+pub fixed int64:SIZE_MAX    = 9999999999i64;    // what fits into the field of 10 digits
+pub fixed int64:OWNER_MAX   = 999999i64;
+pub fixed int64:DATE_MAX    = 999999999999i64;
+pub fixed int64:DATE_MIN    = -99999999999i64;  // the minus sign takes a place
+pub fixed int64:MODE_MAX    = 16777215i64;      // 77777777 in octal
+pub fixed int64:SHORT_NAME_MAX = 15i64;         // the slash behind it takes a place
+
+pub fixed int64:WIDE_FROM   = 4294967296i64;    // what begins here can't stand in 32 bits
+pub fixed int64:PLACE_MAX   = 4000000000000000000i64; // no place in an archive comes near to it
+pub fixed int64:COUNT_MAX   = 1000000000000i64;       // nor any number of symbols or members to this
+
+// 10 to the power of `n`.
+pub func:power_of_ten = int64(int64:n) pure never fails
+    requires (n >= 0i64 && n <= 12i64)
+    ensures (result >= 1i64 && result <= 1000000000000i64) {
+    if (n == 0i64)  { pass 1i64; }
+    if (n == 1i64)  { pass 10i64; }
+    if (n == 2i64)  { pass 100i64; }
+    if (n == 3i64)  { pass 1000i64; }
+    if (n == 4i64)  { pass 10000i64; }
+    if (n == 5i64)  { pass 100000i64; }
+    if (n == 6i64)  { pass 1000000i64; }
+    if (n == 7i64)  { pass 10000000i64; }
+    if (n == 8i64)  { pass 100000000i64; }
+    if (n == 9i64)  { pass 1000000000i64; }
+    if (n == 10i64) { pass 10000000000i64; }
+    if (n == 11i64) { pass 100000000000i64; }
+    pass 1000000000000i64;
+};
+
+// How many decimal digits a number has. 13 stands for more than 12.
+pub func:digits_of = int64(int64:n) pure never fails
+    requires n >= 0i64
+    ensures (result >= 1i64 && result <= 13i64) {
+    if (n < 10i64)            { pass 1i64; }
+    if (n < 100i64)           { pass 2i64; }
+    if (n < 1000i64)          { pass 3i64; }
+    if (n < 10000i64)         { pass 4i64; }
+    if (n < 100000i64)        { pass 5i64; }
+    if (n < 1000000i64)       { pass 6i64; }
+    if (n < 10000000i64)      { pass 7i64; }
+    if (n < 100000000i64)     { pass 8i64; }
+    if (n < 1000000000i64)    { pass 9i64; }
+    if (n < 10000000000i64)   { pass 10i64; }
+    if (n < 100000000000i64)  { pass 11i64; }
+    if (n < 1000000000000i64) { pass 12i64; }
+    pass 13i64;
+};
+
+// How many octal digits a mode has. 9 stands for more than 8.
+pub func:octal_digits_of = int64(int64:n) pure never fails
+    requires n >= 0i64
+    ensures (result >= 1i64 && result <= 9i64) {
+    if (n < 8i64)        { pass 1i64; }
+    if (n < 64i64)       { pass 2i64; }
+    if (n < 512i64)      { pass 3i64; }
+    if (n < 4096i64)     { pass 4i64; }
+    if (n < 32768i64)    { pass 5i64; }
+    if (n < 262144i64)   { pass 6i64; }
+    if (n < 2097152i64)  { pass 7i64; }
+    if (n < 16777216i64) { pass 8i64; }
+    pass 9i64;
+};
+
+pub func:fits_field = bool(int64:n, int64:width) pure never fails
+    requires (width >= 1i64 && width <= 12i64) {
+    if (n < 0i64) { pass false; }
+    pass (raw digits_of(n)) <= width;
+};
+
+pub func:fits_date = bool(int64:n) pure never fails { pass n >= DATE_MIN && n <= DATE_MAX; };
+
+// The digit of `n` that has `behind` others behind it, as a number from 0 to 9.
+pub func:digit_at = int64(int64:n, int64:behind) pure never fails
+    requires (n >= 0i64 && behind >= 0i64 && behind <= 12i64)
+    ensures (result >= 0i64 && result <= 9i64) {
+    pass (n / (raw power_of_ten(behind))) % 10i64;
+};
+
+// A name and the slash behind it stand in the header if they fit, and else in the table.
+pub func:stands_in_header = bool(int64:name_len) pure never fails {
+    pass name_len >= 1i64 && name_len <= SHORT_NAME_MAX;
+};
+
+// --- padding and places --------------------------------------------------------------------
+
+// The next multiple of `to`, which is 1, 2, 4 or 8.
+pub func:align_up = int64(int64:n, int64:to) pure never fails
+    requires (n >= 0i64 && n <= PLACE_MAX)
+    requires (to == 1i64 || to == 2i64 || to == 4i64 || to == 8i64)
+    ensures (result >= n && result < n + to) {
+    pass ((n + (to - 1i64)) / to) * to;
+};
+
+// A length with the byte that may stand behind it.
+pub func:padded_len = int64(int64:n) pure never fails
+    requires (n >= 0i64 && n <= PLACE_MAX)
+    ensures (result >= n && result <= n + 1i64)
+    ensures (result % 2i64) == 0i64 {
+    pass n + (n % 2i64);
+};
+
+// Where the header behind this member begins. `stored_len` is what the file has of it: 0 in a
+// thin archive.
+pub func:place_after = int64(int64:header, int64:stored_len) pure never fails
+    requires (header >= 0i64 && header <= PLACE_MAX)
+    requires (stored_len >= 0i64 && stored_len <= PLACE_MAX)
+    ensures result >= header + HEADER_LEN + stored_len
+    ensures result <= header + HEADER_LEN + stored_len + 1i64 {
+    pass header + HEADER_LEN + (raw padded_len(stored_len));
+};
+
+// --- the index -----------------------------------------------------------------------------
+
+// The length of the usual index: the number of symbols, a place for each, their names with a 0
+// behind each, and padding.
+pub func:index_len = int64(int64:symbols, int64:names_len, bool:wide) pure never fails
+    requires (symbols >= 0i64 && symbols <= COUNT_MAX)
+    requires (names_len >= 0i64 && names_len <= PLACE_MAX / 2i64)
+    ensures (result >= names_len && (result % 2i64) == 0i64) {
+    int64:number = is (wide) : 8i64 : 4i64;
+    pass raw padded_len(number + (number * symbols) + names_len);
+};
+
+// Whether the index needs 64 bits, if this is the last member that it points to.
+pub func:needs_wide_index = bool(int64:last_member) pure never fails { pass last_member >= WIDE_FROM; };
+
+// Byte `i` of a number of 4 bytes in the usual index, whose highest byte comes first.
+pub func:index_byte = uint8(int64:n, int64:i) pure never fails
+    requires (n >= 0i64 && i >= 0i64 && i < 4i64) {
+    int64:shift = 8i64 * (3i64 - i);
+    pass ((n >> shift) & 255i64) =>! uint8;
+};

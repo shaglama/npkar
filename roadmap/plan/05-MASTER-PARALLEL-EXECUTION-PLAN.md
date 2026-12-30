@@ -34,8 +34,8 @@ Each file belongs to one package. Another package may change it as far as its ow
 
 | WP | Stage | State | Owned Paths | Ports (`Consumed -> Provided`) | After | Gates |
 | :--- | :---: | :---: | :--- | :--- | :--- | :--- |
-| `WP-00` | 0 | `done` | `scripts/pins.sh`, `scripts/toolchain.sh`, `scripts/build.sh`, `scripts/verify_all.sh`, `tests/tools.toml`, `tests/seed/`, `tests/at01_seed.sh`, `tests/at02_nikos.sh`, `tests/cases/`, `tests/model.py`, `tests/objects.py`, `tests/check_plan.py`, `docs/TESTING.md`, `.github/` | `NONE -> NONE` | none | `AT-01`, `AT-02`, `AT-03`, `AT-04` |
-| `WP-01` | 1 | `open` | `src/contracts/handles.npk`, `src/contracts/ar_spec.npk`, `src/contracts/formats.npk`, `src/contracts/diag_catalog.npk`, `src/contracts/session.npk`, `src/contracts/rows.npk`, `tests/contracts/` | `NONE -> PORT-01, PORT-02` | `WP-00` | `AT-01`, `AT-02`, `AT-05` |
+| `WP-00` | 0 | `done` | `scripts/pins.sh`, `scripts/toolchain.sh`, `scripts/build.sh`, `scripts/verify_all.sh`, `tests/tools.toml`, `tests/seed/`, `tests/at01_seed.sh`, `tests/at02_nikos.py`, `tests/cases/`, `tests/model.py`, `tests/objects.py`, `tests/check_plan.py`, `docs/TESTING.md`, `.github/` | `NONE -> NONE` | none | `AT-01`, `AT-02`, `AT-03`, `AT-04` |
+| `WP-01` | 1 | `done` | `src/contracts/handles.npk`, `src/contracts/ar_spec.npk`, `src/contracts/formats.npk`, `src/contracts/diag_catalog.npk`, `src/contracts/session.npk`, `src/contracts/rows.npk`, `tests/contracts/` | `NONE -> PORT-01, PORT-02` | `WP-00` | `AT-01`, `AT-02`, `AT-05` |
 | `WP-02` | 1 | `open` | `src/io/calls.npk`, `src/io/source.npk`, `src/io/bytes.npk`, `src/io/names.npk`, `src/io/text.npk`, `src/io/paths.npk`, `tests/units/` | `PORT-01, PORT-02 -> PORT-03` | `WP-01` | `AT-06` |
 | `WP-03` | 1 | `open` | `src/npkar.npk`, `tests/thin/`, `tests/cases/pending.txt` | `PORT-01, PORT-02, PORT-03 -> NONE` | `WP-02` | `AT-07`, `AT-10` |
 | `WP-04` | 1 | `open` | `tests/proofs.py`, `tests/planted.py`, `docs/FINDINGS.md` | `PORT-01 -> NONE` | `WP-03` | `AT-08`, `AT-09` |
@@ -80,7 +80,7 @@ Each file belongs to one package. Another package may change it as far as its ow
 | Gate | Name | From | Passes when | Where the answer comes from |
 | :--- | :--- | :---: | :--- | :--- |
 | `AT-01` | `seed` | `WP-00` | the seed, built at `-O0` and `-O2` with the pinned tools, prints its line and exits 0 | the text in the fixture |
-| `AT-02` | `nikos` | `WP-00` | NIKOS finds nothing in the arithmetic of the formats. Not in CI | its own reasoning |
+| `AT-02` | `nikos` | `WP-00` | NIKOS shows that no number stops the arithmetic of the formats, and finds eight planted faults. Not in CI | its own reasoning |
 | `AT-03` | `cases-gnu`, `cases-llvm`, `self-test` | `WP-00` | each case holds for the reference tools, but where it says otherwise; the cases find six faulty archivers | GNU `ar`, `llvm-ar`, thinking |
 | `AT-04` | `plan` | `WP-00` | documents, cases and scripts agree: packages, paths, ports, gates, cards, differences, links. From `WP-32` also `docs`: options, codes, examples | each other |
 | `AT-05` | `contracts` | `WP-01` | the constants are those of the system's `ar.h` and `elf.h`; every row and enum is as the plan says | the headers |
@@ -182,4 +182,5 @@ Nothing here is done from this repository. It's a list for their own plans.
 
 - **`npkmake`** refuses `lib.a(member.o)` by name. With `npkar`, and doc 01 for the date of a member, it could have it. Its rung 6 could build `npkar` as a fifth tool.
 - **`npkld`** refuses an index of the BSDs and says "run ranlib". `npkar-ranlib` keeps the kind of an archive, so that advice needs another one: `npkar --format=gnu qcL new.a old.a`.
+- **`npkld`**'s gate for NIKOS asks for overflow, division by zero and shifts, in code whose every such place the compiler has guarded. Ours was made after it, and let five of five planted faults pass, until each trap became an assertion that fails (`tests/at02_nikos.py`). It's worth trying whether the gates of the others find a planted fault.
 - **`npkcee`** and **`npkasm`** have manuals whose examples use `ar`.

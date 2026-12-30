@@ -73,7 +73,7 @@ What doc 02 §9 lists isn't generated, but for one job in ten, where `npkar`'s w
 
 ## 8. Proofs and planted faults
 
-**Proofs.** `AT-02`: NIKOS finds nothing in the arithmetic of `ar_spec` that could overflow, shift too far or divide by zero. `AT-08`: Z3 decides the contracts there for every input: `digits_of` and `10^n`; a number that `fits_field` is written and read as itself; `padded_len` is even and at most one more; places never go down; one round is enough after the index has become wide (doc 01 §3). Each contract is then changed, one at a time, and the proof has to fail.
+**Proofs.** `AT-02`: NIKOS shows that no number within its range reaches one of the traps in the arithmetic of `ar_spec`: for an overflow, a shift too far, a division by zero, or a `requires` that doesn't hold. It has to be asked for the traps. Since the compiler guards every such place itself, a program that overflows just stops, and for NIKOS that's no fault. `AT-08`: Z3 decides the contracts there for every input: `digits_of` and `10^n`; a number that `fits_field` is written and read as itself; `padded_len` is even and at most one more; places never go down; one round is enough after the index has become wide (doc 01 §3). Each contract is then changed, one at a time, and the proof has to fail.
 
 **Planted faults** (`tests/planted.py`, `AT-09`). A list of small changes to the source, each with the gate that finds it. Every package adds at least five for what it wrote. All are tried before a checkpoint, on one's own machine.
 

@@ -34,10 +34,11 @@ One card for each package of [doc 05 §3](./05-MASTER-PARALLEL-EXECUTION-PLAN.md
 4. `rows.npk`: `Source`, `Member`, `Entry`, `Place` with the fields of doc 00 §4.
 5. `diag_catalog.npk`: one row for each code of doc 02 §10, with severity and text.
 6. `session.npk` (`PORT-02`): `Options` with a field for everything in doc 02 §1.2, and `Session` with the tables.
-7. `tests/contracts/`: a program that checks the packing and the empty handles, and `check_headers.py`, which compares the constants with `/usr/include/ar.h` and `/usr/include/elf.h`. Gate `contracts`.
-8. `tests/check_plan.py`: compare the catalog with doc 02 §10.
+7. `tests/contracts/`: a program that tries the arithmetic at its limits and prints the catalog, and `check.py`, which compares the constants with `/usr/include/ar.h` and `/usr/include/elf.h`, the printed catalog with doc 02 §10, and the names of kinds and severities with the schema. Gate `contracts`.
 
 **Done when** the seed prints the same line as before and NIKOS still finds nothing.
+
+**As built.** All numbers from files are `int64`, also those of 64 bits: one beyond 2^63 comes out negative, and the test of its range refuses it. `digits_of` and `power_of_ten` are chains of comparisons, not loops, for Z3's sake (`WP-04`). `Source` has the owner and mode of the file too, since `U` stores them. A string constant can't have bytes above 7F: `"\xC7"` is a letter of two bytes, so the class ID of `/bigobj` is four numbers. The gate `nikos` was blind: the compiler guards each overflow itself, so NIKOS saw a program that stops, and called it safe, with each of five planted faults. It counts the traps now that can be reached, for numbers that it knows nothing about, and finds eight of eight. NIKOS 2.5.2 forgets the bounds of a loop's index if the loop also hands that index to a call or divides by it, and then warns of every place that it's used for. Eleven variants of one loop showed that. So digits are written by a loop that divides the number down, and `emit/header.npk` should do the same. The gate builds the program 26 times for its planted faults, in ten seconds.
 
 ### WP-02 — Files, bytes, names
 

@@ -1,0 +1,119 @@
+// The options of a run, and the one Session that goes through all of it (PORT-02, plan doc 02
+// §1.2, doc 00 §3, WP-01).
+
+mod:session;
+
+use "./handles.npk".*;
+use "./ar_spec.npk".*;
+use "./diag_catalog.npk".*;
+use "./rows.npk".*;
+
+#[derive(Copy)]
+pub enum:Operation = {
+    Nothing;             // none was given yet
+    Replace;             // r
+    Append;              // q
+    Delete;              // d
+    Move;                // m
+    List;                // t
+    Print;               // p
+    Extract;             // x
+    Index;               // s, and ranlib
+    Script;              // -M
+    Check;               // --check
+};
+
+#[derive(Copy)]
+pub enum:Where = {
+    AtEnd;
+    Behind;              // a
+    Before;              // b, i
+};
+
+// What the command line says (doc 02 §1.2). A letter in brackets is the modifier.
+pub struct:Options = {
+    Operation:operation;
+    bool:as_ranlib;          // the program was called by such a name, and its options are others
+    bool:touch;              // ranlib -t: only the date of the file
+
+    NameId:archive;
+    List<NameId>:words;      // the names behind it. For ranlib and --check, all archives
+
+    Where:position;          // (a, b, i)
+    NameId:place;            // the member that it's meant from
+    int64:number;            // (N), or 0
+    NameId:out_dir;          // --output, or NO_NAME
+
+    bool:quiet;              // (c) no message for a new archive
+    bool:real_data;          // (U) dates, owners and modes as the files have them
+    bool:cut_names;          // (f)
+    bool:open_archives;      // (L)
+    bool:keep_dates;         // (o)
+    bool:show_places;        // (O)
+    bool:whole_paths;        // (P)
+    bool:make_index;         // (s)
+    bool:no_index;           // (S)
+    bool:thin;               // (T)
+    bool:only_newer;         // (u)
+    bool:verbose;            // (v)
+    bool:has_libdeps;        // (l)
+    NameId:libdeps;          // and the text behind it
+
+    bool:kind_given;         // --format, but for --format=default
+    ArchiveKind:kind;
+
+    bool:json_list;          // --json
+    bool:json_messages;      // --json-diag
+    NameId:json_file;        // and the file, or NO_NAME for standard error
+};
+
+// One message (driver/messages.npk).
+#[derive(Copy)]
+pub struct:Diag = {
+    int64:code;
+    NameId:file;             // the archive or file that it's about, or NO_NAME
+    NameId:member;           // a member in it, or NO_NAME
+    int64:offset;            // a place in the file, or -1
+    int64:line;              // of a script or a file of words, or 0
+    NameId:detail;           // what stands behind the text, or NO_NAME
+};
+
+pub struct:Session = {
+    Options:opts;
+    int32:exit_code;         // the worst so far
+
+    List<uint8>:name_bytes;  // all names one behind the other (io/names.npk)
+    List<NameRow>:names;
+
+    List<Source>:sources;
+    ArchiveKind:kind;        // of the archive that's there, or of the one to be made
+    List<Member>:members;    // of the archive that's there
+    List<Entry>:entries;     // of the one to be written
+    List<NameId>:symbols;    // of all entries, one behind the other
+    List<Place>:places;      // one for each entry
+    List<Diag>:diags;
+};
+
+pub func:options_init = Options() never fails {
+    pass Options{
+        operation: Operation.Nothing, as_ranlib: false, touch: false,
+        archive: NO_NAME, words: raw list_init::<NameId>(16i64),
+        position: Where.AtEnd, place: NO_NAME, number: 0i64, out_dir: NO_NAME,
+        quiet: false, real_data: false, cut_names: false, open_archives: false, keep_dates: false,
+        show_places: false, whole_paths: false, make_index: false, no_index: false, thin: false,
+        only_newer: false, verbose: false, has_libdeps: false, libdeps: NO_NAME,
+        kind_given: false, kind: ArchiveKind.Gnu,
+        json_list: false, json_messages: false, json_file: NO_NAME
+    };
+};
+
+pub func:session_init = Session() never fails {
+    pass Session{
+        opts: raw options_init(), exit_code: EXIT_OK,
+        name_bytes: raw list_init::<uint8>(4096i64), names: raw list_init::<NameRow>(64i64),
+        sources: raw list_init::<Source>(16i64), kind: ArchiveKind.Gnu,
+        members: raw list_init::<Member>(16i64), entries: raw list_init::<Entry>(16i64),
+        symbols: raw list_init::<NameId>(64i64), places: raw list_init::<Place>(16i64),
+        diags: raw list_init::<Diag>(4i64)
+    };
+};

@@ -1,0 +1,117 @@
+// The constants of the formats that npkar reads and writes (PORT-01, plan doc 01 §1, §7, doc 03,
+// WP-01). tests/contracts/check.py compares those of ar.h and elf.h with the system's headers.
+//
+// All numbers are int64, as io/bytes gives them.
+
+mod:formats;
+
+// --- archives --------------------------------------------------------------------------------
+
+pub fixed string:MAGIC      = "!<arch>\n";
+pub fixed string:MAGIC_THIN = "!<thin>\n";
+pub fixed string:MAGIC_AIX  = "<bigaf>\n";
+pub fixed string:HEADER_END = "`\n";
+
+// Names that no member has (doc 01 §7).
+pub fixed string:NAME_INDEX        = "/";
+pub fixed string:NAME_TABLE        = "//";
+pub fixed string:NAME_INDEX_WIDE   = "/SYM64/";
+pub fixed string:NAME_EC_SYMBOLS   = "/<ECSYMBOLS>/";
+pub fixed string:NAME_HYBRID_MAP   = "/<HYBRIDMAP>/";
+pub fixed string:NAME_BSD          = "__.SYMDEF";
+pub fixed string:NAME_BSD_SORTED   = "__.SYMDEF SORTED";
+pub fixed string:NAME_BSD_64       = "__.SYMDEF_64";
+pub fixed string:NAME_BSD_64_SORTED = "__.SYMDEF_64 SORTED";
+
+pub fixed string:NAME_IN_FRONT = "#1/";          // of the BSDs: so many bytes behind the header are the name
+pub fixed string:NAME_LIBDEP   = "__.LIBDEP";    // what l and --record-libdeps write
+
+// --- ELF -------------------------------------------------------------------------------------
+
+pub fixed string:ELFMAG = "\x7FELF";
+pub fixed int64:EI_CLASS     = 4i64;
+pub fixed int64:EI_DATA      = 5i64;
+pub fixed int64:ELFCLASS32   = 1i64;
+pub fixed int64:ELFCLASS64   = 2i64;
+pub fixed int64:ELFDATA2LSB  = 1i64;
+pub fixed int64:ELFDATA2MSB  = 2i64;
+pub fixed int64:SHT_SYMTAB   = 2i64;
+pub fixed int64:SHT_NOBITS   = 8i64;
+pub fixed int64:SHF_COMPRESSED = 2048i64;
+pub fixed int64:SHN_UNDEF    = 0i64;
+pub fixed int64:SHN_XINDEX   = 65535i64;
+pub fixed int64:STB_LOCAL    = 0i64;
+
+// The sizes of its records, by class.
+pub fixed int64:EHDR32 = 52i64;
+pub fixed int64:EHDR64 = 64i64;
+pub fixed int64:SHDR32 = 40i64;
+pub fixed int64:SHDR64 = 64i64;
+pub fixed int64:SYM32  = 16i64;
+pub fixed int64:SYM64  = 24i64;
+
+pub fixed string:SECTION_GCC_SYMBOLS = ".gnu.lto_.symtab.";  // and an ID behind it
+pub fixed string:SECTION_LLVM_CODE   = ".llvm.lto";
+
+// Kinds in GCC's list of symbols (doc 03 §4).
+pub fixed int64:GCC_DEFINED        = 0i64;
+pub fixed int64:GCC_WEAK           = 1i64;
+pub fixed int64:GCC_UNDEFINED      = 2i64;
+pub fixed int64:GCC_WEAK_UNDEFINED = 3i64;
+pub fixed int64:GCC_COMMON         = 4i64;
+
+// --- COFF ------------------------------------------------------------------------------------
+
+pub fixed int64:COFF_HEADER    = 20i64;
+pub fixed int64:COFF_SECTION   = 40i64;
+pub fixed int64:COFF_SYMBOL    = 18i64;
+pub fixed int64:BIGOBJ_HEADER  = 56i64;
+pub fixed int64:BIGOBJ_SYMBOL  = 20i64;
+pub fixed int64:IMPORT_HEADER  = 20i64;
+pub fixed int64:COFF_EXTERNAL  = 2i64;           // storage classes
+pub fixed int64:COFF_WEAK      = 105i64;
+pub fixed int64:IMPORT_DATA    = 1i64;           // the kind of a short import object, in its lowest two bits
+
+// The class ID of an object with many sections, as four numbers of 32 bits. It can't be a string:
+// "\xC7" is the letter U+00C7 there, which has two bytes.
+pub fixed int64:BIGOBJ_CLASS_0 = 0D1BAA1C7hexi64;
+pub fixed int64:BIGOBJ_CLASS_1 = 04BA9BAEEhexi64;
+pub fixed int64:BIGOBJ_CLASS_2 = 0F6FA20AFhexi64;
+pub fixed int64:BIGOBJ_CLASS_3 = 0B8DCA46Ahexi64;
+
+// Processors whose objects count (doc 03 §7).
+pub func:coff_machine_known = bool(int64:machine) pure never fails {
+    pass machine == 014Chexi64 || machine == 08664hexi64 ||
+         machine == 01C0hexi64 || machine == 01C2hexi64 || machine == 01C4hexi64 ||
+         machine == 0AA64hexi64 || machine == 0A641hexi64 || machine == 0A64Ehexi64;
+};
+
+// --- Mach-O ----------------------------------------------------------------------------------
+
+pub fixed int64:MH_MAGIC      = 0FEEDFACEhexi64;
+pub fixed int64:MH_CIGAM      = 0CEFAEDFEhexi64;  // the same from a machine of the other byte order
+pub fixed int64:MH_MAGIC_64   = 0FEEDFACFhexi64;
+pub fixed int64:MH_CIGAM_64   = 0CFFAEDFEhexi64;
+pub fixed int64:MACHO_HEADER32 = 28i64;
+pub fixed int64:MACHO_HEADER64 = 32i64;
+pub fixed int64:NLIST32       = 12i64;
+pub fixed int64:NLIST64       = 16i64;
+pub fixed int64:LC_SYMTAB     = 2i64;
+pub fixed int64:N_STAB        = 224i64;          // any of these bits: for the debugger
+pub fixed int64:N_TYPE        = 14i64;
+pub fixed int64:N_EXT         = 1i64;
+
+// --- LLVM's bitcode ----------------------------------------------------------------------------
+
+pub fixed int64:BITCODE_MAGIC   = 0DEC04342hexi64;  // 'BC', C0 DE, lowest byte first
+pub fixed int64:BITCODE_WRAPPER = 00B17C0DEhexi64;
+pub fixed int64:BLOCK_INFO      = 0i64;
+pub fixed int64:BLOCK_MODULE    = 8i64;
+pub fixed int64:BLOCK_STRTAB    = 23i64;
+pub fixed int64:MODULE_VERSION    = 1i64;        // records of a module
+pub fixed int64:MODULE_DATALAYOUT = 3i64;
+pub fixed int64:MODULE_ASM        = 4i64;
+pub fixed int64:MODULE_GLOBALVAR  = 7i64;
+pub fixed int64:MODULE_FUNCTION   = 8i64;
+pub fixed int64:MODULE_ALIAS      = 14i64;
+pub fixed int64:MODULE_IFUNC      = 15i64;

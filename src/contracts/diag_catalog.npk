@@ -1,0 +1,176 @@
+// Every message: its number, how severe it is, and its text (PORT-02, plan doc 02 §10, WP-01).
+//
+// A code is written NPKAR-SUBJECT-NNN. The numbers of a subject have no gap, and tests/contracts
+// compares all of them with the plan. What's special to one case is said behind the text
+// (driver/messages.npk).
+
+mod:diag_catalog;
+
+#[derive(Copy)]
+pub enum:Severity = { Note; Warning; Error; Fatal; };
+
+pub fixed int32:EXIT_OK     = 0i32;
+pub fixed int32:EXIT_INPUT  = 1i32;  // an archive, an object or a script is wrong
+pub fixed int32:EXIT_USAGE  = 2i32;  // the command line, or a file that can't be read or written
+pub fixed int32:EXIT_DEFECT = 3i32;  // npkar itself, or no memory
+
+pub fixed int64:GEN  = 0i64;
+pub fixed int64:CLI  = 1000i64;
+pub fixed int64:FILE = 2000i64;
+pub fixed int64:ARC  = 3000i64;
+pub fixed int64:OBJ  = 4000i64;
+pub fixed int64:SCR  = 5000i64;
+pub fixed int64:LAST_SUBJECT = SCR;
+
+pub fixed int64:GEN_DEFECT       = GEN + 1i64;
+
+pub fixed int64:CLI_NO_OPERATION = CLI + 1i64;
+pub fixed int64:CLI_TWO          = CLI + 2i64;
+pub fixed int64:CLI_UNKNOWN      = CLI + 3i64;
+pub fixed int64:CLI_NO_ARCHIVE   = CLI + 4i64;
+pub fixed int64:CLI_DOESNT_FIT   = CLI + 5i64;
+pub fixed int64:CLI_WORD_MISSING = CLI + 6i64;
+pub fixed int64:CLI_BAD_NUMBER   = CLI + 7i64;
+pub fixed int64:CLI_KIND         = CLI + 8i64;
+pub fixed int64:CLI_WORDS_FILES  = CLI + 9i64;
+pub fixed int64:CLI_U_USELESS    = CLI + 10i64;
+
+pub fixed int64:FILE_READ        = FILE + 1i64;
+pub fixed int64:FILE_WRITE       = FILE + 2i64;
+pub fixed int64:FILE_NO_MEMBER   = FILE + 3i64;
+pub fixed int64:FILE_CHANGED     = FILE + 4i64;
+pub fixed int64:FILE_NO_ARCHIVE  = FILE + 5i64;
+pub fixed int64:FILE_CREATING    = FILE + 6i64;
+pub fixed int64:FILE_COPY_KEPT   = FILE + 7i64;
+
+pub fixed int64:ARC_NONE         = ARC + 1i64;
+pub fixed int64:ARC_UNSUPPORTED  = ARC + 2i64;
+pub fixed int64:ARC_CUT          = ARC + 3i64;
+pub fixed int64:ARC_BAD_HEADER   = ARC + 4i64;
+pub fixed int64:ARC_NO_MEMBER    = ARC + 5i64;
+pub fixed int64:ARC_NOTHING_TO_MOVE = ARC + 6i64;
+pub fixed int64:ARC_THIN         = ARC + 7i64;
+pub fixed int64:ARC_ODD_FIELD    = ARC + 8i64;
+pub fixed int64:ARC_IN_ITSELF    = ARC + 9i64;
+pub fixed int64:ARC_NUMBER_WIDE  = ARC + 10i64;
+pub fixed int64:ARC_TOO_MANY     = ARC + 11i64;
+pub fixed int64:ARC_KIND_KEPT    = ARC + 12i64;
+pub fixed int64:ARC_THIN_EXTRACT = ARC + 13i64;
+pub fixed int64:ARC_NAME_CUT     = ARC + 14i64;
+pub fixed int64:ARC_NO_NAME      = ARC + 15i64;
+pub fixed int64:ARC_CHECK        = ARC + 16i64;
+pub fixed int64:ARC_OWNER_WIDE   = ARC + 17i64;
+
+pub fixed int64:OBJ_ASSEMBLY     = OBJ + 1i64;
+
+pub fixed int64:SCR_COMMAND      = SCR + 1i64;
+pub fixed int64:SCR_WORD_MISSING = SCR + 2i64;
+pub fixed int64:SCR_NOT_OPEN     = SCR + 3i64;
+pub fixed int64:SCR_NO_MEMBER    = SCR + 4i64;
+pub fixed int64:SCR_ADDED        = SCR + 5i64;
+
+// The text of a code, or nothing if there's no such code.
+pub func:diag_text = string(int64:code) pure never fails {
+    if (code == GEN_DEFECT)       { pass "a defect of npkar, or no memory"; }
+
+    if (code == CLI_NO_OPERATION) { pass "no operation given"; }
+    if (code == CLI_TWO)          { pass "two operations given"; }
+    if (code == CLI_UNKNOWN)      { pass "unknown option"; }
+    if (code == CLI_NO_ARCHIVE)   { pass "no archive given"; }
+    if (code == CLI_DOESNT_FIT)   { pass "this modifier doesn't go with this operation"; }
+    if (code == CLI_WORD_MISSING) { pass "a word is missing"; }
+    if (code == CLI_BAD_NUMBER)   { pass "NUMBER must be a number from 1"; }
+    if (code == CLI_KIND)         { pass "unknown kind of archive"; }
+    if (code == CLI_WORDS_FILES)  { pass "too many files of words, or one that names itself"; }
+    if (code == CLI_U_USELESS)    { pass "`u' has no effect without `U'"; }
+
+    if (code == FILE_READ)        { pass "can't be read"; }
+    if (code == FILE_WRITE)       { pass "can't be written"; }
+    if (code == FILE_NO_MEMBER)   { pass "is a directory, or nothing that can be a member"; }
+    if (code == FILE_CHANGED)     { pass "was changed while it was read"; }
+    if (code == FILE_NO_ARCHIVE)  { pass "the archive isn't there"; }
+    if (code == FILE_CREATING)    { pass "creating"; }
+    if (code == FILE_COPY_KEPT)   { pass "couldn't be filled anew; the finished copy is at"; }
+
+    if (code == ARC_NONE)         { pass "is no archive"; }
+    if (code == ARC_UNSUPPORTED)  { pass "is an archive of a kind that isn't supported"; }
+    if (code == ARC_CUT)          { pass "ends inside a member or its header"; }
+    if (code == ARC_BAD_HEADER)   { pass "damaged header"; }
+    if (code == ARC_NO_MEMBER)    { pass "no member of this name"; }
+    if (code == ARC_NOTHING_TO_MOVE) { pass "no member of this name to move"; }
+    if (code == ARC_THIN)         { pass "is thin and has to stay so, or the other way round"; }
+    if (code == ARC_ODD_FIELD)    { pass "a field of the header is no number"; }
+    if (code == ARC_IN_ITSELF)    { pass "contains itself"; }
+    if (code == ARC_NUMBER_WIDE)  { pass "a number doesn't fit into its field"; }
+    if (code == ARC_TOO_MANY)     { pass "too many members for this kind"; }
+    if (code == ARC_KIND_KEPT)    { pass "keeps its kind, and --format names another"; }
+    if (code == ARC_THIN_EXTRACT) { pass "members of a thin archive can't be extracted"; }
+    if (code == ARC_NAME_CUT)     { pass "the name was cut to its last part"; }
+    if (code == ARC_NO_NAME)      { pass "nothing is left of the member's name"; }
+    if (code == ARC_CHECK)        { pass "--check found a fault"; }
+    if (code == ARC_OWNER_WIDE)   { pass "the owner or group doesn't fit into its field and is stored as 0"; }
+
+    if (code == OBJ_ASSEMBLY)     { pass "holds assembly whose symbols aren't in the index"; }
+
+    if (code == SCR_COMMAND)      { pass "unknown command"; }
+    if (code == SCR_WORD_MISSING) { pass "a name is missing, or a bracket"; }
+    if (code == SCR_NOT_OPEN)     { pass "no archive is open"; }
+    if (code == SCR_NO_MEMBER)    { pass "no member of this name"; }
+    if (code == SCR_ADDED)        { pass "not a member yet, and added"; }
+    pass "";
+};
+
+pub func:diag_severity = Severity(int64:code) pure never fails {
+    if (code == FILE_CREATING) { pass Severity.Note; }
+    if (code == CLI_U_USELESS || code == ARC_NO_MEMBER || code == ARC_ODD_FIELD || code == ARC_NAME_CUT ||
+        code == ARC_OWNER_WIDE || code == OBJ_ASSEMBLY || code == SCR_ADDED) { pass Severity.Warning; }
+    if (code >= ARC) { pass Severity.Error; }
+    pass Severity.Fatal;
+};
+
+pub func:severity_name = string(Severity:s) pure never fails {
+    pick (s) {
+        (Severity.Note)    { pass "Note"; },
+        (Severity.Warning) { pass "Warning"; },
+        (Severity.Error)   { pass "Error"; },
+        (Severity.Fatal)   { pass "Fatal"; }
+    }
+};
+
+// The exit code after this message, if there's no other.
+pub func:diag_exit = int32(int64:code) pure never fails {
+    if (code == GEN_DEFECT) { pass EXIT_DEFECT; }
+    pick (raw diag_severity(code)) {
+        (Severity.Note)    { pass EXIT_OK; },
+        (Severity.Warning) { pass EXIT_OK; },
+        (Severity.Error)   { pass EXIT_INPUT; },
+        (Severity.Fatal)   { pass EXIT_USAGE; }
+    }
+};
+
+// The exit code of a run in which there was `a` and then `b`: a defect counts most, then an
+// input that's wrong, then the command line and files.
+pub func:worse_exit = int32(int32:a, int32:b) pure never fails {
+    if (a == EXIT_DEFECT || b == EXIT_DEFECT) { pass EXIT_DEFECT; }
+    if (a == EXIT_INPUT || b == EXIT_INPUT)   { pass EXIT_INPUT; }
+    if (a == EXIT_USAGE || b == EXIT_USAGE)   { pass EXIT_USAGE; }
+    pass EXIT_OK;
+};
+
+func:subject_name = string(int64:code) pure never fails {
+    pick (code / 1000i64) {
+        (0i64) { pass "GEN"; },
+        (1i64) { pass "CLI"; },
+        (2i64) { pass "FILE"; },
+        (3i64) { pass "ARC"; },
+        (4i64) { pass "OBJ"; },
+        (*)    { pass "SCR"; }
+    }
+};
+
+// NPKAR-ARC-004, for instance.
+pub func:diag_code_text = string(int64:code) never fails requires (code >= 0i64 && code < 6000i64) {
+    int64:number = code % 1000i64;
+    string:zeros = is (number < 10i64) : "00" : (is (number < 100i64) : "0" : "");
+    pass string_concat("NPKAR-", string_concat(raw subject_name(code), string_concat("-", string_concat(zeros, int_to_string(number)))));
+};
