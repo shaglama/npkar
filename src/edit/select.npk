@@ -1,0 +1,76 @@
+// From the names on the command line to the members that are meant (plan doc 02 §2, WP-07).
+
+mod:select;
+
+use "../contracts/handles.npk".*;
+use "../contracts/ar_spec.npk".*;
+use "../contracts/diag_catalog.npk".*;
+use "../contracts/session.npk".*;
+use "../io/names.npk".*;
+use "../driver/messages.npk".*;
+use "../read/found.npk".*;
+use "./by_name.npk".*;
+
+pub struct:Picker = {
+    ByName:names;
+    List<bool>:taken;    // the members that a name has had already
+};
+
+// Whether t and p go by the last part of the path of a thin archive's member, as they do for the words.
+func:by_last_part = bool(Session->:s) never fails {
+    pass s.kind == ArchiveKind.GnuThin && !s.opts.whole_paths &&
+         (s.opts.operation == Operation.List || s.opts.operation == Operation.Print);
+};
+
+// What's compared of a path, without P: its last part, and with f the first 15 bytes of that.
+func:short_form = NameId(Session->:s, NameId:path) never fails {
+    NameId:last = raw last_part(s, path);
+    pass is (s.opts.cut_names) : raw cut_name(s, last, SHORT_NAME_MAX) : last;
+};
+
+pub func:picker_for = Picker(Session->:s, Found->:a) never fails {
+    Picker:p = Picker{ names: raw by_name_new(), taken: raw list_init::<bool>(is (a.called.count > 0i64) : a.called.count : 1i64) };
+    bool:last = raw by_last_part(s);
+    for (int64:i in 0i64...a.called.count) {
+        drop by_name_add(s, @p.names, is (last) : (raw short_form(s, a.called[i])) : a.called[i]);
+        drop list_push(@p.taken, false);
+    }
+    pass p;
+};
+
+// The member that a word means: the first of this name that no word has had yet, or with N the NUMBERth of these.
+// -1 if there's none.
+pub func:pick_member = int64(Session->:s, Picker->:p, NameId:word) never fails {
+    NameId:name = is (s.opts.whole_paths) : word : raw short_form(s, word);
+    int64:g = raw group_of(s, @p.names, raw name_text(s, name));
+    if (g < 0i64) { pass g; }
+    int64:i = p.names.groups[g].first;
+    while (i >= 0i64 && p.taken[i]) decreases p.taken.count - i { i = p.names.behind[i]; }
+    p.names.groups[g].first = i; // nobody has to go over these again
+    int64:left = s.opts.number;
+    while (i >= 0i64 && (left > 1i64 || p.taken[i])) decreases p.taken.count - i {
+        if (!p.taken[i]) { left = left - 1i64; }
+        i = p.names.behind[i];
+    }
+    if (i >= 0i64) { p.taken[i] = true; }
+    pass i;
+};
+
+// The members that the command line means, in its order, or all of them without names. A name that isn't there is
+// worth a warning.
+pub func:wanted_members = List<int64>(Session->:s, Found->:a) never fails {
+    int64:words = s.opts.words.count;
+    int64:room = is (words > 0i64) : words : a.called.count;
+    List<int64>:wanted = raw list_init::<int64>(is (room > 0i64) : room : 1i64);
+    if (words == 0i64) {
+        for (int64:i in 0i64...a.called.count) { drop list_push(@wanted, i); }
+        pass wanted;
+    }
+    Picker:p = raw picker_for(s, a);
+    for (int64:k in 0i64...words) {
+        int64:i = raw pick_member(s, @p, s.opts.words[k]);
+        if (i >= 0i64) { drop list_push(@wanted, i); }
+        else { drop say_member(s, ARC_NO_MEMBER, s.opts.archive, s.opts.words[k], ""); }
+    }
+    pass wanted;
+};

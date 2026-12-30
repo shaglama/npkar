@@ -1,24 +1,53 @@
-// What members hold: p (plan doc 02 §4.2; first version, WP-03: all of them).
+// What members hold: p (plan doc 02 §4.2, WP-07).
 
 mod:contents;
 
 use "../contracts/handles.npk".*;
 use "../contracts/diag_catalog.npk".*;
 use "../contracts/session.npk".*;
+use "../io/calls.npk".*;
+use "../io/names.npk".*;
 use "../io/source.npk".*;
 use "../io/text.npk".*;
 use "../driver/messages.npk".*;
+use "../edit/select.npk".*;
 use "../emit/writer.npk".*;
 use "../read/found.npk".*;
 use "../read/thin.npk".*;
 
+// Lets the kernel copy a part of an open source to the output, however long it is. 0 if all of it was there.
+func:send_contents = int64(Session->:s, Out->:o, Span:c) never fails {
+    drop out_flush(o);
+    int64:file = s.sources[c.source.i - 1i64].file;
+    int64:done = 0i64;
+    while (done < c.len && o.fault == 0i64) decreases c.len - done {
+        Answer:a = raw send_file(file, c.at + done, o.file, c.len - done);
+        // Some kinds of output don't take it, such as a file that's appended to
+        if (a.fault == EINVAL || a.fault == ENOSYS) { pass raw put_contents(s, o, c.source, c.at + done, c.len - done); }
+        if (a.fault == EIO) { pass a.fault; }
+        o.fault = a.fault;
+        if (a.fault == 0i64 && a.value <= 0i64) { pass SRC_TOO_SHORT; }
+        done = done + a.value;
+    }
+    pass 0i64;
+};
+
 pub func:print_members = NIL(Session->:s, Found->:a, Out->:o) never fails {
-    for (int64:i in 0i64...s.members.count) {
-        Span:c = raw contents_of(s, a, i);
-        if (c.source.i == 0i64) { pass NIL; }
-        int64:fault = raw put_contents(s, o, c.source, c.at, c.len);
+    List<int64>:wanted = raw wanted_members(s, a);
+    for (int64:k in 0i64...wanted.count) {
+        Span:c = raw contents_of(s, a, wanted[k]);
+        if (c.source.i == 0i64) { continue; }
+        if (s.opts.verbose) {
+            drop put(o, "\n<");
+            drop put(o, raw name_text(s, a.called[wanted[k]]));
+            drop put(o, ">\n\n");
+        }
+        int64:fault = raw send_contents(s, o, c);
+        if (fault == 0i64) { fault = raw src_unchanged(s, c.source); }
+        NameId:path = s.sources[c.source.i - 1i64].path;
         if (c.source.i != a.source.i) { drop src_close(s, c.source); }
-        if (fault != 0i64) { pass raw say(s, FILE_READ, s.sources[c.source.i - 1i64].path, raw why(fault)); }
+        if (fault == SRC_CHANGED || fault == SRC_TOO_SHORT) { pass raw say(s, FILE_CHANGED, path, ""); }
+        if (fault != 0i64) { pass raw say(s, FILE_READ, path, raw why(fault)); }
         if (o.fault != 0i64) { pass NIL; }
     }
     pass NIL;

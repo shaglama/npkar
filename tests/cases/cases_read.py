@@ -88,8 +88,8 @@ def numbers_at_the_right_of_their_fields(t):
 @case(differs={"llvm": "refuses it"})
 def date_before_1970(t):
     """A date may be negative, and only a date."""
-    t.file("x.a", MAGIC + header("a/", 2, date=-86400) + b"1\n")
-    t.says("tv", "x.a", out="rw-r--r-- 0/0      2 Dec 31 00:00 1969 a\n")
+    t.file("x.a", MAGIC + header("a/", 2, date=-5) + b"1\n")
+    t.says("tv", "x.a", out="rw-r--r-- 0/0      2 Dec 31 23:59 1969 a\n")
 
 
 @case(differs={"gnu": "lists it, and prints what there is", "llvm": "doesn't say which archive it is"})
@@ -160,12 +160,11 @@ def files_that_are_no_archives(t):
     t.refused("t", "missing.a", about="missing.a", code="FILE-005")
 
 
-@case(differs={"gnu": "joins the owner's number with the group's when it fills its field"})
+@case(differs={"gnu": "joins the owner's number with the group's when it fills its field", "llvm": "has the date from its lowest 32 bits"})
 def fields_that_are_full(t):
     """The fields of a header stand side by side, and each ends where the next one begins."""
     t.file("x.a", MAGIC + header("a/", 2, date=999999999999, uid=123456, gid=654321, mode=0o100644) + b"1\n")
-    out = t.good("tv", "x.a").out
-    true(out.startswith(b"rw-r--r-- 123456/654321      2 "), f"the owner in {out!r}")
+    t.says("tv", "x.a", out="rw-r--r-- 123456/654321      2 Sep 27 01:46 33658 a\n")
 
 
 @case(differs={"gnu": "takes another number from what stands behind", "llvm": "refuses it"})

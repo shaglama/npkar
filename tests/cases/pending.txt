@@ -2,23 +2,6 @@
 # fail; take one off when it passes. The gates `cases` and `cases-O0` read this, and `plan` asks that no
 # package that's done has any left.
 
-# WP-07 — Listing and printing
-date_before_1970
-empty_fields
-fields_that_are_full
-fields_with_other_characters
-names_are_compared_without_their_directory
-names_of_the_bsds
-numbers_at_the_right_of_their_fields
-printing
-printing_with_v
-table_of_some_members
-table_of_what_isnt_there
-table_shows_special_modes
-table_with_large_sizes
-table_with_places
-table_with_v
-
 # WP-08 — Local time
 table_in_local_time
 
