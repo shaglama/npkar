@@ -33,7 +33,7 @@ func:stamp_of = Stamp(Facts:f) never fails {
 };
 
 func:same_stamp = bool(Stamp:a, Stamp:b) never fails {
-    pass a.device == b.device && a.inode == b.inode && a.size == b.size && a.date == b.date && a.nanoseconds == b.nanoseconds;
+    pass a.device == b.device && a.inode == b.inode && a.size == b.size && a.date == b.date;
 };
 
 // A row for a file, which isn't looked at yet.
